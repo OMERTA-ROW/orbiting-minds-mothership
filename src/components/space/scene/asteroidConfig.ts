@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * Per-device tuning for the asteroid field.
  *
@@ -85,9 +84,14 @@ const readOverride = (): Partial<AsteroidConfig> => {
  * `full` is the existing quality flag (false on low-power / reduced-motion),
  * and it can only ever step the device class down, never up.
  */
-export const resolveAsteroidConfig = (full: boolean, device = detectDeviceClass()): AsteroidConfig => {
+export const resolveAsteroidConfig = (
+  full: boolean,
+  device = detectDeviceClass(),
+): AsteroidConfig => {
   const base = device === "mobile" ? MOBILE : device === "tablet" ? TABLET : DESKTOP;
-  const tuned: AsteroidConfig = full ? base : { ...MOBILE, count: Math.min(MOBILE.count, base.count) };
+  const tuned: AsteroidConfig = full
+    ? base
+    : { ...MOBILE, count: Math.min(MOBILE.count, base.count) };
   return { ...tuned, ...readOverride() };
 };
 

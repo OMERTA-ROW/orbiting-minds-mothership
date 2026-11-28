@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * Single source of truth for the size of the solar-system view.
  *

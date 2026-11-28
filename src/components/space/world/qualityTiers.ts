@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * Quality tiers for the multiverse background.
  *
@@ -71,7 +70,7 @@ export const TIER_ORDER: QualityTier[] = ["battery", "balanced", "high", "ultra"
 /** One step down / up the ladder, clamped at the ends. */
 export const stepTier = (tier: QualityTier, dir: -1 | 1): QualityTier => {
   const i = TIER_ORDER.indexOf(tier);
-  return TIER_ORDER[Math.min(TIER_ORDER.length - 1, Math.max(0, i + dir))];
+  return TIER_ORDER[Math.min(TIER_ORDER.length - 1, Math.max(0, i + dir))]!;
 };
 
 /** Rough capability probe — errs on the safe side for phones. */

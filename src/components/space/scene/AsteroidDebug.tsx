@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -22,11 +21,18 @@ const AsteroidDebug = () => {
   const shell = useRef<THREE.Mesh>(null);
 
   const scratch = useMemo(
-    () => ({ dummy: new THREE.Object3D(), hot: new THREE.Color("#ff9a3c"), cold: new THREE.Color("#38bdf8") }),
+    () => ({
+      dummy: new THREE.Object3D(),
+      hot: new THREE.Color("#ff9a3c"),
+      cold: new THREE.Color("#38bdf8"),
+    }),
     [],
   );
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
-  const colours = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), []);
+  const colours = useMemo(
+    () => new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3),
+    [],
+  );
 
   useFrame(() => {
     const inst = rings.current;
@@ -35,8 +41,8 @@ const AsteroidDebug = () => {
 
     const n = Math.min(asteroidRegistry.count, MAX);
     for (let i = 0; i < n; i++) {
-      const c = asteroidRegistry.centers[i];
-      const react = REACT(asteroidRegistry.radii[i]);
+      const c = asteroidRegistry.centers[i]!;
+      const react = REACT(asteroidRegistry.radii[i]!);
       scratch.dummy.position.copy(c);
       scratch.dummy.rotation.set(0, 0, 0);
       scratch.dummy.scale.setScalar(react);
@@ -66,7 +72,13 @@ const AsteroidDebug = () => {
       </instancedMesh>
       <mesh ref={shell}>
         <sphereGeometry args={[26, 16, 12]} />
-        <meshBasicMaterial wireframe transparent opacity={0.18} depthWrite={false} color="#38bdf8" />
+        <meshBasicMaterial
+          wireframe
+          transparent
+          opacity={0.18}
+          depthWrite={false}
+          color="#38bdf8"
+        />
       </mesh>
     </>
   );

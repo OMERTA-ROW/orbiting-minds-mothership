@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import * as THREE from "three";
 
 /**
@@ -7,14 +6,7 @@ import * as THREE from "three";
  * has to be threaded through React state at 60fps.
  */
 export type MissionPhase =
-  | "travel"
-  | "approach"
-  | "landing"
-  | "docked"
-  | "mining"
-  | "conquest"
-  | "combat"
-  | "departure";
+  "travel" | "approach" | "landing" | "docked" | "mining" | "conquest" | "combat" | "departure";
 
 /**
  * Hull scale the chase-camera offsets were framed against (the mining view).
@@ -60,11 +52,12 @@ export const MISSION_LENGTH = MISSION.reduce((n, m) => n + m.seconds, 0);
 export const missionAt = (time: number) => {
   let t = time % MISSION_LENGTH;
   for (let i = 0; i < MISSION.length; i++) {
-    if (t < MISSION[i].seconds) {
-      return { index: i, ...MISSION[i], progress: t / MISSION[i].seconds };
+    const beat = MISSION[i]!;
+    if (t < beat.seconds) {
+      return { index: i, ...beat, progress: t / beat.seconds };
     }
-    t -= MISSION[i].seconds;
+    t -= beat.seconds;
   }
-  const last = MISSION[MISSION.length - 1];
+  const last = MISSION[MISSION.length - 1]!;
   return { index: MISSION.length - 1, ...last, progress: 1 };
 };

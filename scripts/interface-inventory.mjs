@@ -58,7 +58,11 @@ for (const file of sources) {
         path,
         file,
         line,
-        kind: file.endsWith("/_authenticated/route.tsx") ? "protected layout" : path.startsWith("/api/") ? "server endpoint" : "content route",
+        kind: file.endsWith("/_authenticated/route.tsx")
+          ? "protected layout"
+          : path.startsWith("/api/")
+            ? "server endpoint"
+            : "content route",
         head: /head\s*:/.test(text),
         retired: text.includes("RetiredAreaPage") || text.includes("RetiredArea"),
         classification: "implemented/unverified",
