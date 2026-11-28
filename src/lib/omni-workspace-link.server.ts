@@ -27,6 +27,7 @@ type Fetch = (input: string, init: RequestInit) => Promise<Response>;
 
 const sha256 = (t: string) => createHash("sha256").update(t).digest("hex");
 const hmac = (k: string, t: string) => createHmac("sha256", k).update(t).digest("hex");
+const HEALTH_PROJECT_ID = "omni";
 
 export async function workspaceRequest(
   config: SandboxLinkConfig,
@@ -36,9 +37,16 @@ export async function workspaceRequest(
 ): Promise<RemoteReply> {
   if (!config.enabled && action !== "health.check")
     throw new Error("OMNI sandbox execution is disabled; only health checks are available.");
+  if (action === "health.check" && config.projectId !== HEALTH_PROJECT_ID)
+    throw new Error("OMNI sandbox health project is not allowed.");
+  if (action === "health.check" && Object.keys(payload).length !== 0)
+    throw new Error("OMNI sandbox health checks do not accept a payload.");
   const nonce = randomBytes(16).toString("hex");
   const ts = String(Math.floor(Date.now() / 1000));
-  const body = JSON.stringify({ ...payload, action, projectId: config.projectId });
+  const body =
+    action === "health.check"
+      ? JSON.stringify({ action: "health.check", projectId: HEALTH_PROJECT_ID })
+      : JSON.stringify({ ...payload, action, projectId: config.projectId });
   const message = `${WORKSPACE_CONTRACT}\nPOST\n${WORKSPACE_PATH}\n${ts}\n${nonce}\n${sha256(body)}`;
   const send: Fetch = opts.fetch ?? ((i, init) => fetch(i, init));
   let res: Response;

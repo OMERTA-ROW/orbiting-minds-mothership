@@ -296,7 +296,11 @@ export function OmniWorkspace() {
     ],
     ["Cloud sandbox switch on (OMNI_SANDBOX_ENABLED)", snap.link.enabled],
     [
-      `Sandbox self-test passed in the last 24 h${snap.link.selfTestPassedAt ? ` (${new Date(snap.link.selfTestPassedAt).toLocaleString()})` : ""}`,
+      `Authenticated health connectivity${snap.link.healthConnectedAt ? ` (${new Date(snap.link.healthConnectedAt).toLocaleString()})` : ""}`,
+      snap.link.lastCheck?.connected === true,
+    ],
+    [
+      `Execution readiness verified in the last 24 h${snap.link.selfTestPassedAt ? ` (${new Date(snap.link.selfTestPassedAt).toLocaleString()})` : ""}`,
       !snap.gate.blockers.some((b) => b.includes("self-test")),
     ],
     ["Kill switch: terminal enabled", snap.killSwitchEnabled === true],
@@ -306,7 +310,7 @@ export function OmniWorkspace() {
   const health = snap.link.lastCheck?.health ?? null;
   const providerStatus = (id: "openai" | "anthropic") => {
     const p = health?.providers.find((x) => x.id === id);
-    if (!snap.link.lastCheck) return "Not reported — run the sandbox self-test";
+    if (!snap.link.lastCheck) return "Not reported — check health connectivity";
     if (!p || !p.configured) return "Not set up on the sandbox service";
     if (!p.verified) return `Key set (${p.model ?? "no model"}) but not accepted by the provider`;
     return `Connected · ${p.model}${p.pricing ? "" : " · prices not set, chat refused"} · checked ${when(p.checkedAt)}`;
@@ -445,18 +449,18 @@ export function OmniWorkspace() {
             variant="outline"
             disabled={busy || !snap.link.configured || !snap.passkeys.length}
             onClick={() =>
-              withPasskey("open", "Sandbox self-test", (checkId) =>
+              withPasskey("open", "Sandbox health connectivity", (checkId) =>
                 fns.selfTest({ data: { checkId } }),
               )
             }
           >
-            Run sandbox self-test
+            Check health connectivity
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
           {snap.link.lastCheck
-            ? `Last self-test ${when(snap.link.lastCheck.at)}: ${snap.link.lastCheck.passed ? "passed" : `failed — ${snap.link.lastCheck.failures[0] ?? "see audit"}`}.`
-            : "No self-test recorded. Commands stay off until one passes."}
+            ? `Last health check ${when(snap.link.lastCheck.at)}: ${snap.link.lastCheck.connected ? "authenticated connection verified" : `failed — ${snap.link.lastCheck.failures[0] ?? "see audit"}`}. Execution readiness remains unverified.`
+            : "No authenticated health check recorded. Execution readiness remains unverified."}
           {health &&
             ` Network: ${health.isolation.network}. User: uid ${health.isolation.uid}. Limits: ${health.limits.commandTimeoutSec}s per command, ${health.limits.memoryMb} MB, ${Math.round(health.limits.outputCapBytes / 1024)} KB output.`}
         </p>

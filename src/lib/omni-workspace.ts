@@ -313,6 +313,17 @@ export function evaluateSandboxHealth(h: SandboxHealth): { passed: boolean; fail
   return { passed: f.length === 0, failures: f };
 }
 
+/** Proof-checked health is connectivity evidence only, never execution authorization. */
+export function sandboxHealthConnectivityRecord(health: SandboxHealth) {
+  return {
+    health,
+    reportedFailures: evaluateSandboxHealth(health).failures,
+    executionReady: false as const,
+    isolationVerified: false as const,
+    replayPersistenceVerified: false as const,
+  };
+}
+
 export const remoteReply = z.object({
   contract: z.literal(WORKSPACE_CONTRACT),
   requestNonce: z.string(),
