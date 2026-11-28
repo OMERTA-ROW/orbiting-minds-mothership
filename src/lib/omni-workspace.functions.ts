@@ -296,7 +296,6 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
       if (!c.emergencyStopReleased) throw new Error("Emergency Stop is engaged.");
       const link = await ws.linkState(admin);
       if (!link.configured) throw new Error(link.problem ?? "Cloud sandbox is not configured.");
-      if (!link.enabled) throw new Error("Cloud sandbox switch (OMNI_SANDBOX_ENABLED) is off.");
       let health;
       try {
         const reply = await ws.relay(link, "health.check", {});

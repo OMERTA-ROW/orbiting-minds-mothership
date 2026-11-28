@@ -17,6 +17,9 @@ const cfg = {
   clientId: "mothership-test",
   secret,
   projectId: "omni",
+  cfAccessClientId: "test.access",
+  cfAccessClientSecret: "test-access-secret",
+  enabled: true,
 };
 let proc: ChildProcess;
 let dir: string;
