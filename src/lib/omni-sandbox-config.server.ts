@@ -9,6 +9,8 @@ export const SANDBOX_SETTINGS = [
   "OMNI_SANDBOX_ORIGIN",
   "OMNI_SANDBOX_CLIENT_ID",
   "OMNI_SANDBOX_HMAC_SECRET",
+  "OMNI_SANDBOX_CF_ACCESS_CLIENT_ID",
+  "OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET",
 ] as const;
 export const SANDBOX_SWITCH = "OMNI_SANDBOX_ENABLED";
 
@@ -17,6 +19,9 @@ export type SandboxLinkConfig = {
   clientId: string;
   secret: string;
   projectId: string;
+  cfAccessClientId: string;
+  cfAccessClientSecret: string;
+  enabled: boolean;
 };
 
 export type SandboxSettingsState = {
@@ -36,6 +41,8 @@ export function sandboxSettings(env: Record<string, string | undefined> = proces
   const origin = env["OMNI_SANDBOX_ORIGIN"] ?? "";
   const clientId = env["OMNI_SANDBOX_CLIENT_ID"] ?? "";
   const secret = env["OMNI_SANDBOX_HMAC_SECRET"] ?? "";
+  const cfAccessClientId = env["OMNI_SANDBOX_CF_ACCESS_CLIENT_ID"] ?? "";
+  const cfAccessClientSecret = env["OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET"] ?? "";
   if (!problem) {
     try {
       assertPublicLinkOrigin(origin);
@@ -47,6 +54,10 @@ export function sandboxSettings(env: Record<string, string | undefined> = proces
     problem = "OMNI_SANDBOX_CLIENT_ID is invalid.";
   if (!problem && secret.length < 32)
     problem = "OMNI_SANDBOX_HMAC_SECRET must be at least 32 characters.";
+  if (!problem && !validAccessCredential(cfAccessClientId))
+    problem = "OMNI_SANDBOX_CF_ACCESS_CLIENT_ID is invalid.";
+  if (!problem && !validAccessCredential(cfAccessClientSecret))
+    problem = "OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET is invalid.";
   if (
     !problem &&
     [env["OMNI_LINK_HMAC_SECRET"], env["JACKBOY_HANDOFF_HMAC_SECRET"]].includes(secret)
@@ -62,9 +73,26 @@ export function sandboxSettings(env: Record<string, string | undefined> = proces
   return {
     state: { configured, enabled, missing, problem },
     config: configured
-      ? { origin, clientId, secret, projectId: env["OMNI_SANDBOX_PROJECT_ID"] || "omni" }
+      ? {
+          origin,
+          clientId,
+          secret,
+          projectId: env["OMNI_SANDBOX_PROJECT_ID"] || "omni",
+          cfAccessClientId,
+          cfAccessClientSecret,
+          enabled,
+        }
       : null,
   };
+}
+
+function validAccessCredential(value: string) {
+  if (value.length > 1024 || value.trim().length === 0) return false;
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code <= 31 || code === 127) return false;
+  }
+  return true;
 }
 
 function safeHost(origin: string) {

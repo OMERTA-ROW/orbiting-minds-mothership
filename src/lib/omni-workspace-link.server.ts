@@ -5,8 +5,9 @@ import { WORKSPACE_CONTRACT, remoteReply, type RemoteReply } from "./omni-worksp
 
 /**
  * Signed relay to the separate OMNI cloud sandbox service on Railway (its own
- * origin and secret, never the Jackboy host). Platform fetch (public certificate checks), redirects
- * refused, 5 s timeout, 32 KB reply cap, HMAC response proof required.
+ * origin and secret, never the Jackboy host). Cloudflare Access service-token authentication,
+ * platform fetch (public certificate checks), refused redirects, 5 s timeout, 32 KB reply cap,
+ * and HMAC response proof are required. With execution disabled, only health checks may leave.
  * Only the server holds the link secret.
  */
 export const WORKSPACE_PATH = "/api/public/omni/workspace";
@@ -33,6 +34,8 @@ export async function workspaceRequest(
   payload: Record<string, unknown>,
   opts: { fetch?: Fetch; timeoutMs?: number } = {},
 ): Promise<RemoteReply> {
+  if (!config.enabled && action !== "health.check")
+    throw new Error("OMNI sandbox execution is disabled; only health checks are available.");
   const nonce = randomBytes(16).toString("hex");
   const ts = String(Math.floor(Date.now() / 1000));
   const body = JSON.stringify({ ...payload, action, projectId: config.projectId });
@@ -50,6 +53,8 @@ export async function workspaceRequest(
         "x-omni-timestamp": ts,
         "x-omni-nonce": nonce,
         "x-omni-signature": hmac(config.secret, message),
+        "CF-Access-Client-Id": config.cfAccessClientId,
+        "CF-Access-Client-Secret": config.cfAccessClientSecret,
       },
       body,
     });

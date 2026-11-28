@@ -6,7 +6,15 @@ import type { RemoteReply } from "@/lib/omni-workspace";
 
 const enabled = process.env["OMNI_WORKSPACE_HISTORICAL_TEST"] === "1";
 const origin = process.env["OMNI_WORKSPACE_TEST_ORIGIN"] ?? "";
-const cfg = { origin, clientId: "mothership-test", secret: "t".repeat(48), projectId: "omni" };
+const cfg = {
+  origin,
+  clientId: "mothership-test",
+  secret: "t".repeat(48),
+  projectId: "omni",
+  cfAccessClientId: "test.access",
+  cfAccessClientSecret: "test-access-secret",
+  enabled: true,
+};
 const ownerId = "f1b3d943-c6ee-4ed1-abce-f08ba1493734";
 const call = (action: Parameters<typeof workspaceRequest>[1], payload: Record<string, unknown>) =>
   workspaceRequest(cfg, action, payload);

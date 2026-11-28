@@ -1,3 +1,4 @@
+import { createHmac } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
   AUTONOMY_ENABLED,
@@ -9,6 +10,7 @@ import {
   type SandboxHealth,
 } from "./omni-workspace";
 import { sandboxSettings } from "./omni-sandbox-config.server";
+import { workspaceRequest } from "./omni-workspace-link.server";
 
 const healthy: SandboxHealth = {
   service: "omni-sandbox",
@@ -99,10 +101,24 @@ describe("sandbox settings", () => {
     OMNI_SANDBOX_ORIGIN: "https://omni-sandbox.up.railway.app",
     OMNI_SANDBOX_CLIENT_ID: "mothership",
     OMNI_SANDBOX_HMAC_SECRET: "s".repeat(40),
+    OMNI_SANDBOX_CF_ACCESS_CLIENT_ID: "service-token.access",
+    OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET: "cf-secret-value",
   };
-  it("is not configured until all three settings exist", () => {
+  it("is not configured until the link and Cloudflare Access credential pair exist", () => {
     expect(sandboxSettings({}).state.configured).toBe(false);
     expect(sandboxSettings(good).state.configured).toBe(true);
+    const missingId = sandboxSettings({
+      ...good,
+      OMNI_SANDBOX_CF_ACCESS_CLIENT_ID: undefined,
+    });
+    expect(missingId.state.configured).toBe(false);
+    expect(missingId.state.missing).toContain("OMNI_SANDBOX_CF_ACCESS_CLIENT_ID");
+    const missingSecret = sandboxSettings({
+      ...good,
+      OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET: undefined,
+    });
+    expect(missingSecret.state.configured).toBe(false);
+    expect(missingSecret.state.missing).toContain("OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET");
   });
   it("stays off until OMNI_SANDBOX_ENABLED is exactly true", () => {
     expect(sandboxSettings(good).state.enabled).toBe(false);
@@ -126,6 +142,62 @@ describe("sandbox settings", () => {
     expect(
       sandboxSettings({ ...good, OMNI_SANDBOX_ORIGIN: "https://10.0.0.5" }).state.configured,
     ).toBe(false);
+  });
+});
+
+describe("private sandbox access", () => {
+  const secret = "s".repeat(40);
+  const config = {
+    origin: "https://omni-sandbox.example.com",
+    clientId: "mothership",
+    secret,
+    projectId: "omni",
+    cfAccessClientId: "service-token.access",
+    cfAccessClientSecret: "cf-secret-value",
+    enabled: false,
+  };
+
+  it("sends Cloudflare Access authentication on a health check while execution is off", async () => {
+    let sentHeaders = new Headers();
+    const reply = await workspaceRequest(
+      config,
+      "health.check",
+      {},
+      {
+        fetch: async (_url, init) => {
+          sentHeaders = new Headers(init.headers);
+          const nonce = sentHeaders.get("x-omni-nonce") ?? "";
+          const body = JSON.stringify({ contract: "omni.workspace/v1", requestNonce: nonce });
+          const proof = createHmac("sha256", secret)
+            .update(`omni.workspace/v1\nresponse\n${nonce}\n200\n${body}`)
+            .digest("hex");
+          return new Response(body, { status: 200, headers: { "x-omni-proof": proof } });
+        },
+      },
+    );
+
+    expect(reply.requestNonce).toBe(sentHeaders.get("x-omni-nonce"));
+    expect(sentHeaders.get("CF-Access-Client-Id")).toBe(config.cfAccessClientId);
+    expect(sentHeaders.get("CF-Access-Client-Secret")).toBe(config.cfAccessClientSecret);
+    expect(sentHeaders.get("x-omni-signature")).toMatch(/^[a-f0-9]{64}$/);
+  });
+
+  it("refuses execution before sending a request while the switch is off", async () => {
+    let requested = false;
+    await expect(
+      workspaceRequest(
+        config,
+        "command.run",
+        { command: "true" },
+        {
+          fetch: async () => {
+            requested = true;
+            return new Response();
+          },
+        },
+      ),
+    ).rejects.toThrow("only health checks are available");
+    expect(requested).toBe(false);
   });
 });
 
