@@ -35,7 +35,7 @@ const Terrain = ({ full }: { full: boolean }) => {
   const maps = useMemo(() => rockMaps(), []);
   const geo = useMemo(() => {
     const g = new THREE.PlaneGeometry(2400, 2400, full ? 220 : 100, full ? 220 : 100);
-    const pos = g.attributes.position as THREE.BufferAttribute;
+    const pos = g.attributes["position"] as THREE.BufferAttribute;
     const r = rnd(9);
     const peaks = Array.from({ length: 40 }, () => ({
       x: (r() - 0.5) * 2100,
@@ -212,7 +212,7 @@ const Outpost = ({ animate, claimed }: { animate: boolean; claimed: number }) =>
         [-18, 0, -26],
         [40, 0, 18],
       ].map((p, i) => (
-        <mesh key={i} material={metal} position={[p[0], 3, p[2]]}>
+        <mesh key={i} material={metal} position={[p[0]!, 3, p[2]!]}>
           <cylinderGeometry args={[0.5, 0.9, 6, 10]} />
         </mesh>
       ))}
@@ -475,7 +475,7 @@ const AlienSky = ({ animate, full }: { animate: boolean; full: boolean }) => {
       <mesh position={[-900, 300, -1500]}>
         <sphereGeometry args={[300, 48, 32]} />
         <meshStandardMaterial
-          map={giantMap ?? undefined}
+          map={giantMap ?? null}
           color={giantMap ? "#ffffff" : "#7a5238"}
           roughness={0.82}
           metalness={0}

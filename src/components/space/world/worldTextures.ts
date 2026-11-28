@@ -28,7 +28,7 @@ const makeNoise = (seed: number, size: number) => {
   const grid = new Float32Array(size * size);
   for (let i = 0; i < grid.length; i++) grid[i] = r();
   const at = (x: number, y: number) =>
-    grid[(((y % size) + size) % size) * size + (((x % size) + size) % size)];
+    grid[(((y % size) + size) % size) * size + (((x % size) + size) % size)]!;
   const smooth = (t: number) => t * t * (3 - 2 * t);
   return (x: number, y: number) => {
     const xi = Math.floor(x);

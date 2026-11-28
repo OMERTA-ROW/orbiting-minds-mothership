@@ -117,7 +117,7 @@ const buildShell = (
       TEMP_COLORS.length - 1,
       Math.floor(Math.pow(random(), 1.6) * TEMP_COLORS.length),
     );
-    const c = TEMP_COLORS[t];
+    const c = TEMP_COLORS[t]!;
     const b = 0.35 + lum * 0.9;
     col[i * 3] = c[0] * b;
     col[i * 3 + 1] = c[1] * b;
@@ -182,9 +182,9 @@ const Shell = ({
   useFrame((_, delta) => {
     if (animate) time.current += Math.min(delta, 0.05);
     if (mat.current) {
-      mat.current.uniforms.uTime.value = time.current;
-      mat.current.uniforms.uBoost.value = boost;
-      mat.current.uniforms.uLensEnabled.value = lensEnabled ? 1 : 0;
+      mat.current.uniforms["uTime"]!.value = time.current;
+      mat.current.uniforms["uBoost"]!.value = boost;
+      mat.current.uniforms["uLensEnabled"]!.value = lensEnabled ? 1 : 0;
     }
     if (animate && group.current) group.current.rotation.y += Math.min(delta, 0.05) * spin;
   });

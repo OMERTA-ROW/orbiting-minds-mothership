@@ -159,9 +159,9 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
       const flicker = 0.88 + Math.sin(t * 24) * 0.06 + Math.sin(t * 7.3) * 0.06;
       const len = 0.6 + throttle * 3.4;
       const fu = mats.engineGlow.uniforms;
-      if (animate) fu.uTime.value = t;
-      fu.uThrottle.value = throttle;
-      fu.uOpacity.value = 0.45 + throttle * 0.55;
+      if (animate) fu["uTime"]!.value = t;
+      fu["uThrottle"]!.value = throttle;
+      fu["uOpacity"]!.value = 0.45 + throttle * 0.55;
       [plumeA, plumeB].forEach((p) => {
         if (!p.current) return;
         p.current.scale.set(1, animate ? len * flicker : len, 1);

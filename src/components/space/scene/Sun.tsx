@@ -151,7 +151,7 @@ const Sun = ({
     const dt = Math.min(delta, 0.05);
     if (animate && mesh.current) mesh.current.rotation.y += dt * 0.012;
     const t = steady ? 5.142 : state.clock.elapsedTime;
-    if ((animate || steady) && surfMat.current) surfMat.current.uniforms.uTime.value = t;
+    if ((animate || steady) && surfMat.current) surfMat.current.uniforms["uTime"]!.value = t;
   });
 
   const segments = full ? 128 : 64;

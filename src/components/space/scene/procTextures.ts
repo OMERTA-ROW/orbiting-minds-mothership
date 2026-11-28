@@ -45,7 +45,7 @@ const heightToNormal = (src: HTMLCanvasElement, strength: number) => {
   const h = (x: number, y: number) => {
     const xi = (x + size) % size;
     const yi = (y + size) % size;
-    return data[(yi * size + xi) * 4] / 255;
+    return data[(yi * size + xi) * 4]! / 255;
   };
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
@@ -569,7 +569,7 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
       const sx = tx * tx * (3 - 2 * tx),
         sy = ty * ty * (3 - 2 * ty);
       const at = (a: number, b: number) =>
-        g[(((b % period) + period) % period) * period + (((a % period) + period) % period)];
+        g[(((b % period) + period) % period) * period + (((a % period) + period) % period)]!;
       const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
       const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
       return a + (b - a) * sy;
@@ -610,9 +610,9 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
         let delta: number;
         if (d < 1) delta = -depth * (1 - d * d) + depth * 0.25;
         else delta = depth * 0.35 * Math.exp(-((d - 1) * (d - 1)) / 0.08);
-        H[i] += delta;
+        H[i] = H[i]! + delta;
         // fresh ejecta slightly brighter, crater floors darker
-        A[i] += d < 0.9 ? -0.05 * depth * 8 : d < 1.6 ? 0.035 * depth * 8 : 0;
+        A[i] = A[i]! + (d < 0.9 ? -0.05 * depth * 8 : d < 1.6 ? 0.035 * depth * 8 : 0);
       }
     }
   };
@@ -633,9 +633,9 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
     if (v > mx) mx = v;
   }
   for (let i = 0; i < size * size; i++) {
-    const h = (H[i] - mn) / (mx - mn);
+    const h = (H[i]! - mn) / (mx - mn);
     const grit = (rnd() - 0.5) * 0.12;
-    const shade = Math.max(0.25, Math.min(1.25, 0.55 + (A[i] - 0.5) * 0.9 + h * 0.25 + grit));
+    const shade = Math.max(0.25, Math.min(1.25, 0.55 + (A[i]! - 0.5) * 0.9 + h * 0.25 + grit));
     const p = i * 4;
     ci.data[p] = Math.min(255, tint[0] * shade);
     ci.data[p + 1] = Math.min(255, tint[1] * shade);
@@ -664,7 +664,7 @@ const ASTEROID_TINTS: [number, number, number][] = [
 export const asteroidMaps = (variant: number) => {
   const v = ((variant % ASTEROID_TINTS.length) + ASTEROID_TINTS.length) % ASTEROID_TINTS.length;
   return cached(`asteroid-${v}`, () => {
-    const maps = build(asteroidCanvases(311 + v * 97, ASTEROID_TINTS[v]), 9.0, 1);
+    const maps = build(asteroidCanvases(311 + v * 97, ASTEROID_TINTS[v]!), 9.0, 1);
     // photoreal regolith albedo layered over the procedural relief
     const photo = new THREE.TextureLoader().load(asteroidSurfaceUrl);
     photo.colorSpace = THREE.SRGBColorSpace;

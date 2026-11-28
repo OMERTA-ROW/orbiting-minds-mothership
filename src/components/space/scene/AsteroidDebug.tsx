@@ -41,8 +41,8 @@ const AsteroidDebug = () => {
 
     const n = Math.min(asteroidRegistry.count, MAX);
     for (let i = 0; i < n; i++) {
-      const c = asteroidRegistry.centers[i];
-      const react = REACT(asteroidRegistry.radii[i]);
+      const c = asteroidRegistry.centers[i]!;
+      const react = REACT(asteroidRegistry.radii[i]!);
       scratch.dummy.position.copy(c);
       scratch.dummy.rotation.set(0, 0, 0);
       scratch.dummy.scale.setScalar(react);

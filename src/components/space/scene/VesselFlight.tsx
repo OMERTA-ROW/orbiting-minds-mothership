@@ -77,7 +77,7 @@ const VesselFlight = ({ animate, full }: { animate: boolean; full: boolean }) =>
     // debug-only: expose the rendered pose so a preview run can measure the
     // frame-to-frame orientation change and camera clearance directly
     if (debug.current) {
-      (window as unknown as Record<string, unknown>).__shipPose = {
+      (window as unknown as Record<string, unknown>)["__shipPose"] = {
         q: pose.quaternion.toArray(),
         pos: pos.toArray(),
         nose: new THREE.Vector3(0, 0, 1).applyQuaternion(pose.quaternion).toArray(),

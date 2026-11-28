@@ -20,7 +20,7 @@ import { asteroidMaps } from "./procTextures";
 /** Deform an icosahedron into a pitted, cratered, irregular rock. */
 const makeRockGeometry = (seed: number, detail: number) => {
   const geo = new THREE.IcosahedronGeometry(1, detail);
-  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const pos = geo.attributes["position"] as THREE.BufferAttribute;
   const v = new THREE.Vector3();
   // deterministic per-shape noise so the three shapes stay distinct
   let s = seed;
@@ -69,7 +69,7 @@ interface Rock {
   spin: THREE.Vector3;
   rot: THREE.Euler;
   scale: number;
-  shape: number;
+  shape: 0 | 1 | 2;
 }
 
 const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) => {
@@ -139,21 +139,25 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
         ),
         rot: new THREE.Euler(Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28),
         scale: (cfg.minScale + Math.random() * span) * depth,
-        shape: i % 3,
+        shape: (i % 3) as 0 | 1 | 2,
       });
     }
     return list;
   }, [cfg.count, cfg.minScale, cfg.maxScale, cfg.field]);
 
   const scratch = useMemo(
-    () => ({ dummy: new THREE.Object3D(), colour: new THREE.Color(), counts: [0, 0, 0] }),
+    () => ({
+      dummy: new THREE.Object3D(),
+      colour: new THREE.Color(),
+      counts: [0, 0, 0] as [number, number, number],
+    }),
     [],
   );
 
   // per-instance grey/brown variation
   useLayoutEffect(() => {
     for (let shape = 0; shape < 3; shape++) {
-      const inst = meshes[shape].current;
+      const inst = meshes[shape]!.current;
       if (!inst) continue;
       let n = 0;
       for (const r of rocks) if (r.shape === shape) n++;
@@ -224,7 +228,7 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
         asteroidRegistry.count < asteroidRegistry.centers.length &&
         r.scale > cfg.avoidanceMinScale
       ) {
-        asteroidRegistry.centers[asteroidRegistry.count].copy(p);
+        asteroidRegistry.centers[asteroidRegistry.count]!.copy(p);
         asteroidRegistry.radii[asteroidRegistry.count] = r.scale * 1.35;
         asteroidRegistry.count++;
       }
@@ -233,9 +237,9 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
     asteroidRegistry.alive = rocks.length;
 
     for (let shape = 0; shape < 3; shape++) {
-      const inst = meshes[shape].current;
+      const inst = meshes[shape]!.current;
       if (!inst) continue;
-      inst.count = scratch.counts[shape];
+      inst.count = scratch.counts[shape]!;
       inst.instanceMatrix.needsUpdate = true;
     }
   });
@@ -247,7 +251,7 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
       {geometries.map((geo, i) => (
         <instancedMesh
           key={`${i}-${cfg.count}-${cfg.detail}`}
-          ref={meshes[i]}
+          ref={meshes[i]!}
           args={[geo, undefined as never, perShape]}
           frustumCulled={false}
           castShadow={false}

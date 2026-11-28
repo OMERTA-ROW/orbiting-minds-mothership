@@ -192,8 +192,8 @@ export const orbitPoint = (b: Body, t: number, out: THREE.Vector3) => {
 const useRingGeometry = (inner: number, outer: number) =>
   useMemo(() => {
     const geo = new THREE.RingGeometry(inner, outer, 128, 1);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    const uv = geo.attributes.uv as THREE.BufferAttribute;
+    const pos = geo.attributes["position"] as THREE.BufferAttribute;
+    const uv = geo.attributes["uv"] as THREE.BufferAttribute;
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i);
@@ -210,8 +210,8 @@ const Ring = ({ inner, outer, delay }: { inner: number; outer: number; delay: nu
   return (
     <mesh rotation={[Math.PI / 2, 0, 0]} geometry={geo} receiveShadow>
       <meshStandardMaterial
-        map={map ?? undefined}
-        alphaMap={map ?? undefined}
+        map={map ?? null}
+        alphaMap={map ?? null}
         color={map ? "#ffffff" : "#d9c8a0"}
         side={THREE.DoubleSide}
         transparent
@@ -265,7 +265,7 @@ const PlanetMesh = ({
     if (group.current) group.current.position.copy(orbitPoint(body, orbitalTime.current, tmp));
     if (animate && mesh.current) mesh.current.rotation.y += dt * body.spin * 0.28;
     if (animate && clouds.current) clouds.current.rotation.y += dt * body.spin * 0.36;
-    if (atmoMat.current) atmoMat.current.uniforms.uLightPos.value.set(0, 0, 0);
+    if (atmoMat.current) atmoMat.current.uniforms["uLightPos"]!.value.set(0, 0, 0);
   });
 
   return (
@@ -274,7 +274,7 @@ const PlanetMesh = ({
         <mesh ref={mesh} castShadow receiveShadow>
           <sphereGeometry args={[body.radius, segments, segments / 2]} />
           <meshStandardMaterial
-            map={map ?? undefined}
+            map={map ?? null}
             color={map ? "#ffffff" : new THREE.Color(...body.base)}
             roughness={body.rough}
             metalness={0}

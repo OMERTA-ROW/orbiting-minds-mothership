@@ -128,7 +128,7 @@ export class ShipAutopilot {
     for (let attempt = 0; attempt < 14; attempt++) {
       let candidate: Destination;
       if (wantBody || attempt > 9) {
-        const b = BODIES[Math.floor(this.rand() * BODIES.length) % BODIES.length];
+        const b = BODIES[Math.floor(this.rand() * BODIES.length) % BODIES.length]!;
         orbitPoint(b, t, bodyPos);
         const off = new THREE.Vector3(
           this.rand() - 0.5,
@@ -234,9 +234,9 @@ export class ShipAutopilot {
     let pushStrength = 0;
     let nearestClearance = Infinity;
     for (let i = 0; i < asteroidRegistry.count; i++) {
-      const away = tmpB.subVectors(s.position, asteroidRegistry.centers[i]);
+      const away = tmpB.subVectors(s.position, asteroidRegistry.centers[i]!);
       const d = away.length();
-      const radius = asteroidRegistry.radii[i];
+      const radius = asteroidRegistry.radii[i]!;
       const safe = radius + 26;
       const clearance = d - radius;
       if (clearance < nearestClearance) nearestClearance = clearance;

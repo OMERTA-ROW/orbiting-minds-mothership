@@ -39,7 +39,7 @@ const ShipChaseCamera = ({ animate }: { animate: boolean }) => {
       return;
     }
     const dt = Math.min(delta, 0.05);
-    const off = OFFSETS[shipTelemetry.phase] ?? OFFSETS.travel;
+    const off = OFFSETS[shipTelemetry.phase] ?? OFFSETS["travel"]!;
     const factor = clearanceFactor(shipTelemetry.scale);
 
     desired.current

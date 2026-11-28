@@ -117,7 +117,7 @@ export const SolarFlares = ({
     if (!group.current) return;
     if (animate && !steady) time.current += Math.min(delta, 0.05);
     const effectTime = steady ? 5.142 : time.current;
-    if (corona.current) corona.current.uniforms.uTime.value = effectTime;
+    if (corona.current) corona.current.uniforms["uTime"]!.value = effectTime;
     group.current.children.forEach((child, index) => {
       const loop = loops[index - 1];
       if (!loop) return;
@@ -129,7 +129,7 @@ export const SolarFlares = ({
       cme.current.scale.setScalar(0.72 + cycle * 0.85);
       cme.current.rotation.x = Math.sin(effectTime * 0.025) * 0.18;
     }
-    if (cmeMaterial.current) cmeMaterial.current.uniforms.uOpacity.value = active * 0.3;
+    if (cmeMaterial.current) cmeMaterial.current.uniforms["uOpacity"]!.value = active * 0.3;
   });
   return (
     <group ref={group}>

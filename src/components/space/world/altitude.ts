@@ -57,7 +57,7 @@ export const bandWeights = (altitude: number): Record<Band, number> => {
 /** The band with the strongest weight — used for budgeting and streaming. */
 export const dominantBand = (altitude: number): Band => {
   const w = bandWeights(altitude);
-  return BANDS.reduce((best, b) => (w[b] > w[best] ? b : best), BANDS[0]);
+  return BANDS.reduce((best, b) => (w[b] > w[best] ? b : best), BANDS[0]!);
 };
 
 /** 0 at deep space, 1 at street level — handy for fog, exposure, sky tint. */

@@ -104,10 +104,10 @@ const Globe = ({ animate }: { animate: boolean }) => {
   const night = useMemo(() => planetNightMap(size, cfg.anisotropy), [size, cfg.anisotropy]);
   const fallbackClouds = useMemo(() => cloudAlphaMap(size, cfg.anisotropy), [size, cfg.anisotropy]);
   const day =
-    useLazyTexture(SPACE_TEXTURE_URLS.Earth, { delay: 120, anisotropy: cfg.anisotropy }) ??
+    useLazyTexture(SPACE_TEXTURE_URLS["Earth"], { delay: 120, anisotropy: cfg.anisotropy }) ??
     fallbackDay;
   const clouds =
-    useLazyTexture(CLOUD_TEXTURE_URLS.Earth, { delay: 280, anisotropy: cfg.anisotropy }) ??
+    useLazyTexture(CLOUD_TEXTURE_URLS["Earth"], { delay: 280, anisotropy: cfg.anisotropy }) ??
     fallbackClouds;
   const cloudRef = useRef<THREE.Mesh>(null);
   const segs = cfg.texture >= 1024 ? 128 : cfg.texture >= 512 ? 96 : 48;

@@ -93,7 +93,7 @@ const MarketComets = ({ animate }: { animate: boolean }) => {
     }
 
     for (let i = 0; i < MAX; i++) {
-      const c = pool[i];
+      const c = pool[i]!;
       if (!c.alive) {
         tmp.dummy.position.set(0, -1e6, 0);
         tmp.dummy.scale.set(0.0001, 0.0001, 0.0001);
