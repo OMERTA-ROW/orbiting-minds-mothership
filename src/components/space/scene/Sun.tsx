@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -31,7 +30,6 @@ const surfaceVert = /* glsl */ `
     #include <logdepthbuf_vertex>
   }
 `;
-
 
 const surfaceFrag = /* glsl */ `
   precision highp float;
@@ -122,7 +120,15 @@ const surfaceFrag = /* glsl */ `
   }
 `;
 
-const Sun = ({ full, animate = true, steady = false }: { full: boolean; animate?: boolean; steady?: boolean }) => {
+const Sun = ({
+  full,
+  animate = true,
+  steady = false,
+}: {
+  full: boolean;
+  animate?: boolean;
+  steady?: boolean;
+}) => {
   const mesh = useRef<THREE.Mesh>(null);
   const surfMat = useRef<THREE.ShaderMaterial>(null);
   const map = useLazyTexture(SUN_TEXTURE_URL, { delay: full ? 160 : 400 });

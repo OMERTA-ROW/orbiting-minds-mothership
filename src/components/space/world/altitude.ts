@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * Continuous camera depth: one value shared by every world module.
  *
@@ -32,8 +31,7 @@ const WIDTH = 1.05;
 export const MAX_ALTITUDE = 4000;
 export const MIN_ALTITUDE = 0.12;
 
-export const logAlt = (altitude: number) =>
-  Math.log10(Math.max(MIN_ALTITUDE, altitude));
+export const logAlt = (altitude: number) => Math.log10(Math.max(MIN_ALTITUDE, altitude));
 
 /** Smooth, normalised influence of every band at a given altitude. */
 export const bandWeights = (altitude: number): Record<Band, number> => {

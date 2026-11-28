@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import * as THREE from "three";
 
 /**
@@ -7,14 +6,7 @@ import * as THREE from "three";
  * has to be threaded through React state at 60fps.
  */
 export type MissionPhase =
-  | "travel"
-  | "approach"
-  | "landing"
-  | "docked"
-  | "mining"
-  | "conquest"
-  | "combat"
-  | "departure";
+  "travel" | "approach" | "landing" | "docked" | "mining" | "conquest" | "combat" | "departure";
 
 /**
  * Hull scale the chase-camera offsets were framed against (the mining view).

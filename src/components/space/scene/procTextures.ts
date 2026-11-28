@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import * as THREE from "three";
 import asteroidSurfaceAsset from "@/assets/asteroid-surface.jpg.asset.json";
 const asteroidSurfaceUrl = asteroidSurfaceAsset.url;
@@ -360,7 +359,7 @@ const shipHullCanvases = (seed: number, tint: [number, number, number], gridPx: 
     const v = 0.9 + rnd() * 0.2;
     c.fillStyle = shade(v, 0.16);
     c.fillRect(x, y, 1.4, 1);
-    rc.fillStyle = `rgba(255,255,255,${rnd() * 0.10})`;
+    rc.fillStyle = `rgba(255,255,255,${rnd() * 0.1})`;
     rc.fillRect(x, y, 1.4, 1);
   }
 
@@ -563,10 +562,14 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
     return (x: number, y: number) => {
       const fx = (x / size) * period;
       const fy = (y / size) * period;
-      const x0 = Math.floor(fx), y0 = Math.floor(fy);
-      const tx = fx - x0, ty = fy - y0;
-      const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
-      const at = (a: number, b: number) => g[((b % period + period) % period) * period + ((a % period + period) % period)];
+      const x0 = Math.floor(fx),
+        y0 = Math.floor(fy);
+      const tx = fx - x0,
+        ty = fy - y0;
+      const sx = tx * tx * (3 - 2 * tx),
+        sy = ty * ty * (3 - 2 * ty);
+      const at = (a: number, b: number) =>
+        g[(((b % period) + period) % period) * period + (((a % period) + period) % period)];
       const a = at(x0, y0) + (at(x0 + 1, y0) - at(x0, y0)) * sx;
       const b = at(x0, y0 + 1) + (at(x0 + 1, y0 + 1) - at(x0, y0 + 1)) * sx;
       return a + (b - a) * sy;
@@ -578,10 +581,18 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
   const albedoNoise = [3, 6, 12].map(lattice);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
-      let h = 0, amp = 0.5;
-      for (const o of octaves) { h += o(x, y) * amp; amp *= 0.52; }
-      let a = 0; amp = 0.55;
-      for (const o of albedoNoise) { a += o(x, y) * amp; amp *= 0.5; }
+      let h = 0,
+        amp = 0.5;
+      for (const o of octaves) {
+        h += o(x, y) * amp;
+        amp *= 0.52;
+      }
+      let a = 0;
+      amp = 0.55;
+      for (const o of albedoNoise) {
+        a += o(x, y) * amp;
+        amp *= 0.5;
+      }
       H[y * size + x] = h;
       A[y * size + x] = a;
     }
@@ -593,8 +604,8 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
       for (let dx = -R; dx <= R; dx++) {
         const d = Math.sqrt(dx * dx + dy * dy) / r;
         if (d > 1.8) continue;
-        const x = ((Math.floor(cx) + dx) % size + size) % size;
-        const y = ((Math.floor(cy) + dy) % size + size) % size;
+        const x = (((Math.floor(cx) + dx) % size) + size) % size;
+        const y = (((Math.floor(cy) + dy) % size) + size) % size;
         const i = y * size + x;
         let delta: number;
         if (d < 1) delta = -depth * (1 - d * d) + depth * 0.25;
@@ -609,12 +620,18 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
   for (let i = 0; i < 40; i++) crater(rnd() * size, rnd() * size, 8 + rnd() * 20, 0.08);
   for (let i = 0; i < 260; i++) crater(rnd() * size, rnd() * size, 1.5 + rnd() * 5, 0.05);
 
-  const colour = makeCanvas(size), height = makeCanvas(size), rough = makeCanvas(size);
+  const colour = makeCanvas(size),
+    height = makeCanvas(size),
+    rough = makeCanvas(size);
   const ci = colour.getContext("2d")!.createImageData(size, size);
   const hi = height.getContext("2d")!.createImageData(size, size);
   const ri = rough.getContext("2d")!.createImageData(size, size);
-  let mn = Infinity, mx = -Infinity;
-  for (const v of H) { if (v < mn) mn = v; if (v > mx) mx = v; }
+  let mn = Infinity,
+    mx = -Infinity;
+  for (const v of H) {
+    if (v < mn) mn = v;
+    if (v > mx) mx = v;
+  }
   for (let i = 0; i < size * size; i++) {
     const h = (H[i] - mn) / (mx - mn);
     const grit = (rnd() - 0.5) * 0.12;
@@ -625,9 +642,11 @@ const asteroidCanvases = (seed: number, tint: [number, number, number]) => {
     ci.data[p + 2] = Math.min(255, tint[2] * shade);
     ci.data[p + 3] = 255;
     const hv = Math.min(255, Math.max(0, (h + grit * 0.4) * 255));
-    hi.data[p] = hi.data[p + 1] = hi.data[p + 2] = hv; hi.data[p + 3] = 255;
+    hi.data[p] = hi.data[p + 1] = hi.data[p + 2] = hv;
+    hi.data[p + 3] = 255;
     const rv = 200 + (1 - h) * 40 + grit * 60;
-    ri.data[p] = ri.data[p + 1] = ri.data[p + 2] = Math.min(255, rv); ri.data[p + 3] = 255;
+    ri.data[p] = ri.data[p + 1] = ri.data[p + 2] = Math.min(255, rv);
+    ri.data[p + 3] = 255;
   }
   colour.getContext("2d")!.putImageData(ci, 0, 0);
   height.getContext("2d")!.putImageData(hi, 0, 0);

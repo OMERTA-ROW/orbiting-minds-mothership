@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -100,11 +99,11 @@ const OreField = ({ full }: { full: boolean }) => {
   const items = useMemo(() => {
     const r = rnd(31);
     return Array.from({ length: full ? 120 : 42 }, () => ({
-      p: [
-        ORE_FIELD.x + (r() - 0.5) * 130,
-        0,
-        ORE_FIELD.z + (r() - 0.5) * 130,
-      ] as [number, number, number],
+      p: [ORE_FIELD.x + (r() - 0.5) * 130, 0, ORE_FIELD.z + (r() - 0.5) * 130] as [
+        number,
+        number,
+        number,
+      ],
       s: 1.2 + r() * 5.5,
       rot: [r() * 6.28, r() * 6.28, r() * 6.28] as [number, number, number],
     }));
@@ -161,7 +160,12 @@ const Outpost = ({ animate, claimed }: { animate: boolean; claimed: number }) =>
       {[0, 1, 2, 3].map((i) => {
         const a = (i / 4) * Math.PI * 2;
         return (
-          <mesh key={i} material={metal} position={[Math.cos(a) * 10, 1.7, Math.sin(a) * 10]} rotation={[0, -a, 0.2]}>
+          <mesh
+            key={i}
+            material={metal}
+            position={[Math.cos(a) * 10, 1.7, Math.sin(a) * 10]}
+            rotation={[0, -a, 0.2]}
+          >
             <boxGeometry args={[1.6, 1.4, 0.8]} />
           </mesh>
         );
@@ -194,7 +198,13 @@ const Outpost = ({ animate, claimed }: { animate: boolean; claimed: number }) =>
           [-18, 6, -26],
           [40, 6, 18],
         ].map((p, i) => (
-          <pointLight key={i} position={p as [number, number, number]} color="#25f0c8" distance={70} intensity={1} />
+          <pointLight
+            key={i}
+            position={p as [number, number, number]}
+            color="#25f0c8"
+            distance={70}
+            intensity={1}
+          />
         ))}
       </group>
       {[
@@ -229,7 +239,12 @@ const Hostiles = ({ animate, active }: { animate: boolean; active: number }) => 
   const group = useRef<THREE.Group>(null);
   const bolts = useRef<THREE.Group>(null);
   const mat = useMemo(
-    () => new THREE.MeshStandardMaterial({ color: new THREE.Color("#3a2b2b"), metalness: 0.85, roughness: 0.4 }),
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: new THREE.Color("#3a2b2b"),
+        metalness: 0.85,
+        roughness: 0.4,
+      }),
     [],
   );
 
@@ -238,11 +253,15 @@ const Hostiles = ({ animate, active }: { animate: boolean; active: number }) => 
     const t = state.clock.elapsedTime;
     group.current?.children.forEach((c, i) => {
       const a = t * (0.5 + i * 0.08) + i * 2.1;
-      c.position.set(Math.cos(a) * (38 + i * 7), 26 + Math.sin(a * 1.7) * 8, Math.sin(a) * (38 + i * 7) - 10);
+      c.position.set(
+        Math.cos(a) * (38 + i * 7),
+        26 + Math.sin(a * 1.7) * 8,
+        Math.sin(a) * (38 + i * 7) - 10,
+      );
       c.lookAt(shipTelemetry.position);
     });
     bolts.current?.children.forEach((c, i) => {
-      const k = ((t * 1.6 + i * 0.33) % 1);
+      const k = (t * 1.6 + i * 0.33) % 1;
       c.position.lerpVectors(
         (group.current?.children[i % Math.max(1, group.current.children.length)]?.position ??
           new THREE.Vector3()) as THREE.Vector3,
@@ -301,7 +320,11 @@ const MissionVessel = ({ animate, full }: { animate: boolean; full: boolean }) =
         return out.set(-420 + p * 520, 96 - p * 26, 260 - p * 180);
       case "approach": {
         const a = p * Math.PI * 1.1;
-        return out.set(Math.cos(a) * 150 * (1 - p * 0.55), 70 - p * 44, Math.sin(a) * 150 * (1 - p * 0.55));
+        return out.set(
+          Math.cos(a) * 150 * (1 - p * 0.55),
+          70 - p * 44,
+          Math.sin(a) * 150 * (1 - p * 0.55),
+        );
       }
       case "landing": {
         const e = smooth(p);
@@ -335,7 +358,12 @@ const MissionVessel = ({ animate, full }: { animate: boolean; full: boolean }) =
   };
 
   // a view switch invalidates the shared pose until this scene writes one
-  useEffect(() => () => { shipTelemetry.ready = false; }, []);
+  useEffect(
+    () => () => {
+      shipTelemetry.ready = false;
+    },
+    [],
+  );
 
   useFrame((state, delta) => {
     if (!ship.current) return;
@@ -361,9 +389,19 @@ const MissionVessel = ({ animate, full }: { animate: boolean; full: boolean }) =
 
     const targetBeam = beat.phase === "mining" ? 1 : 0;
     const targetThrottle =
-      beat.phase === "docked" ? 0.06 : beat.phase === "mining" ? 0.3 : beat.phase === "combat" ? 1 : 0.66;
+      beat.phase === "docked"
+        ? 0.06
+        : beat.phase === "mining"
+          ? 0.3
+          : beat.phase === "combat"
+            ? 1
+            : 0.66;
     beam.current = THREE.MathUtils.lerp(beam.current, targetBeam, 1 - Math.exp(-2 * dt));
-    throttle.current = THREE.MathUtils.lerp(throttle.current, targetThrottle, 1 - Math.exp(-2 * dt));
+    throttle.current = THREE.MathUtils.lerp(
+      throttle.current,
+      targetThrottle,
+      1 - Math.exp(-2 * dt),
+    );
 
     shipTelemetry.position.copy(ship.current.position);
     shipTelemetry.quaternion.copy(ship.current.quaternion);
@@ -424,7 +462,10 @@ const skyMaterial = () =>
 
 const AlienSky = ({ animate, full }: { animate: boolean; full: boolean }) => {
   const mat = useMemo(skyMaterial, []);
-  const giantMap = useLazyTexture(SPACE_TEXTURE_URLS.Jupiter, { delay: full ? 220 : 500, anisotropy: full ? 4 : 1 });
+  const giantMap = useLazyTexture(SPACE_TEXTURE_URLS.Jupiter, {
+    delay: full ? 220 : 500,
+    anisotropy: full ? 4 : 1,
+  });
   return (
     <group>
       <mesh material={mat} renderOrder={-1}>
@@ -433,7 +474,13 @@ const AlienSky = ({ animate, full }: { animate: boolean; full: boolean }) => {
       {/* gas giant hanging over the horizon */}
       <mesh position={[-900, 300, -1500]}>
         <sphereGeometry args={[300, 48, 32]} />
-        <meshStandardMaterial map={giantMap ?? undefined} color={giantMap ? "#ffffff" : "#7a5238"} roughness={0.82} metalness={0} fog={false} />
+        <meshStandardMaterial
+          map={giantMap ?? undefined}
+          color={giantMap ? "#ffffff" : "#7a5238"}
+          roughness={0.82}
+          metalness={0}
+          fog={false}
+        />
       </mesh>
       <group position={[1000, 420, -1400]} scale={3.75}>
         <Sun full={full} animate={animate} />
@@ -482,9 +529,13 @@ const MiningWorld = ({ animate, full }: { animate: boolean; full: boolean }) => 
       <Starfield full={full} dpr={full ? 1.5 : 1} boost={0.7} animate={animate} />
       <AlienSky animate={animate} full={full} />
       <hemisphereLight args={["#6e7f9c", "#3a2b1e", 1.15]} />
-      <directionalLight position={[900, 420, -600]} intensity={2.6} color="#ffdcb4" castShadow={false} />
+      <directionalLight
+        position={[900, 420, -600]}
+        intensity={2.6}
+        color="#ffdcb4"
+        castShadow={false}
+      />
       <ambientLight intensity={0.35} />
-      
 
       <Terrain full={full} />
       <OreField full={full} />

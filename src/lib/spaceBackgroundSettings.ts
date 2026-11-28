@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useSyncExternalStore } from "react";
 import { detectTier, type QualityTier } from "@/components/space/world/qualityTiers";
 
@@ -45,8 +44,7 @@ export const isLowPowerDevice = () => {
 };
 
 /** Resolve the stored preference into a concrete tier. */
-export const resolveQuality = (q: SpaceBgQuality): QualityTier =>
-  q === "auto" ? detectTier() : q;
+export const resolveQuality = (q: SpaceBgQuality): QualityTier => (q === "auto" ? detectTier() : q);
 
 const defaults = (): SpaceBgSettings => ({
   mode: prefersReducedMotion() ? "off" : isLowPowerDevice() ? "lite" : "full",
@@ -58,7 +56,13 @@ const defaults = (): SpaceBgSettings => ({
 
 let state: SpaceBgSettings = (() => {
   if (typeof window === "undefined")
-    return { mode: "off", view: "solar", camera: "galaxy", quality: "auto", dim: 0.35 } as SpaceBgSettings;
+    return {
+      mode: "off",
+      view: "solar",
+      camera: "galaxy",
+      quality: "auto",
+      dim: 0.35,
+    } as SpaceBgSettings;
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return defaults();
@@ -81,7 +85,6 @@ let state: SpaceBgSettings = (() => {
     return defaults();
   }
 })();
-
 
 const listeners = new Set<() => void>();
 

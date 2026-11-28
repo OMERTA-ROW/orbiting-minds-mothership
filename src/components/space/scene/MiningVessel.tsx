@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { forwardRef, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -90,7 +89,10 @@ const useHullMaterials = () => {
       side: THREE.FrontSide,
     });
 
-    const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color("#39e6ff"), toneMapped: false });
+    const glow = new THREE.MeshBasicMaterial({
+      color: new THREE.Color("#39e6ff"),
+      toneMapped: false,
+    });
     // Physically-styled exhaust: white-hot core with shock diamonds near the
     // nozzle, turbulent flame body cooling to amber and red at the tail,
     // soft view-dependent edges so the plume reads as gas, not a cone.
@@ -163,7 +165,7 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
       [plumeA, plumeB].forEach((p) => {
         if (!p.current) return;
         p.current.scale.set(1, animate ? len * flicker : len, 1);
-        p.current.position.z = -2.45 - (len * (animate ? flicker : 1)) * 0.5;
+        p.current.position.z = -2.45 - len * (animate ? flicker : 1) * 0.5;
       });
 
       if (beamRef.current) {
@@ -184,7 +186,13 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
         </mesh>
         {/* hull strakes: raised plating that catches the light along the body */}
         {[-0.52, 0.52].map((x) => (
-          <mesh key={`strake${x}`} material={mats.secondary} position={[x, 0.18, -0.2]} rotation={[0, 0, x > 0 ? -0.18 : 0.18]} castShadow>
+          <mesh
+            key={`strake${x}`}
+            material={mats.secondary}
+            position={[x, 0.18, -0.2]}
+            rotation={[0, 0, x > 0 ? -0.18 : 0.18]}
+            castShadow
+          >
             <boxGeometry args={[0.16, 0.1, 3.0]} />
           </mesh>
         ))}
@@ -198,7 +206,12 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
         </mesh>
         {/* dorsal greebles: avionics boxes and antennae */}
         {[-0.9, -0.35, 0.25].map((z, i) => (
-          <mesh key={`box${z}`} material={mats.dark} position={[i % 2 ? 0.2 : -0.2, 0.82, z]} castShadow>
+          <mesh
+            key={`box${z}`}
+            material={mats.dark}
+            position={[i % 2 ? 0.2 : -0.2, 0.82, z]}
+            castShadow
+          >
             <boxGeometry args={[0.22, 0.12, 0.34]} />
           </mesh>
         ))}
@@ -214,7 +227,12 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
         {/* nose — seated slightly forward with a smaller base so its rim cuts
             cleanly through the fuselage cap instead of grazing it tangentially,
             which produced a z-fighting seam that shimmered as the ship moved */}
-        <mesh material={mats.primary} position={[0, 0.02, 2.3]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+        <mesh
+          material={mats.primary}
+          position={[0, 0.02, 2.3]}
+          rotation={[Math.PI / 2, 0, 0]}
+          castShadow
+        >
           <coneGeometry args={[0.68, 1.12, 40]} />
         </mesh>
 
@@ -232,10 +250,20 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
             <boxGeometry args={[1.14, 0.36, 1.1]} />
           </mesh>
           {/* canopy frame ribs */}
-          <mesh material={mats.dark} position={[0, 0.1, 0.06]} rotation={[Math.PI / 2, 0, 0]} scale={[1.02, 1.06, 1]}>
+          <mesh
+            material={mats.dark}
+            position={[0, 0.1, 0.06]}
+            rotation={[Math.PI / 2, 0, 0]}
+            scale={[1.02, 1.06, 1]}
+          >
             <torusGeometry args={[0.55, 0.02, 8, 40]} />
           </mesh>
-          <mesh material={mats.dark} position={[0, 0.1, 0.06]} rotation={[0, Math.PI / 2, 0]} scale={[1.06, 0.64, 1]}>
+          <mesh
+            material={mats.dark}
+            position={[0, 0.1, 0.06]}
+            rotation={[0, Math.PI / 2, 0]}
+            scale={[1.06, 0.64, 1]}
+          >
             <torusGeometry args={[0.55, 0.02, 8, 40]} />
           </mesh>
           <mesh material={mats.glass} position={[0, 0.1, 0.06]} scale={[1, 0.62, 1.05]}>
@@ -257,7 +285,12 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
             </mesh>
             {/* banding ribs */}
             {[-0.6, 0, 0.6].map((z) => (
-              <mesh key={`rib${z}`} material={mats.dark} position={[0, 0, z]} rotation={[Math.PI / 2, 0, 0]}>
+              <mesh
+                key={`rib${z}`}
+                material={mats.dark}
+                position={[0, 0, z]}
+                rotation={[Math.PI / 2, 0, 0]}
+              >
                 <torusGeometry args={[0.37, 0.025, 8, 28]} />
               </mesh>
             ))}
@@ -303,7 +336,12 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
             >
               <coneGeometry args={[0.34, 1, 32, 16, true]} />
             </mesh>
-            <pointLight color="#ffa04a" intensity={2.2 + throttle * 4} distance={9} position={[0, 0, -1]} />
+            <pointLight
+              color="#ffa04a"
+              intensity={2.2 + throttle * 4}
+              distance={9}
+              position={[0, 0, -1]}
+            />
           </group>
         ))}
 
@@ -340,7 +378,13 @@ const MiningVessel = forwardRef<THREE.Group, Props>(
           <sphereGeometry args={[0.055, 12, 12]} />
           <meshBasicMaterial color="#ff4d5e" toneMapped={false} />
         </mesh>
-        <pointLight ref={beacon} color="#39e6ff" intensity={2} distance={7} position={[0, 0.9, 0.2]} />
+        <pointLight
+          ref={beacon}
+          color="#39e6ff"
+          intensity={2}
+          distance={7}
+          position={[0, 0.9, 0.2]}
+        />
       </group>
     );
   },

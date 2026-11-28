@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -22,11 +21,18 @@ const AsteroidDebug = () => {
   const shell = useRef<THREE.Mesh>(null);
 
   const scratch = useMemo(
-    () => ({ dummy: new THREE.Object3D(), hot: new THREE.Color("#ff9a3c"), cold: new THREE.Color("#38bdf8") }),
+    () => ({
+      dummy: new THREE.Object3D(),
+      hot: new THREE.Color("#ff9a3c"),
+      cold: new THREE.Color("#38bdf8"),
+    }),
     [],
   );
   const geometry = useMemo(() => new THREE.IcosahedronGeometry(1, 1), []);
-  const colours = useMemo(() => new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3), []);
+  const colours = useMemo(
+    () => new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3),
+    [],
+  );
 
   useFrame(() => {
     const inst = rings.current;
@@ -66,7 +72,13 @@ const AsteroidDebug = () => {
       </instancedMesh>
       <mesh ref={shell}>
         <sphereGeometry args={[26, 16, 12]} />
-        <meshBasicMaterial wireframe transparent opacity={0.18} depthWrite={false} color="#38bdf8" />
+        <meshBasicMaterial
+          wireframe
+          transparent
+          opacity={0.18}
+          depthWrite={false}
+          color="#38bdf8"
+        />
       </mesh>
     </>
   );

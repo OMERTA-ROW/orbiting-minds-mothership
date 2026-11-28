@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /** Live motion policy shared by the global background and its fallback. */
 export const MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 

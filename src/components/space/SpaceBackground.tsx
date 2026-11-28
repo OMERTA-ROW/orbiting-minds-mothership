@@ -1,7 +1,14 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { Suspense, lazy, useMemo, useSyncExternalStore } from "react";
-import { isLowPowerDevice, resolveQuality, useSpaceBgSettings } from "@/lib/spaceBackgroundSettings";
-import { getSpaceMotionSnapshot, getServerSpaceMotionSnapshot, subscribeSpaceMotion } from "@/lib/spaceMotionPolicy";
+import {
+  isLowPowerDevice,
+  resolveQuality,
+  useSpaceBgSettings,
+} from "@/lib/spaceBackgroundSettings";
+import {
+  getSpaceMotionSnapshot,
+  getServerSpaceMotionSnapshot,
+  subscribeSpaceMotion,
+} from "@/lib/spaceMotionPolicy";
 import ProceduralStarFallback from "./voyage/ProceduralStarFallback";
 
 const SpaceScene = lazy(() => import("./scene/SpaceScene"));
@@ -17,7 +24,11 @@ const SpaceBackground = () => {
 
   const render3d = mode !== "off";
   const full = mode === "full" && !lowPower;
-  const animate = useSyncExternalStore(subscribeSpaceMotion, getSpaceMotionSnapshot, getServerSpaceMotionSnapshot);
+  const animate = useSyncExternalStore(
+    subscribeSpaceMotion,
+    getSpaceMotionSnapshot,
+    getServerSpaceMotionSnapshot,
+  );
   const webgl = useMemo(() => {
     try {
       const canvas = document.createElement("canvas");
@@ -28,7 +39,10 @@ const SpaceBackground = () => {
   }, []);
 
   return (
-    <div aria-hidden className="fixed inset-0 -z-10 pointer-events-none select-none overflow-hidden bg-black">
+    <div
+      aria-hidden
+      className="fixed inset-0 -z-10 pointer-events-none select-none overflow-hidden bg-black"
+    >
       {/* Pure black base — every layer above dissolves into it. */}
       <div className="absolute inset-0 bg-black" />
 
@@ -36,7 +50,9 @@ const SpaceBackground = () => {
         <Suspense fallback={null}>
           <SpaceScene full={full} animate={animate} view={view} cameraMode={camera} tier={tier} />
         </Suspense>
-      ) : render3d ? <ProceduralStarFallback calm={!animate} /> : null}
+      ) : render3d ? (
+        <ProceduralStarFallback calm={!animate} />
+      ) : null}
 
       {/* Dim veil + vignette keep text and feed content fully legible on top. */}
       <div

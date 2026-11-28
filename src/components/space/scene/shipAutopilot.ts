@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import * as THREE from "three";
 import { BODIES, orbitPoint } from "./Planets";
 import { TRAVEL_RADIUS } from "../worldScale";
@@ -24,10 +23,10 @@ export const SOFT_BOUNDARY = TRAVEL_RADIUS;
 /** Hard boundary: the ship is never allowed past this. */
 export const HARD_BOUNDARY = TRAVEL_RADIUS * 1.18;
 
-const CRUISE_SPEED = 120;          // units / second at full cruise
-const ACCEL = 26;                  // units / second^2
+const CRUISE_SPEED = 120; // units / second at full cruise
+const ACCEL = 26; // units / second^2
 const BRAKE = 34;
-const TURN_RATE = 0.55;            // radians / second of heading change
+const TURN_RATE = 0.55; // radians / second of heading change
 const ARRIVE_RADIUS = 90;
 const SLOWDOWN_RADIUS = 420;
 /** Give up on a destination that is taking too long — never circle forever. */
@@ -101,7 +100,9 @@ export class ShipAutopilot {
 
   constructor(seed = 20260913, start?: THREE.Vector3) {
     this.rand = makeRandom(seed);
-    const position = start ? start.clone() : new THREE.Vector3(-TRAVEL_RADIUS * 0.6, 120, TRAVEL_RADIUS * 0.45);
+    const position = start
+      ? start.clone()
+      : new THREE.Vector3(-TRAVEL_RADIUS * 0.6, 120, TRAVEL_RADIUS * 0.45);
     this.state = {
       position,
       velocity: new THREE.Vector3(0, 0, -1).multiplyScalar(CRUISE_SPEED * 0.35),
@@ -129,7 +130,11 @@ export class ShipAutopilot {
       if (wantBody || attempt > 9) {
         const b = BODIES[Math.floor(this.rand() * BODIES.length) % BODIES.length];
         orbitPoint(b, t, bodyPos);
-        const off = new THREE.Vector3(this.rand() - 0.5, (this.rand() - 0.5) * 0.5, this.rand() - 0.5)
+        const off = new THREE.Vector3(
+          this.rand() - 0.5,
+          (this.rand() - 0.5) * 0.5,
+          this.rand() - 0.5,
+        )
           .normalize()
           .multiplyScalar(b.radius * 4 + 70);
         candidate = { point: bodyPos.clone().add(off), kind: "point_of_interest", body: b.name };
@@ -163,15 +168,14 @@ export class ShipAutopilot {
       }
     }
 
-    const chosen =
-      best ?? {
-        point: new THREE.Vector3(
-          (this.rand() - 0.5) * TRAVEL_RADIUS * 1.4,
-          (this.rand() - 0.5) * TRAVEL_RADIUS * 0.5,
-          (this.rand() - 0.5) * TRAVEL_RADIUS * 1.4,
-        ),
-        kind: "deep_space" as const,
-      };
+    const chosen = best ?? {
+      point: new THREE.Vector3(
+        (this.rand() - 0.5) * TRAVEL_RADIUS * 1.4,
+        (this.rand() - 0.5) * TRAVEL_RADIUS * 0.5,
+        (this.rand() - 0.5) * TRAVEL_RADIUS * 1.4,
+      ),
+      kind: "deep_space" as const,
+    };
 
     this.state.visited.push(chosen.point.clone());
     if (this.state.visited.length > MEMORY) this.state.visited.shift();
@@ -189,14 +193,21 @@ export class ShipAutopilot {
     const distance = toTarget.length();
 
     if (distance < ARRIVE_RADIUS || s.legSeconds > MAX_LEG_SECONDS) {
-      if (s.destination.kind === "point_of_interest" && !s.investigating && distance < ARRIVE_RADIUS) {
+      if (
+        s.destination.kind === "point_of_interest" &&
+        !s.investigating &&
+        distance < ARRIVE_RADIUS
+      ) {
         // slide past the body once before moving on, rather than orbiting it
         s.investigating = true;
         s.destination = {
           ...s.destination,
-          point: s.destination.point
-            .clone()
-            .add(tmpB.copy(s.velocity).setLength(260).add(new THREE.Vector3(0, 60, 0))),
+          point: s.destination.point.clone().add(
+            tmpB
+              .copy(s.velocity)
+              .setLength(260)
+              .add(new THREE.Vector3(0, 60, 0)),
+          ),
         };
       } else {
         s.legsCompleted += 1;

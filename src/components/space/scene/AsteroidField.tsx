@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -75,11 +74,10 @@ interface Rock {
 
 const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) => {
   const { camera } = useThree();
-  const meshes = [
-    useRef<THREE.InstancedMesh>(null),
-    useRef<THREE.InstancedMesh>(null),
-    useRef<THREE.InstancedMesh>(null),
-  ];
+  const firstMesh = useRef<THREE.InstancedMesh>(null);
+  const secondMesh = useRef<THREE.InstancedMesh>(null);
+  const thirdMesh = useRef<THREE.InstancedMesh>(null);
+  const meshes = useMemo(() => [firstMesh, secondMesh, thirdMesh] as const, []);
 
   // device class can change (rotation, window resize) — re-resolve on resize
   const [device, setDevice] = useState(detectDeviceClass);
@@ -127,7 +125,11 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
           (Math.random() * 2 - 1) * cfg.field * 0.7,
           (Math.random() * 2 - 1) * cfg.field,
         ),
-        vel: new THREE.Vector3(Math.random() * 2 - 1, (Math.random() * 2 - 1) * 0.35, Math.random() * 2 - 1)
+        vel: new THREE.Vector3(
+          Math.random() * 2 - 1,
+          (Math.random() * 2 - 1) * 0.35,
+          Math.random() * 2 - 1,
+        )
           .normalize()
           .multiplyScalar((2.5 + Math.random() * 7) / depth),
         spin: new THREE.Vector3(
@@ -160,11 +162,7 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
       for (const r of rocks) {
         if (r.shape !== shape) continue;
         const warm = Math.random();
-        scratch.colour.setRGB(
-          0.62 + warm * 0.22,
-          0.56 + warm * 0.16,
-          0.50 + warm * 0.10,
-        );
+        scratch.colour.setRGB(0.62 + warm * 0.22, 0.56 + warm * 0.16, 0.5 + warm * 0.1);
         colours[k * 3] = scratch.colour.r;
         colours[k * 3 + 1] = scratch.colour.g;
         colours[k * 3 + 2] = scratch.colour.b;
@@ -173,7 +171,7 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
       inst.instanceColor = new THREE.InstancedBufferAttribute(colours, 3);
       inst.instanceColor.needsUpdate = true;
     }
-  }, [rocks]);
+  }, [meshes, rocks, scratch]);
 
   useFrame((_, delta) => {
     const dt = animate ? Math.min(delta, 0.05) : 0;
@@ -195,9 +193,18 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
       const p = r.pos;
       const c = camera.position;
       let wrapped = false;
-      if (Math.abs(p.x - c.x) > FIELD) { p.x += p.x > c.x ? -2 * FIELD : 2 * FIELD; wrapped = true; }
-      if (Math.abs(p.y - c.y) > FIELD * 0.7) { p.y += p.y > c.y ? -1.4 * FIELD : 1.4 * FIELD; wrapped = true; }
-      if (Math.abs(p.z - c.z) > FIELD) { p.z += p.z > c.z ? -2 * FIELD : 2 * FIELD; wrapped = true; }
+      if (Math.abs(p.x - c.x) > FIELD) {
+        p.x += p.x > c.x ? -2 * FIELD : 2 * FIELD;
+        wrapped = true;
+      }
+      if (Math.abs(p.y - c.y) > FIELD * 0.7) {
+        p.y += p.y > c.y ? -1.4 * FIELD : 1.4 * FIELD;
+        wrapped = true;
+      }
+      if (Math.abs(p.z - c.z) > FIELD) {
+        p.z += p.z > c.z ? -2 * FIELD : 2 * FIELD;
+        wrapped = true;
+      }
       if (wrapped) {
         asteroidRegistry.recycled++;
         asteroidRegistry.recycledTotal++;
@@ -213,7 +220,10 @@ const AsteroidField = ({ animate, full }: { animate: boolean; full: boolean }) =
       inst.setMatrixAt(i, scratch.dummy.matrix);
 
       // publish the biggest nearby rocks so the autopilot can steer around them
-      if (asteroidRegistry.count < asteroidRegistry.centers.length && r.scale > cfg.avoidanceMinScale) {
+      if (
+        asteroidRegistry.count < asteroidRegistry.centers.length &&
+        r.scale > cfg.avoidanceMinScale
+      ) {
         asteroidRegistry.centers[asteroidRegistry.count].copy(p);
         asteroidRegistry.radii[asteroidRegistry.count] = r.scale * 1.35;
         asteroidRegistry.count++;

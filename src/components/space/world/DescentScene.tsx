@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -104,8 +103,12 @@ const Globe = ({ animate }: { animate: boolean }) => {
   const fallbackDay = useMemo(() => planetDayMap(size, cfg.anisotropy), [size, cfg.anisotropy]);
   const night = useMemo(() => planetNightMap(size, cfg.anisotropy), [size, cfg.anisotropy]);
   const fallbackClouds = useMemo(() => cloudAlphaMap(size, cfg.anisotropy), [size, cfg.anisotropy]);
-  const day = useLazyTexture(SPACE_TEXTURE_URLS.Earth, { delay: 120, anisotropy: cfg.anisotropy }) ?? fallbackDay;
-  const clouds = useLazyTexture(CLOUD_TEXTURE_URLS.Earth, { delay: 280, anisotropy: cfg.anisotropy }) ?? fallbackClouds;
+  const day =
+    useLazyTexture(SPACE_TEXTURE_URLS.Earth, { delay: 120, anisotropy: cfg.anisotropy }) ??
+    fallbackDay;
+  const clouds =
+    useLazyTexture(CLOUD_TEXTURE_URLS.Earth, { delay: 280, anisotropy: cfg.anisotropy }) ??
+    fallbackClouds;
   const cloudRef = useRef<THREE.Mesh>(null);
   const segs = cfg.texture >= 1024 ? 128 : cfg.texture >= 512 ? 96 : 48;
 
@@ -173,7 +176,7 @@ interface Block {
 
 const buildBlocks = (count: number, spread: number, seed: number): Block[] => {
   let s = seed >>> 0;
-  const r = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  const r = () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
   const out: Block[] = [];
   const cell = spread / Math.ceil(Math.sqrt(count));
   const per = Math.ceil(Math.sqrt(count));
@@ -207,7 +210,10 @@ const CityBlocks = () => {
   const spread = 64; // city footprint in world units (planet radius is 100)
   const n = Math.min(cfg.instanceBudget, count(1400));
   const blocks = useMemo(() => buildBlocks(n, spread, 20260910), [n]);
-  const facade = useMemo(() => facadeMap(cfg.texture, cfg.anisotropy), [cfg.texture, cfg.anisotropy]);
+  const facade = useMemo(
+    () => facadeMap(cfg.texture, cfg.anisotropy),
+    [cfg.texture, cfg.anisotropy],
+  );
 
   useEffect(() => {
     const mesh = ref.current;
@@ -234,7 +240,10 @@ const CityBlocks = () => {
   if (fade <= 0.01) return null;
 
   return (
-    <instancedMesh ref={ref} args={[undefined as never, undefined as never, Math.max(1, blocks.length)]}>
+    <instancedMesh
+      ref={ref}
+      args={[undefined as never, undefined as never, Math.max(1, blocks.length)]}
+    >
       <boxGeometry args={[1, 1, 1]} />
       <meshStandardMaterial
         map={facade}
@@ -345,7 +354,6 @@ const Contents = ({ full, dpr, animate }: { full: boolean; dpr: number; animate:
       <Globe animate={animate} />
       {(resident("atmosphere") || resident("rooftop") || resident("street")) && <CityBlocks />}
       {(resident("rooftop") || resident("street")) && <GroundPatch />}
-
     </>
   );
 };

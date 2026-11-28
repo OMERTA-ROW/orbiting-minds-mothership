@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -12,7 +11,6 @@ const seeded = (seed: number) => {
     return value / 4294967296;
   };
 };
-
 
 const makePointGeometry = (
   count: number,
@@ -65,8 +63,17 @@ const SOFT_POINT_FRAGMENT_SHADER = /* glsl */ `
   }
 `;
 
-
-export const SolarFlares = ({ radius, animate, full = true, steady = false }: { radius: number; animate: boolean; full?: boolean; steady?: boolean }) => {
+export const SolarFlares = ({
+  radius,
+  animate,
+  full = true,
+  steady = false,
+}: {
+  radius: number;
+  animate: boolean;
+  full?: boolean;
+  steady?: boolean;
+}) => {
   const group = useRef<THREE.Group>(null);
   const corona = useRef<THREE.ShaderMaterial>(null);
   const cme = useRef<THREE.Points>(null);
@@ -80,12 +87,13 @@ export const SolarFlares = ({ radius, animate, full = true, steady = false }: { 
     }));
   }, [full, radius]);
   const cmeGeometry = useMemo(
-    () => makePointGeometry(full ? 96 : 48, 7721, (random) => {
-      const cone = Math.pow(random(), 0.55);
-      const angle = random() * Math.PI * 2;
-      const spread = cone * radius * 0.42;
-      return [radius * (1.02 + cone * 1.8), Math.cos(angle) * spread, Math.sin(angle) * spread];
-    }),
+    () =>
+      makePointGeometry(full ? 96 : 48, 7721, (random) => {
+        const cone = Math.pow(random(), 0.55);
+        const angle = random() * Math.PI * 2;
+        const spread = cone * radius * 0.42;
+        return [radius * (1.02 + cone * 1.8), Math.cos(angle) * spread, Math.sin(angle) * spread];
+      }),
     [full, radius],
   );
   useDisposableGeometry(cmeGeometry);
@@ -130,7 +138,8 @@ export const SolarFlares = ({ radius, animate, full = true, steady = false }: { 
         <shaderMaterial
           ref={corona}
           uniforms={coronaUniforms}
-          vertexShader={/* glsl */ `
+          vertexShader={
+            /* glsl */ `
             #include <common>
             #include <logdepthbuf_pars_vertex>
             varying vec3 vNormalW;
@@ -142,8 +151,10 @@ export const SolarFlares = ({ radius, animate, full = true, steady = false }: { 
               gl_Position = projectionMatrix * viewMatrix * world;
               #include <logdepthbuf_vertex>
             }
-          `}
-          fragmentShader={/* glsl */ `
+          `
+          }
+          fragmentShader={
+            /* glsl */ `
             #include <common>
             #include <logdepthbuf_pars_fragment>
             uniform float uTime;
@@ -159,7 +170,8 @@ export const SolarFlares = ({ radius, animate, full = true, steady = false }: { 
               if (alpha < 0.004) discard;
               gl_FragColor = vec4(vec3(1.0, 0.48, 0.16), alpha);
             }
-          `}
+          `
+          }
           transparent
           depthWrite={false}
           side={THREE.BackSide}
@@ -171,7 +183,14 @@ export const SolarFlares = ({ radius, animate, full = true, steady = false }: { 
         <group key={index} rotation={loop.rotation}>
           <mesh position={[0, radius * 0.98, 0]}>
             <torusGeometry args={[loop.radius, loop.radius * 0.08, 8, 48, Math.PI]} />
-            <meshBasicMaterial color="#ff8a3a" transparent opacity={0.42} blending={THREE.AdditiveBlending} depthWrite={false} toneMapped={false} />
+            <meshBasicMaterial
+              color="#ff8a3a"
+              transparent
+              opacity={0.42}
+              blending={THREE.AdditiveBlending}
+              depthWrite={false}
+              toneMapped={false}
+            />
           </mesh>
         </group>
       ))}

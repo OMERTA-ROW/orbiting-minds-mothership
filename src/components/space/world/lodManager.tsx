@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * LOD + streaming manager.
  *
@@ -19,13 +18,7 @@ import {
   type MutableRefObject,
 } from "react";
 import { useFrame } from "@react-three/fiber";
-import {
-  BANDS,
-  bandWeights,
-  descentProgress,
-  dominantBand,
-  type Band,
-} from "./altitude";
+import { BANDS, bandWeights, descentProgress, dominantBand, type Band } from "./altitude";
 import { TIERS, type QualityTier, type TierConfig } from "./qualityTiers";
 import { useFrameBudget } from "./frameBudget";
 
@@ -86,10 +79,7 @@ export const LodProvider = ({ tier, altitudeRef, animate, children }: Props) => 
   const band = useMemo(() => dominantBand(altitude), [altitude]);
   const progress = useMemo(() => descentProgress(altitude), [altitude]);
 
-  const count = useCallback(
-    (base: number) => Math.max(1, Math.round(base * detail)),
-    [detail],
-  );
+  const count = useCallback((base: number) => Math.max(1, Math.round(base * detail)), [detail]);
 
   const resident = useCallback(
     (b: Band) => {
@@ -116,7 +106,19 @@ export const LodProvider = ({ tier, altitudeRef, animate, children }: Props) => 
       count,
       resident,
     }),
-    [altitudeRef, altitude, weights, band, progress, budget.tier, budget.ms, cfg, detail, count, resident],
+    [
+      altitudeRef,
+      altitude,
+      weights,
+      band,
+      progress,
+      budget.tier,
+      budget.ms,
+      cfg,
+      detail,
+      count,
+      resident,
+    ],
   );
 
   return <LodContext.Provider value={value}>{children}</LodContext.Provider>;
