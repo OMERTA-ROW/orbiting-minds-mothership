@@ -83,11 +83,21 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Create read-only Jackboy checkout token
+        id: jackboy-token
+        uses: actions/create-github-app-token@fee1f7d63c2ff003460e3d139729b119787bc349
+        with:
+          app-id: ${{ vars.JACKBOY_CI_APP_ID }}
+          private-key: ${{ secrets.JACKBOY_CI_APP_PRIVATE_KEY }}
+          owner: OMERTA-ROW
+          repositories: jackboy-dev-control
+          permission-contents: read
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: OMERTA-ROW/jackboy-dev-control
           ref: 3155b88ea99ea434e9940cea5401d89ca24c9464
           path: jackboy-interop
+          token: ${{ steps.jackboy-token.outputs.token }}
           persist-credentials: false
       - name: Check Omni repository access
         id: omni-access
