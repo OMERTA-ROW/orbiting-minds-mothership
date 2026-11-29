@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { asteroidDebugStats, type AsteroidDebugStats } from "./asteroidDebug";
@@ -27,13 +26,23 @@ const AsteroidDebugHud = () => {
       className="pointer-events-none fixed bottom-3 left-3 z-[9999] rounded-md border border-primary/40 bg-black/80 px-3 py-2 font-mono text-[11px] leading-tight text-primary shadow-[0_0_18px_hsl(var(--primary)/0.25)]"
     >
       <div className="mb-1 font-semibold tracking-wide">ASTEROID DEBUG</div>
-      <div>device {s.device} · rocks {s.count} (alive {s.alive})</div>
-      <div>tracked {s.tracked} · recycled {s.recycled}/frame, {s.recycledTotal} total</div>
-      <div className={easing ? "text-amber-400" : undefined}>
-        {easing ? `EASING around ${s.rocksPushing} rock(s) · w ${s.strength.toFixed(2)}` : "clear · no avoidance"}
+      <div>
+        device {s.device} · rocks {s.count} (alive {s.alive})
       </div>
-      <div>nearest clearance {fmt(s.nearestClearance)} · min ever {fmt(s.minClearance)}</div>
-      <div>speed {fmt(s.speed)} · radius {fmt(s.radius)} · legs {s.legsCompleted} · {s.destinationKind}</div>
+      <div>
+        tracked {s.tracked} · recycled {s.recycled}/frame, {s.recycledTotal} total
+      </div>
+      <div className={easing ? "text-amber-400" : undefined}>
+        {easing
+          ? `EASING around ${s.rocksPushing} rock(s) · w ${s.strength.toFixed(2)}`
+          : "clear · no avoidance"}
+      </div>
+      <div>
+        nearest clearance {fmt(s.nearestClearance)} · min ever {fmt(s.minClearance)}
+      </div>
+      <div>
+        speed {fmt(s.speed)} · radius {fmt(s.radius)} · legs {s.legsCompleted} · {s.destinationKind}
+      </div>
     </div>,
     document.body,
   );

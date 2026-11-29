@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import * as THREE from "three";
 
 /**
@@ -20,7 +19,7 @@ const canvasOf = (w: number, h: number) => {
 
 const rng = (seed: number) => {
   let s = seed >>> 0;
-  return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296;
 };
 
 /** Tileable value noise + fbm on a small lattice, sampled bilinearly. */
@@ -29,7 +28,7 @@ const makeNoise = (seed: number, size: number) => {
   const grid = new Float32Array(size * size);
   for (let i = 0; i < grid.length; i++) grid[i] = r();
   const at = (x: number, y: number) =>
-    grid[((y % size) + size) % size * size + (((x % size) + size) % size)];
+    grid[(((y % size) + size) % size) * size + (((x % size) + size) % size)]!;
   const smooth = (t: number) => t * t * (3 - 2 * t);
   return (x: number, y: number) => {
     const xi = Math.floor(x);
@@ -44,12 +43,7 @@ const makeNoise = (seed: number, size: number) => {
   };
 };
 
-const fbm = (
-  noise: (x: number, y: number) => number,
-  x: number,
-  y: number,
-  octaves: number,
-) => {
+const fbm = (noise: (x: number, y: number) => number, x: number, y: number, octaves: number) => {
   let v = 0;
   let amp = 0.5;
   let f = 1;

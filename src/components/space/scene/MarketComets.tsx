@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -78,7 +77,11 @@ const MarketComets = ({ animate }: { animate: boolean }) => {
             ),
           );
         slot.vel
-          .set(Math.random() * 2 - 1, ev.direction * (0.4 + Math.random() * 0.6), Math.random() * 2 - 1)
+          .set(
+            Math.random() * 2 - 1,
+            ev.direction * (0.4 + Math.random() * 0.6),
+            Math.random() * 2 - 1,
+          )
           .normalize()
           .multiplyScalar(60 + ev.strength * 220);
         slot.color.copy(ev.direction > 0 ? UP : DOWN);
@@ -90,7 +93,7 @@ const MarketComets = ({ animate }: { animate: boolean }) => {
     }
 
     for (let i = 0; i < MAX; i++) {
-      const c = pool[i];
+      const c = pool[i]!;
       if (!c.alive) {
         tmp.dummy.position.set(0, -1e6, 0);
         tmp.dummy.scale.set(0.0001, 0.0001, 0.0001);
@@ -129,7 +132,11 @@ const MarketComets = ({ animate }: { animate: boolean }) => {
   });
 
   return (
-    <instancedMesh ref={mesh} args={[undefined as never, undefined as never, MAX]} frustumCulled={false}>
+    <instancedMesh
+      ref={mesh}
+      args={[undefined as never, undefined as never, MAX]}
+      frustumCulled={false}
+    >
       <planeGeometry args={[1, 1]} />
       <meshBasicMaterial
         transparent

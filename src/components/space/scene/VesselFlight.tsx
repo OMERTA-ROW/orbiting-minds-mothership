@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -27,7 +26,12 @@ const VesselFlight = ({ animate, full }: { animate: boolean; full: boolean }) =>
   const debug = useRef(isAsteroidDebug());
 
   // a view switch invalidates the shared pose until this scene writes one
-  useEffect(() => () => { shipTelemetry.ready = false; }, []);
+  useEffect(
+    () => () => {
+      shipTelemetry.ready = false;
+    },
+    [],
+  );
 
   useFrame((state, delta) => {
     if (!group.current) return;
@@ -73,7 +77,7 @@ const VesselFlight = ({ animate, full }: { animate: boolean; full: boolean }) =>
     // debug-only: expose the rendered pose so a preview run can measure the
     // frame-to-frame orientation change and camera clearance directly
     if (debug.current) {
-      (window as unknown as Record<string, unknown>).__shipPose = {
+      (window as unknown as Record<string, unknown>)["__shipPose"] = {
         q: pose.quaternion.toArray(),
         pos: pos.toArray(),
         nose: new THREE.Vector3(0, 0, 1).applyQuaternion(pose.quaternion).toArray(),
@@ -86,23 +90,32 @@ const VesselFlight = ({ animate, full }: { animate: boolean; full: boolean }) =>
     if (state.clock.elapsedTime - lastPublished.current > 0.08) {
       lastPublished.current = state.clock.elapsedTime;
       projected.current.copy(pos).project(state.camera);
-      const visible = projected.current.z > -1 && projected.current.z < 1
-        && Math.abs(projected.current.x) < 1.08
-        && Math.abs(projected.current.y) < 1.08;
-      window.dispatchEvent(new CustomEvent("cyberlink:ship-position", {
-        detail: {
-          x: (projected.current.x * 0.5 + 0.5) * window.innerWidth,
-          y: (-projected.current.y * 0.5 + 0.5) * window.innerHeight,
-          visible,
-        },
-      }));
+      const visible =
+        projected.current.z > -1 &&
+        projected.current.z < 1 &&
+        Math.abs(projected.current.x) < 1.08 &&
+        Math.abs(projected.current.y) < 1.08;
+      window.dispatchEvent(
+        new CustomEvent("cyberlink:ship-position", {
+          detail: {
+            x: (projected.current.x * 0.5 + 0.5) * window.innerWidth,
+            y: (-projected.current.y * 0.5 + 0.5) * window.innerHeight,
+            visible,
+          },
+        }),
+      );
     }
   });
 
-
   return (
     <group ref={group}>
-      <MiningVessel animate={animate} throttle={0.62} beam={0} crew={full} scale={SOLAR_SHIP_SCALE} />
+      <MiningVessel
+        animate={animate}
+        throttle={0.62}
+        beam={0}
+        crew={full}
+        scale={SOLAR_SHIP_SCALE}
+      />
     </group>
   );
 };

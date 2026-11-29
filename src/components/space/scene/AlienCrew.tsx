@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -68,7 +67,13 @@ interface CrewProps {
   seed?: number;
 }
 
-export const Draco = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, animate = true, seed = 0 }: CrewProps) => {
+export const Draco = ({
+  position = [0, 0, 0],
+  rotation = [0, 0, 0],
+  scale = 1,
+  animate = true,
+  seed = 0,
+}: CrewProps) => {
   const skin = useDracoMaterial();
   const body = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
@@ -139,7 +144,13 @@ export const Draco = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, a
   );
 };
 
-export const Grey = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, animate = true, seed = 0 }: CrewProps) => {
+export const Grey = ({
+  position = [0, 0, 0],
+  rotation = [0, 0, 0],
+  scale = 1,
+  animate = true,
+  seed = 0,
+}: CrewProps) => {
   const skin = useGreyMaterial();
   const body = useRef<THREE.Group>(null);
   const head = useRef<THREE.Group>(null);
@@ -180,14 +191,29 @@ export const Grey = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, an
           <mesh material={skin} scale={[1, 1.05, 0.92]}>
             <sphereGeometry args={[0.135, 28, 24]} />
           </mesh>
-          <mesh material={skin} position={[0, -0.1, 0.01]} rotation={[Math.PI, 0, 0]} scale={[1, 1.1, 0.85]}>
+          <mesh
+            material={skin}
+            position={[0, -0.1, 0.01]}
+            rotation={[Math.PI, 0, 0]}
+            scale={[1, 1.1, 0.85]}
+          >
             <coneGeometry args={[0.1, 0.16, 18]} />
           </mesh>
           {/* almond black eyes */}
-          <mesh material={eyeMaterial} position={[-0.062, -0.012, 0.104]} rotation={[0, -0.35, 0.5]} scale={[1, 0.55, 0.4]}>
+          <mesh
+            material={eyeMaterial}
+            position={[-0.062, -0.012, 0.104]}
+            rotation={[0, -0.35, 0.5]}
+            scale={[1, 0.55, 0.4]}
+          >
             <sphereGeometry args={[0.055, 18, 14]} />
           </mesh>
-          <mesh material={eyeMaterial} position={[0.062, -0.012, 0.104]} rotation={[0, 0.35, -0.5]} scale={[1, 0.55, 0.4]}>
+          <mesh
+            material={eyeMaterial}
+            position={[0.062, -0.012, 0.104]}
+            rotation={[0, 0.35, -0.5]}
+            scale={[1, 0.55, 0.4]}
+          >
             <sphereGeometry args={[0.055, 18, 14]} />
           </mesh>
         </group>
@@ -200,7 +226,19 @@ export const Grey = ({ position = [0, 0, 0], rotation = [0, 0, 0], scale = 1, an
 export const CockpitCrew = ({ animate = true }: { animate?: boolean }) => (
   <group>
     <Draco position={[0, -0.62, -0.15]} scale={0.85} animate={animate} seed={0.4} />
-    <Grey position={[-0.55, -0.6, 0.15]} rotation={[0, 0.4, 0]} scale={0.8} animate={animate} seed={1.7} />
-    <Grey position={[0.55, -0.6, 0.15]} rotation={[0, -0.4, 0]} scale={0.8} animate={animate} seed={3.1} />
+    <Grey
+      position={[-0.55, -0.6, 0.15]}
+      rotation={[0, 0.4, 0]}
+      scale={0.8}
+      animate={animate}
+      seed={1.7}
+    />
+    <Grey
+      position={[0.55, -0.6, 0.15]}
+      rotation={[0, -0.4, 0]}
+      scale={0.8}
+      animate={animate}
+      seed={3.1}
+    />
   </group>
 );

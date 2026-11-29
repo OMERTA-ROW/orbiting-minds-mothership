@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import * as THREE from "three";
@@ -87,7 +86,13 @@ const seeded = (seed: number) => {
   };
 };
 
-const buildShell = (count: number, inner: number, outer: number, sizeScale: number, seedBase: number) => {
+const buildShell = (
+  count: number,
+  inner: number,
+  outer: number,
+  sizeScale: number,
+  seedBase: number,
+) => {
   const random = seeded(Math.round(seedBase * 97 + count * 13));
   const pos = new Float32Array(count * 3);
   const col = new Float32Array(count * 3);
@@ -108,8 +113,11 @@ const buildShell = (count: number, inner: number, outer: number, sizeScale: numb
 
     // luminosity function: most stars faint, a few very bright
     const lum = Math.pow(random(), 3.2);
-    const t = Math.min(TEMP_COLORS.length - 1, Math.floor(Math.pow(random(), 1.6) * TEMP_COLORS.length));
-    const c = TEMP_COLORS[t];
+    const t = Math.min(
+      TEMP_COLORS.length - 1,
+      Math.floor(Math.pow(random(), 1.6) * TEMP_COLORS.length),
+    );
+    const c = TEMP_COLORS[t]!;
     const b = 0.35 + lum * 0.9;
     col[i * 3] = c[0] * b;
     col[i * 3 + 1] = c[1] * b;
@@ -152,7 +160,10 @@ const Shell = ({
   const mat = useRef<THREE.ShaderMaterial>(null);
   const group = useRef<THREE.Points>(null);
 
-  const geometry = useMemo(() => buildShell(count, inner, outer, sizeScale, inner), [count, inner, outer, sizeScale]);
+  const geometry = useMemo(
+    () => buildShell(count, inner, outer, sizeScale, inner),
+    [count, inner, outer, sizeScale],
+  );
 
   const uniforms = useMemo(
     () => ({
@@ -171,9 +182,9 @@ const Shell = ({
   useFrame((_, delta) => {
     if (animate) time.current += Math.min(delta, 0.05);
     if (mat.current) {
-      mat.current.uniforms.uTime.value = time.current;
-      mat.current.uniforms.uBoost.value = boost;
-      mat.current.uniforms.uLensEnabled.value = lensEnabled ? 1 : 0;
+      mat.current.uniforms["uTime"]!.value = time.current;
+      mat.current.uniforms["uBoost"]!.value = boost;
+      mat.current.uniforms["uLensEnabled"]!.value = lensEnabled ? 1 : 0;
     }
     if (animate && group.current) group.current.rotation.y += Math.min(delta, 0.05) * spin;
   });

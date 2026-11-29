@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { Canvas } from "@react-three/fiber";
 import { Bloom, EffectComposer, Vignette } from "@react-three/postprocessing";
 import * as THREE from "three";
@@ -34,7 +33,14 @@ interface Props {
   tier: QualityTier;
 }
 
-const SceneContents = ({ full, animate, dpr, view = "solar", cameraMode = "galaxy", tier }: Props & { dpr: number }) => {
+const SceneContents = ({
+  full,
+  animate,
+  dpr,
+  view = "solar",
+  cameraMode = "galaxy",
+  tier,
+}: Props & { dpr: number }) => {
   const debug = useMemo(isAsteroidDebug, []);
   const mining = view === "mining";
   const descent = view === "descent";
@@ -65,7 +71,6 @@ const SceneContents = ({ full, animate, dpr, view = "solar", cameraMode = "galax
         </>
       )}
 
-
       {full && (
         <EffectComposer multisampling={0}>
           <Bloom intensity={0.44} luminanceThreshold={0.58} luminanceSmoothing={0.32} mipmapBlur />
@@ -81,20 +86,37 @@ const SpaceScene = ({ full, animate, view = "solar", cameraMode = "galaxy", tier
 
   return (
     <>
-    {isAsteroidDebug() && <AsteroidDebugHud />}
-    <Canvas
-      className="absolute inset-0"
-      gl={{ antialias: false, alpha: false, logarithmicDepthBuffer: true, powerPreference: full ? "high-performance" : "low-power" }}
-      dpr={dpr}
-      frameloop={animate ? "always" : "demand"}
-      camera={{ fov: 60, near: CAMERA_NEAR, far: CAMERA_FAR, position: [210 * WORLD_SCALE, 40 * WORLD_SCALE, 0] }}
-      onCreated={({ gl, scene }) => {
-        gl.setClearColor(0x000000, 1);
-        scene.background = new THREE.Color(0x000000);
-      }}
-    >
-      <SceneContents full={full} animate={animate} dpr={dpr} view={view} cameraMode={cameraMode} tier={tier} />
-    </Canvas>
+      {isAsteroidDebug() && <AsteroidDebugHud />}
+      <Canvas
+        className="absolute inset-0"
+        gl={{
+          antialias: false,
+          alpha: false,
+          logarithmicDepthBuffer: true,
+          powerPreference: full ? "high-performance" : "low-power",
+        }}
+        dpr={dpr}
+        frameloop={animate ? "always" : "demand"}
+        camera={{
+          fov: 60,
+          near: CAMERA_NEAR,
+          far: CAMERA_FAR,
+          position: [210 * WORLD_SCALE, 40 * WORLD_SCALE, 0],
+        }}
+        onCreated={({ gl, scene }) => {
+          gl.setClearColor(0x000000, 1);
+          scene.background = new THREE.Color(0x000000);
+        }}
+      >
+        <SceneContents
+          full={full}
+          animate={animate}
+          dpr={dpr}
+          view={view}
+          cameraMode={cameraMode}
+          tier={tier}
+        />
+      </Canvas>
     </>
   );
 };

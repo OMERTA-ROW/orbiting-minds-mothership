@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 import { useMemo, useRef } from "react";
 import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
@@ -11,7 +10,7 @@ import { BODIES, orbitPoint } from "./Planets";
  */
 const PlanetOrbitCamera = ({ animate }: { animate: boolean }) => {
   const { camera } = useThree();
-  const body = useMemo(() => BODIES.find((b) => b.name === "terra") ?? BODIES[0], []);
+  const body = useMemo(() => BODIES.find((b) => b.name === "terra") ?? BODIES[0]!, []);
   const planet = useRef(new THREE.Vector3());
   const desired = useRef(new THREE.Vector3());
   const look = useRef(new THREE.Vector3());

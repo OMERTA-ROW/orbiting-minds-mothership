@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /**
  * Temporary debug instrumentation for the asteroid field.
  *

@@ -1,4 +1,3 @@
-// @ts-nocheck -- copied verbatim from CyberLink Social; its looser compiler settings differ from this project.
 /** Shared GLSL noise helpers (3D simplex-style value noise + fbm). */
 export const NOISE_GLSL = /* glsl */ `
   vec3 hash33(vec3 p) {
