@@ -664,3 +664,5 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 - [x] Forgejo read-only list on /repositories
 - [x] Owner configured private gateway plus FORGEJO_BASE_URL / FORGEJO_API_TOKEN and Cloudflare Access settings; Phase 2B adapter added above.
 - [ ] 2B+: see docs/OMNI-BLOCK-OWNED-INFRASTRUCTURE-ROADMAP.md
+
+- [ ] Live OMNI health check still says "Jackboy response too large": diagnosed as the live site running pre-dd2a08c code; waiting on owner publish to verify.
