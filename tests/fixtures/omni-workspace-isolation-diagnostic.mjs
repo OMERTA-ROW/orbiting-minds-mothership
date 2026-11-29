@@ -68,7 +68,7 @@ test(
     const command = [
       "id -u",
       "for n in pid mnt net; do readlink /proc/self/ns/$n; done",
-      'awk \'$2 == "/usr" && $4 ~ /(^|,)ro(,|$)/ { print "READ_ONLY_USR" }\' /proc/mounts',
+      'while read -r dev mp fs opts rest; do if [[ "$mp" == "/usr" && ",$opts," =~ ,ro, ]]; then echo READ_ONLY_USR; fi; done < /proc/mounts',
       "test ! -e /etc && echo NO_HOST_ETC",
       `python3 -c "import socket; s=socket.socket(); s.settimeout(.5); print('LOOPBACK_BLOCKED' if s.connect_ex(('127.0.0.1',${port})) else 'LOOPBACK_OPEN')"`,
     ].join("; ");
