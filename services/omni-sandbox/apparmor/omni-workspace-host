@@ -1,0 +1,43 @@
+abi <abi/4.0>,
+#include <tunables/global>
+
+# Candidate host-service policy. It is deliberately fail-closed and must pass
+# apparmor_parser plus the staging no-op probe before the unit is started.
+profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+
+  network inet stream,
+  network inet6 stream,
+  network unix stream,
+  network netlink raw,
+
+  /usr/bin/node mr,
+  /usr/bin/node ix,
+  /bin/dash ix,
+  /usr/bin/dash ix,
+  /usr/bin/setpriv ix,
+  /usr/bin/bwrap px -> omni-workspace-bubblewrap,
+
+  /opt/omni-releases/*/ r,
+  /opt/omni-releases/*/** r,
+  /opt/omni-workspace-current/ r,
+  /opt/omni-workspace-current/** r,
+  /var/lib/omni-workspace-*/ rw,
+  /var/lib/omni-workspace-*/** rwk,
+  /run/credentials/omni-workspace@*.service/ r,
+  /run/credentials/omni-workspace@*.service/** r,
+
+  /proc/self/** r,
+  /proc/[0-9]*/status r,
+  /proc/[0-9]*/cgroup r,
+  /proc/[0-9]*/ns/** r,
+  /sys/fs/cgroup/ r,
+  /sys/fs/cgroup/** rw,
+
+  deny /root/** rwklx,
+  deny /home/** rwklx,
+  deny /proc/sys/** w,
+  deny /proc/{kcore,kmsg,keys} rw,
+  deny /dev/{mem,kmem,kmsg} rw,
+  deny /sys/firmware/** rwklx,
+}
