@@ -666,3 +666,4 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 - [ ] 2B+: see docs/OMNI-BLOCK-OWNED-INFRASTRUCTURE-ROADMAP.md
 
 - [ ] Live OMNI health check still says "Jackboy response too large": diagnosed as the live site running pre-dd2a08c code; waiting on owner publish to verify.
+- [x] OMNI health-check results carry a server build label (omni-link-build.ts) to prove which live code ran.

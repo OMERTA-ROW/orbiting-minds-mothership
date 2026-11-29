@@ -1,3 +1,4 @@
+import { OMNI_LINK_BUILD, withLinkBuild } from "./omni-link-build";
 /**
  * OMNI Agent Workspace server functions. Owner-only (verified email, owner role, aal2)
  * plus passkey checks. Commands and chat are relayed only over the signed secure link,
@@ -301,11 +302,11 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
         const reply = await ws.relay(link, "health.check", {});
         health = reply.health;
       } catch (e) {
-        const reason = e instanceof Error ? e.message : "error";
+        const reason = withLinkBuild(e instanceof Error ? e.message : "error");
         await ws.audit(admin, {
           actor: "owner",
           event: "sandbox_health_failed",
-          detail: { failures: [reason] },
+          detail: { failures: [reason], build: OMNI_LINK_BUILD },
         });
         return { ok: false as const, message: reason };
       }
@@ -313,18 +314,18 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
         await ws.audit(admin, {
           actor: "owner",
           event: "sandbox_health_failed",
-          detail: { failures: ["No health report."] },
+          detail: { failures: [withLinkBuild("No health report.")], build: OMNI_LINK_BUILD },
         });
         return { ok: false as const, message: "The sandbox did not send a health report." };
       }
       await ws.audit(admin, {
         actor: "owner",
         event: "sandbox_health_connected",
-        detail: sandboxHealthConnectivityRecord(health),
+        detail: { ...sandboxHealthConnectivityRecord(health), build: OMNI_LINK_BUILD },
       });
       return {
         ok: true as const,
-        message: "Health connectivity verified. Execution remains disabled.",
+        message: withLinkBuild("Health connectivity verified. Execution remains disabled."),
       };
     } catch (e) {
       return fail(e);
