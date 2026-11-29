@@ -1,29 +1,31 @@
-# Diagnosis: live "Jackboy response too large" after dd2a08c (read-only)
+# Live "Jackboy response too large": production investigation (read-only)
 
-## Proven
-- Latest commit is `dd2a08c` (06:14:30 UTC). The live site was last published at 06:25:09 UTC, and Lovable reports no unpublished changes.
-- In `dd2a08c` there is only one route from the button to the sandbox: `OmniWorkspace.tsx` "Check health connectivity" → passkey `open` → `runSandboxSelfTest` (`omni-workspace.functions.ts`) → `relay` (`omni-workspace.server.ts`) → `workspaceRequest` (`omni-workspace-link.server.ts`) → `readCapped(res, "OMNI sandbox")`.
-- In this code, that route **cannot** produce the words "Jackboy response too large". It only says "OMNI sandbox response too large" or an HTTP-status refusal, and a refusal also writes a "omni-workspace link refused" log line.
-- Live database: the newest health record, from 06:31:41 UTC (after the publish), still says "Jackboy response too large." The record before it is from 05:47.
-- Live server logs for the 06:31:40 request show no log lines at all, so the new refusal log did not run.
-- The red text under the button comes from this saved record (`linkState` → `lastCheck.failures[0]`), not from a cached browser copy.
+## Evidence (times UTC, Nov 29)
+- **Fix commit:** `dd2a08c`, 06:14:30. It changes only server files: `omni-workspace-link.server.ts`, the `readCapped` label in `jackboy-link.server.ts`, and tests.
+- **Live publish record:** `published_at` = **06:25:09**. Lovable records no publish after that time. Any republish you made after 06:25 did not register as a new live version.
+- **Live health-check history** (`omni_workspace_audit`, last 3 hours, all rows):
+  - 05:47:10 passkey → 05:47:11 `sandbox_health_failed` "Jackboy response too large."
+  - 06:31:00 passkey (no check followed)
+  - 06:31:40 passkey → **06:31:41.12** `sandbox_health_failed` "Jackboy response too large."
+- **Live requests:** the 06:31:41 failure matches request `a61f921d2b0144d5` (POST to the health-check function, HTTP 200, 764 ms). It has **no log lines**. There have been **no requests to the live site's server functions after 06:33**.
+- **What you see now:** the red text is the **saved 06:31:41 record** (`linkState` → `lastCheck.failures[0]`). It is not a fresh error.
 
-## Conclusion
-The live site is still running the server code from **before** `dd2a08c`, even though the publish time looks newer. This is most likely a publish snapshot built from an earlier version, not a different code path. It is not your browser cache, since the record is written on the server.
-
-## Other places that still use the "Jackboy" wording (not on this button's path)
-- `jackboy-link.server.ts` `readCapped` default and `connect()` (Jackboy handshake: Activation Steps 9–10, safety sync, Terminal handoff).
-- `jackboy-handoff.server.ts` (owner OMNI → Jackboy handoff).
-- `omni-executor-client.ts` and `activation-orchestrate.functions.ts` (both use the default label).
-None of these is reachable from "Check health connectivity" in the current code.
+## Code paths (all confirmed in source)
+- Only `runSandboxSelfTest` (`omni-workspace.functions.ts:288-320`) writes `sandbox_health_failed`. The button path is `OmniWorkspace.tsx` → passkey `open` → `runSandboxSelfTest` → `relay` → `workspaceRequest`.
+- In `dd2a08c`, `workspaceRequest` calls `readCapped(res, "OMNI sandbox")`. Every status refusal also logs a warning. This code cannot write the word "Jackboy".
+- The other code that still uses the "Jackboy" wording is not on this path: `jackboy-link.server.ts` connect, `jackboy-handoff.server.ts`, `omni-executor-client.ts` and `activation-orchestrate.functions.ts`.
+- There is no backend or edge function that writes this record. The Railway sandbox only sends replies; the wording is chosen on our server.
+- **Conclusion (proven by the 06:31:41 row):** the live server ran code from before `dd2a08c`, even though its publish time (06:25) is later than the commit (06:14). The likely cause is that the 06:25 build used a version from before `dd2a08c` reached Lovable. Lovable shows no commit number for the live site, so I can't check this directly.
 
 ## Unknown
-- The exact commit inside the live build. Lovable does not show it, and I could not inspect the build itself.
-- The real HTTP status and content type from Railway/Cloudflare. They stay unknown until the new code is live.
+- Which commit the live site is built from. No supported tool shows it.
+- The real status and content type Railway sends back. The live log is empty and the old code logs nothing.
+- Signed-out checks can't reach this function, because it needs the owner and a passkey. Comparing preview and live without signing in gives no version evidence.
 
-## Smallest next action (owner)
-1. Click Publish → Update once, so the live site is rebuilt from `dd2a08c`.
-2. Click "Check health connectivity" once.
-3. The message should now read "OMNI link refused (HTTP …)", "OMNI has no workspace endpoint yet (HTTP 404…)", "OMNI reply is not JSON…" or "OMNI sandbox response too large". If it still says "Jackboy…", the deployment itself is stale. I would then compare the live server-function IDs with a fresh preview build.
+## ONE next action (no publish)
+Click **"Check health connectivity" once now** and tell me the time. I'll read the new record and its request log.
+- **"OMNI …" message or an "omni-workspace link refused" log line:** the fix is live, and the 06:31 text was history.
+- **"Jackboy response too large." again, with publish time still 06:25:** the live site is proven to be serving an old server build. Lovable staff would need to rebuild the live site for this project from main `dd2a08c` or newer. I'll write up the evidence above for that request.
 
-No code, settings, credentials or execution changes are part of this plan.
+## Optional follow-up (only with separate approval)
+Add a fixed build label (for example `OMNI_LINK_BUILD = "dd2a08c-classify"`) to each saved health-check result. Then the live version can be checked directly in the future. It sends nothing and changes no checks.
