@@ -1,31 +1,38 @@
-# OMNI health check: Cloudflare 403 still happening (checked 2026-11-29 07:08 UTC)
+# OMNI execution-readiness audit (read-only, 2026-11-29 07:18 UTC)
 
-## Latest verified status
-- Latest health check: 2026-11-29 07:07:36 UTC, run by the owner on evoomni.tech/omni-terminal.
-- Result: failed with "OMNI link refused (HTTP 403, html): Cloudflare Access or signature was rejected", build marker omni-link-2026-11-29.1.
-- Cloudflare's own login wall still blocks the request before OMNI's signed check runs. The authenticated health check has not passed.
+Evidence: the sandbox's own signed health reports at 07:16:53 and 07:17:25 UTC (`omni.workspace-health-evidence/v1`, sandbox 0.1.0, build omni-link-2026-11-29.1), plus the Mothership source. Health connectivity verified only that the link works. It does not show execution is ready.
 
-## Credential comparison (values never shown)
-- All four access settings are present.
-- The OMNI sandbox Client ID is still identical to the Forgejo Client ID.
-- The OMNI sandbox Client Secret is still identical to the Forgejo Client Secret.
-- Sandbox execution is still off.
-- I could not check the token's "Last Seen": no Cloudflare connection exists in this workspace.
+## Checklist (current serving runtime)
+| Area | Status | Current evidence |
+|---|---|---|
+| Cloudflare Access | PASS | Signed reply got through (previously 403) |
+| Proof/HMAC + link signature | PASS | Reply accepted by verified link client |
+| Owner passkey for the check | PASS | passkey_confirmed audited before check |
+| Emergency Stop gate on check | PASS | Source refuses when engaged |
+| Audit logging | PASS | Both checks recorded with build marker |
+| Isolation engine (bubblewrap/gVisor/Firecracker) | FAIL | launcher `setpriv-unshare`, bubblewrap active: false; no gVisor/Firecracker reported |
+| Non-root worker | FAIL | non-root observed: false; probe uid -1 / exit -1 (probe did not run) |
+| Namespaces observed | UNKNOWN | observed namespaces: none reported |
+| Network default-deny | FAIL | network: "open" |
+| Resource limits (CPU 60s, 2 GB, 60s cmd, 256 KB output, 3 sessions, 128 procs) | UNKNOWN | Configured only; observed limits: none reported |
+| Durable nonce/replay across reboot | UNKNOWN | sqlite store, persistence "unverified", reboot "not_observed" |
+| Worker lifecycle/cleanup | UNKNOWN | No current lifecycle evidence in report |
+| Command allowlist/deny | UNKNOWN | Not reported by serving runtime |
+| Spend caps | UNKNOWN | No AI provider configured/verified; no fresh signed Jackboy permit |
+| Kill switch / autonomy | PASS (off) | autonomy "off", merge "never", OMNI_SANDBOX_ENABLED unset |
+| Approvals/cancel/progress | UNKNOWN | Code paths exist; never exercised against this runtime |
+| Routing to real executor | FAIL | Execution disabled; no executor proven ("Not connected") |
 
-## One next action (owner)
-In Lovable, open Project Settings -> Secrets and replace only:
-- OMNI_SANDBOX_CF_ACCESS_CLIENT_ID
-- OMNI_SANDBOX_CF_ACCESS_CLIENT_SECRET
+Earlier bubblewrap/AppArmor/lifecycle tests ran on disposable fixtures. They are not evidence that this runtime is ready.
 
-Use the Client ID and Client Secret of the Cloudflare service token "evolution-omni-sandbox". Leave CF_ACCESS_CLIENT_ID and CF_ACCESS_CLIENT_SECRET (used by Forgejo) as they are. If that token's secret is no longer available, getting a new one means refreshing the token in Cloudflare, which is the owner's decision.
+## Precise blockers
+1. Serving runtime is not using bubblewrap (or stronger) and is not observed non-root; isolation probe did not run.
+2. Network is open, not default-deny.
+3. Limits are declared, not observed.
+4. Replay store durability across reboot is unverified.
+5. No executor route verified; providers/spend unverified.
 
-## After the owner saves the new values (read-only re-check, no code changes)
-1. Confirm the OMNI sandbox values now differ from the Forgejo values (yes/no only).
-2. The owner runs one health check on /omni-terminal with their passkey.
-3. Read the newest sandbox_health_* record and the live server log for that request.
-   - Pass: sandbox_health_connected.
-   - Progress: the error now comes from OMNI's signed answer rather than a 403 html page.
-4. Confirm Forgejo repository reads still work.
-5. The owner confirms in Cloudflare that "Last Seen" for evolution-omni-sandbox has changed.
+## Single smallest safe next action (owner, on the Vultr Omni-Staging host)
+Fix the sandbox service itself so its next signed health report shows: bubblewrap active, non-root uid, network denied and observed limits. Use the host steps in docs/OMNI-STAGING-EXECUTOR-ACCEPTANCE.md. Do not set OMNI_SANDBOX_ENABLED. Then run one more passkey health check, and I will re-read the report read-only.
 
-Nothing is changed by this plan: no code, secrets, commits or publishing, and sandbox and autonomy stay off.
+Nothing here changes code, settings, secrets or the live site. Sandbox and autonomy stay off.
