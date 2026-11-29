@@ -189,7 +189,10 @@ describe("private sandbox access", () => {
           const proof = createHmac("sha256", secret)
             .update(`omni.workspace/v1\nresponse\n${nonce}\n200\n${body}`)
             .digest("hex");
-          return new Response(body, { status: 200, headers: { "x-omni-proof": proof } });
+          return new Response(body, {
+            status: 200,
+            headers: { "x-omni-proof": proof, "content-type": "application/json" },
+          });
         },
       },
     );
@@ -233,6 +236,63 @@ describe("private sandbox access", () => {
     ).rejects.toThrow("only health checks are available");
     expect(requested).toBe(false);
   });
+});
+
+describe("sandbox reply classification", () => {
+  const secret = "s".repeat(40);
+  const config = {
+    origin: "https://omni-sandbox.example.com",
+    clientId: "mothership",
+    secret,
+    projectId: "omni",
+    cfAccessClientId: "id",
+    cfAccessClientSecret: "cf",
+    enabled: false,
+  };
+  const big = "<html>" + "x".repeat(40000) + "SECRET-BODY</html>";
+  const reply =
+    (status: number, type: string, body: string, proof?: (n: string) => string) =>
+    async (_u: string, init: RequestInit) => {
+      const nonce = new Headers(init.headers).get("x-omni-nonce") ?? "";
+      const text = body.replace("NONCE", nonce);
+      const headers: Record<string, string> = {
+        "content-type": type,
+        "content-length": String(text.length),
+      };
+      if (proof) headers["x-omni-proof"] = proof(nonce);
+      return new Response(text, { status, headers });
+    };
+  const sign = (status: number, body: string) => (n: string) =>
+    createHmac("sha256", secret)
+      .update(`omni.workspace/v1\nresponse\n${n}\n${status}\n${body.replace("NONCE", n)}`)
+      .digest("hex");
+  const run = (f: ReturnType<typeof reply>) =>
+    workspaceRequest(config, "health.check", {}, { fetch: f });
+  const ok = JSON.stringify({ contract: "omni.workspace/v1", requestNonce: "NONCE" });
+
+  it("403 oversized HTML reports status, not size, and never echoes the body", async () => {
+    const e = await run(reply(403, "text/html", big)).catch((x: Error) => x);
+    expect(String(e)).toContain("HTTP 403, html");
+    expect(String(e)).not.toMatch(/too large|SECRET-BODY/);
+  });
+  it("404 oversized reports the missing endpoint", () =>
+    expect(run(reply(404, "text/html", big))).rejects.toThrow(
+      "no workspace endpoint yet (HTTP 404",
+    ));
+  it("200 oversized JSON keeps the 32 KB cap", () =>
+    expect(run(reply(200, "application/json", big))).rejects.toThrow(
+      "OMNI sandbox response too large.",
+    ));
+  it("200 non-JSON is refused", () =>
+    expect(run(reply(200, "text/html", "<p>hi</p>"))).rejects.toThrow("not JSON (HTTP 200, html)"));
+  it("valid small signed reply passes", async () =>
+    expect((await run(reply(200, "application/json", ok, sign(200, ok)))).contract).toBe(
+      "omni.workspace/v1",
+    ));
+  it("invalid proof still fails", () =>
+    expect(run(reply(200, "application/json", ok, () => "0".repeat(64)))).rejects.toThrow(
+      "proof is invalid",
+    ));
 });
 
 describe("autonomy and sessions", () => {

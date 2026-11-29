@@ -1,6 +1,10 @@
 # Staged interface production-readiness overhaul (2026-11-27)
 
 ## Complete Evolution platform revamp (2026-11-28, preview only)
+## OMNI health-check error classification (2026-11-29, preview only)
+
+- [x] Classify OMNI sandbox reply status/content type before reading the body; label size errors by service; 32 KB cap unchanged.
+
 
 - [x] Inventory and consolidate workspace navigation, duplicate approvals/reports and misleading or inert controls without removing working features or records.
 - [x] Preserve distinct Owner, Developer, Infrastructure, Development, Treasury, AI/Agent, OMNI Dock and API-key destinations on their existing backend contracts, with explicit setup blockers for missing providers.

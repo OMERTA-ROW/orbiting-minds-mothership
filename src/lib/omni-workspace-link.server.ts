@@ -75,11 +75,29 @@ export async function workspaceRequest(
     await res.body?.cancel().catch(() => {});
     throw new Error("OMNI link refused a redirect.");
   }
-  const text = await readCapped(res);
-  if (res.status === 401 || res.status === 403) throw new Error("OMNI rejected the signature.");
-  if (res.status === 404) throw new Error("OMNI has no workspace endpoint yet.");
+  // Classify status and content type before reading any body, so an oversized
+  // Access/edge error page can't hide its status. Bodies are never echoed.
+  const type = contentTypeFamily(res.headers.get("content-type"));
+  const declared = res.headers.get("content-length");
+  const refuse = async (message: string): Promise<never> => {
+    await res.body?.cancel().catch(() => {});
+    console.warn("omni-workspace link refused", {
+      stage: "response",
+      status: res.status,
+      contentType: type,
+      declaredLength: declared && /^\d+$/.test(declared) ? Number(declared) : null,
+    });
+    throw new Error(message);
+  };
+  if (res.status === 401 || res.status === 403)
+    await refuse(
+      `OMNI link refused (HTTP ${res.status}, ${type}): Cloudflare Access or signature was rejected.`,
+    );
+  if (res.status === 404) await refuse(`OMNI has no workspace endpoint yet (HTTP 404, ${type}).`);
   if (res.status !== 200 && res.status !== 202 && res.status !== 409)
-    throw new Error(`OMNI error (HTTP ${res.status}).`);
+    await refuse(`OMNI error (HTTP ${res.status}, ${type}).`);
+  if (type !== "json") await refuse(`OMNI reply is not JSON (HTTP ${res.status}, ${type}).`);
+  const text = await readCapped(res, "OMNI sandbox");
   const expected = hmac(
     config.secret,
     `${WORKSPACE_CONTRACT}\nresponse\n${nonce}\n${res.status}\n${text}`,
@@ -103,4 +121,16 @@ export async function workspaceRequest(
       `OMNI refused: ${(reply.data.error ?? "no reason given").replace(/[^\x20-\x7E]/g, " ")}`,
     );
   return reply.data;
+}
+
+/** Coarse content-type family only; never the raw header. */
+export function contentTypeFamily(
+  header: string | null,
+): "json" | "html" | "text" | "none" | "other" {
+  const t = (header ?? "").split(";")[0]!.trim().toLowerCase();
+  if (!t) return "none";
+  if (t === "application/json" || t.endsWith("+json")) return "json";
+  if (t === "text/html") return "html";
+  if (t.startsWith("text/")) return "text";
+  return "other";
 }
