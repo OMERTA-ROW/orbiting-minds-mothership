@@ -1,28 +1,29 @@
-# Diagnosis: "Jackboy response too large" on Check health connectivity
+# Diagnosis: live "Jackboy response too large" after dd2a08c (read-only)
 
-## Confirmed (from source)
-- Button: `src/components/omnibridge/OmniWorkspace.tsx:457` -> passkey check -> `fns.selfTest`.
-- Server: `src/lib/omni-workspace.functions.ts:301` -> `ws.relay(link, "health.check", {})` (`omni-workspace.server.ts:128`) -> `workspaceRequest` (`omni-workspace-link.server.ts:32`). It POSTs to the OMNI sandbox origin + `/api/public/omni/workspace` with HMAC, nonce and Cloudflare Access headers. It does not go to the Jackboy host, so the routing is correct.
-- The message comes from the shared Jackboy helper `readCapped` (`src/lib/jackboy-link.server.ts:391-407`, 32 KB cap). It is imported at `omni-workspace-link.server.ts:2` and called at line 78. The label is wrong: the text says "Jackboy" but the large reply came from the OMNI sandbox route.
-- `readCapped` runs before any status check. Any reply over 32 KB, or one whose declared length is over 32 KB, therefore hides its status: Cloudflare Access 401/403, 404, 5xx or 200. Redirects (3xx) are refused before this point, so the large reply was not a redirect.
+## Proven
+- Latest commit is `dd2a08c` (06:14:30 UTC). The live site was last published at 06:25:09 UTC, and Lovable reports no unpublished changes.
+- In `dd2a08c` there is only one route from the button to the sandbox: `OmniWorkspace.tsx` "Check health connectivity" → passkey `open` → `runSandboxSelfTest` (`omni-workspace.functions.ts`) → `relay` (`omni-workspace.server.ts`) → `workspaceRequest` (`omni-workspace-link.server.ts`) → `readCapped(res, "OMNI sandbox")`.
+- In this code, that route **cannot** produce the words "Jackboy response too large". It only says "OMNI sandbox response too large" or an HTTP-status refusal, and a refusal also writes a "omni-workspace link refused" log line.
+- Live database: the newest health record, from 06:31:41 UTC (after the publish), still says "Jackboy response too large." The record before it is from 05:47.
+- Live server logs for the 06:31:40 request show no log lines at all, so the new refusal log did not run.
+- The red text under the button comes from this saved record (`linkState` → `lastCheck.failures[0]`), not from a cached browser copy.
 
-## Hypotheses (not verified)
-- Most likely: Cloudflare Access or the edge returns a large HTML page, such as a block or error page. A wrong path or a missing route is also possible. A signed JSON reply would be far below 32 KB.
-- I could not see the real status, content type or length. The origin and access headers are server-side secrets, so a request without credentials would not follow the same path. No audit row stores the status, because the error happens before classification.
+## Conclusion
+The live site is still running the server code from **before** `dd2a08c`, even though the publish time looks newer. This is most likely a publish snapshot built from an earlier version, not a different code path. It is not your browser cache, since the record is written on the server.
 
-## Smallest safe repair
-1. In `omni-workspace-link.server.ts`, read the status and content type before the body. For 401/403/404/5xx, or a reply that is not JSON, cancel the body and return a classified error. Example: "OMNI link refused (HTTP 403, text/html) — Cloudflare Access or route". Echo nothing from the body.
-2. Add an optional label to `readCapped` (default "Jackboy") and pass "OMNI sandbox" here, so the error names the service that actually replied. The 32 KB cap stays the same.
-3. Record only the stage, HTTP status, content-type family and declared length in the self-test failure record.
-4. No change to HMAC, nonce/proof, MFA, passkey, Emergency Stop, the sandbox-disabled gate or the size limits.
+## Other places that still use the "Jackboy" wording (not on this button's path)
+- `jackboy-link.server.ts` `readCapped` default and `connect()` (Jackboy handshake: Activation Steps 9–10, safety sync, Terminal handoff).
+- `jackboy-handoff.server.ts` (owner OMNI → Jackboy handoff).
+- `omni-executor-client.ts` and `activation-orchestrate.functions.ts` (both use the default label).
+None of these is reachable from "Check health connectivity" in the current code.
 
-## Tests (`src/lib/omni-sandbox.test.ts`)
-- A 403 HTML reply over 32 KB gives "HTTP 403" and does not read the body.
-- A 404 over 32 KB gives the no-endpoint error.
-- A 200 over 32 KB still gives the "OMNI sandbox response too large" error.
-- A 200 reply that is not JSON is refused.
-- A valid signed small reply still passes, and a bad proof still fails.
-- Existing Jackboy tests still expect "Jackboy response too large."
+## Unknown
+- The exact commit inside the live build. Lovable does not show it, and I could not inspect the build itself.
+- The real HTTP status and content type from Railway/Cloudflare. They stay unknown until the new code is live.
 
-## Next owner step after repair
-Click Check health connectivity again. The classified status shows whether Cloudflare Access (service token policy) or the Railway route needs fixing.
+## Smallest next action (owner)
+1. Click Publish → Update once, so the live site is rebuilt from `dd2a08c`.
+2. Click "Check health connectivity" once.
+3. The message should now read "OMNI link refused (HTTP …)", "OMNI has no workspace endpoint yet (HTTP 404…)", "OMNI reply is not JSON…" or "OMNI sandbox response too large". If it still says "Jackboy…", the deployment itself is stale. I would then compare the live server-function IDs with a fresh preview build.
+
+No code, settings, credentials or execution changes are part of this plan.
