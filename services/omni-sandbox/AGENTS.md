@@ -1,0 +1,1 @@
+- The quarantined host worker's `health.check` evidence comes only from the fixed `bubblewrap-probe.mjs` script run through the supervisor's bubblewrap + job-cgroup launcher; every field reports observation (malformed/failed = not observed) and admission stays refused, why: health evidence must reflect the serving runtime, never authorize execution.

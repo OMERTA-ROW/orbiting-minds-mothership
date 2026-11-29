@@ -819,6 +819,31 @@ export function createSandbox(c, opts = {}) {
     }
     switch (action) {
       case "health.check": {
+        if (opts.healthProbe) {
+          const report = await opts.healthProbe();
+          return {
+            health: {
+              service: "omni-sandbox",
+              version: VERSION,
+              isolation: report.isolation,
+              evidence: { ...report.evidence, replay: replayHealth() },
+              limits: c.limits,
+              providers: ["openai", "anthropic"].map((id) => ({
+                id,
+                ...(status.providers[id] ?? {
+                  configured: false,
+                  verified: false,
+                  model: null,
+                  pricing: false,
+                  checkedAt: null,
+                }),
+              })),
+              github: status.github,
+              autonomy: "off",
+              merge: "never",
+            },
+          };
+        }
         const pr = probe(c, net);
         return {
           health: {

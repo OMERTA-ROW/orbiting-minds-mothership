@@ -667,3 +667,5 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 
 - [ ] Live OMNI health check still says "Jackboy response too large": diagnosed as the live site running pre-dd2a08c code; waiting on owner publish to verify.
 - [x] OMNI health-check results carry a server build label (omni-link-build.ts) to prove which live code ran.
+
+- [ ] OMNI staging isolation evidence (2026-11-29): the source now reports observed bubblewrap/non-root/network/cgroup facts (`services/omni-sandbox/bubblewrap-probe.mjs`). Blocked on the owner installing it on Omni-Staging and running one passkey health check (`services/omni-sandbox/STAGING-BUBBLEWRAP-HEALTH.md`). Execution stays off.

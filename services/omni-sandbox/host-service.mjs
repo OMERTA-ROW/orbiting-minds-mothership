@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createSandbox, loadConfig } from "./server.mjs";
 import { delegatedCgroupRoot } from "./cgroup.mjs";
+import { bubblewrapHealthProbe } from "./bubblewrap-probe.mjs";
 
 if (process.platform !== "linux" || process.getuid() === 0 || process.getgid() === 0)
   throw new Error("The host worker requires a non-root Linux service identity.");
@@ -24,8 +25,13 @@ fs.writeFileSync(path.join(parent, "cgroup.subtree_control"), "+cpu +memory +pid
 
 const config = loadConfig();
 config.cgroupParent = parent;
-// Admission stays quarantined. Do not run the historical root-only readiness probe.
-const sandbox = createSandbox(config, { network: "open" });
+// Admission stays quarantined. Do not run the historical root-only readiness probe;
+// health evidence comes from a fixed, read-only bubblewrap probe in its own job cgroup.
+const sandbox = createSandbox(config, {
+  network: "open",
+  healthProbe: () =>
+    bubblewrapHealthProbe({ parent, uid: process.getuid(), limits: config.limits }),
+});
 await sandbox.ready;
 sandbox.server.listen(config.port, "127.0.0.1", () => {
   console.log(`Quarantined host worker listening on loopback:${config.port}`);

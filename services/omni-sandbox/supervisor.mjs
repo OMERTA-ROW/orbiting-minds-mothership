@@ -14,6 +14,7 @@ export async function startWorkspaceCommand({
   limits,
   command,
   ephemeral = false,
+  beforeStart,
 }) {
   if (
     process.platform !== "linux" ||
@@ -137,6 +138,8 @@ export async function startWorkspaceCommand({
   try {
     if (!child.pid) throw new Error("Could not start the blocked workspace launcher.");
     group.attach(child.pid);
+    // Read-only observation hook: runs while the child is still blocked on its gate.
+    if (beforeStart) beforeStart(group.path);
     child.stdio[3].end("go\n");
   } catch (error) {
     child.stdio[3].destroy();
