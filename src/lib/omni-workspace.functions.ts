@@ -21,10 +21,9 @@ import {
   prInput,
   startSessionInput,
   stopInput,
-  evaluateSandboxHealth,
+  sandboxHealthConnectivityRecord,
   stopDrillInput,
   STOP_DRILL_COMMAND,
-  WORKSPACE_CONTAINMENT_BLOCKER,
 } from "./omni-workspace";
 import { summarizeOmniLedger } from "./treasury";
 
@@ -115,6 +114,7 @@ export const readWorkspace = createServerFn({ method: "POST" })
         configured: link.configured,
         enabled: link.enabled,
         problem: link.problem,
+        healthConnectedAt: link.healthConnectedAt,
         selfTestPassedAt: link.selfTestPassedAt,
         lastCheck: link.lastCheck,
       },
@@ -279,11 +279,11 @@ export const setKillSwitch = createServerFn({ method: "POST" })
     }
   });
 
-// ---- Cloud sandbox self-test ---------------------------------------------
+// ---- Cloud sandbox health connectivity -----------------------------------
 
 /**
- * Asks the sandbox for its live health probe over the signed link and records the result.
- * The signed report is a preliminary probe, not proof of containment.
+ * Asks the sandbox for its live health probe over the signed link and records connectivity.
+ * The signed report is not execution authorization or proof of containment.
  */
 export const runSandboxSelfTest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -304,7 +304,7 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
         const reason = e instanceof Error ? e.message : "error";
         await ws.audit(admin, {
           actor: "owner",
-          event: "sandbox_self_test_failed",
+          event: "sandbox_health_failed",
           detail: { failures: [reason] },
         });
         return { ok: false as const, message: reason };
@@ -312,22 +312,20 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
       if (!health) {
         await ws.audit(admin, {
           actor: "owner",
-          event: "sandbox_self_test_failed",
+          event: "sandbox_health_failed",
           detail: { failures: ["No health report."] },
         });
         return { ok: false as const, message: "The sandbox did not send a health report." };
       }
-      const verdict = evaluateSandboxHealth(health);
-      verdict.failures.push(WORKSPACE_CONTAINMENT_BLOCKER);
-      verdict.passed = false;
       await ws.audit(admin, {
         actor: "owner",
-        event: verdict.passed ? "sandbox_self_test_passed" : "sandbox_self_test_failed",
-        detail: { health, failures: verdict.failures },
+        event: "sandbox_health_connected",
+        detail: sandboxHealthConnectivityRecord(health),
       });
-      return verdict.passed
-        ? { ok: true as const }
-        : { ok: false as const, message: `Self-test failed: ${verdict.failures[0]}` };
+      return {
+        ok: true as const,
+        message: "Health connectivity verified. Execution remains disabled.",
+      };
     } catch (e) {
       return fail(e);
     }

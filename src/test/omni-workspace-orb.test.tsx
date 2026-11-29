@@ -32,6 +32,7 @@ const snapshot = {
     configured: false,
     enabled: false,
     problem: null,
+    healthConnectedAt: null,
     selfTestPassedAt: null,
     lastCheck: null,
   },
