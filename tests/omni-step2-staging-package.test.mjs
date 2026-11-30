@@ -8,6 +8,7 @@ const job = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-bubbl
 const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "utf8");
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
 const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
+const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
 const docs = fs.readFileSync("docs/omni-step2-staging-hardening.md", "utf8");
 
@@ -36,10 +37,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     "IPAddressDeny=any",
     "IPAddressAllow=localhost",
     "PrivateDevices=yes",
+    "ProtectProc=invisible",
     "AppArmorProfile=omni-workspace-host",
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
-  assert.doesNotMatch(unit, /^ProtectProc=/m);
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
   assert.match(job, /^profile omni-workspace-bubblewrap flags=/m);
@@ -53,9 +54,15 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /LOOPBACK_READY/);
   assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
   assert.match(workerTest, /PID_NAMESPACE_PROC_ISOLATED/);
+  assert.match(workerTest, /PAYLOAD_CAPABILITIES_DROPPED/);
   assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
   assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
+  assert.match(host, /subset=pid\) proc -> \/proc\//);
+  assert.match(job, /subset=pid\) proc -> \/proc\//);
+  assert.match(supervisor, /mount -n -t proc -o nosuid,nodev,noexec,subset=pid proc \/proc/);
+  assert.match(supervisor, /--securebits=\+noroot,\+noroot_locked/);
+  assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
   assert.match(
     workflow,
