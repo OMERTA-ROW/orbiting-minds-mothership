@@ -48,6 +48,15 @@ export async function startWorkspaceCommand({
           "--",
         ]
       : [];
+  // The hardened service protects host procfs subtrees. Linux therefore
+  // requires a subset=pid procfs for the nested unprivileged PID namespace.
+  // Bubblewrap retains only namespace-local mount/setup authority for this
+  // launcher; setpriv irreversibly drops it before the payload execs.
+  const subsetProcLauncher = [
+    "set -eu",
+    "/usr/bin/mount -n -t proc -o nosuid,nodev,noexec,subset=pid proc /proc",
+    'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
+  ].join("; ");
   const argv = [
     ...dropPrivileges,
     "/usr/bin/bwrap",
@@ -58,6 +67,10 @@ export async function startWorkspaceCommand({
     "--unshare-uts",
     "--cap-drop",
     "ALL",
+    "--cap-add",
+    "CAP_SYS_ADMIN",
+    "--cap-add",
+    "CAP_SETPCAP",
     "--die-with-parent",
     "--new-session",
     "--ro-bind",
@@ -75,7 +88,7 @@ export async function startWorkspaceCommand({
     "--symlink",
     "usr/lib64",
     "/lib64",
-    "--proc",
+    "--dir",
     "/proc",
     "--dev",
     "/dev",
@@ -98,6 +111,12 @@ export async function startWorkspaceCommand({
     "TERM",
     "dumb",
     "--",
+    "/bin/bash",
+    "--noprofile",
+    "--norc",
+    "-c",
+    subsetProcLauncher,
+    "omni-subset-proc-launcher",
     "/bin/bash",
     "--noprofile",
     "--norc",
