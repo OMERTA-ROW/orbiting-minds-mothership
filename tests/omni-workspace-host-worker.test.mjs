@@ -40,6 +40,9 @@ test(
           "cat /proc/self/gid_map",
           "touch /work/identity-proof",
           "printf 'APPARMOR_LABEL:'; cat /proc/self/attr/current",
+          "ip -brief address show dev lo | grep -q '127.0.0.1/8'",
+          "echo LOOPBACK_READY",
+          "echo NOOP_PAYLOAD_EXECUTED",
           "test ! -e /sys",
           "test ! -e /etc/omni-workspace",
           "test ! -e /var/lib",
@@ -72,6 +75,8 @@ test(
       assert.match(appArmorLabel, /omni-workspace-host/);
       assert.match(appArmorLabel, /omni-workspace-bubblewrap/);
       assert.match(appArmorLabel, /\/\/&/);
+      assert.ok(lines.includes("LOOPBACK_READY"));
+      assert.ok(lines.includes("NOOP_PAYLOAD_EXECUTED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
         assert.ok(value);
@@ -103,3 +108,4 @@ test(
     }
   },
 );
+
