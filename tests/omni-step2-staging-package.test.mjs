@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import test from "node:test";
 
 const unit = fs.readFileSync("services/omni-sandbox/systemd/omni-workspace@.service", "utf8");
@@ -13,6 +16,45 @@ const leasedWorker = fs.readFileSync("services/omni-sandbox/leased-worker.mjs", 
 const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
 const docs = fs.readFileSync("docs/omni-step2-staging-hardening.md", "utf8");
+
+const gateScripts = [
+  "scripts/omni-sandbox/gate4-worker-entry.sh",
+  "scripts/omni-sandbox/verify-step2-job.sh",
+  "scripts/omni-sandbox/verify-step2-staging.sh",
+];
+
+test("Gate scripts are executable in git and stay executable in a staged release", () => {
+  const indexEntries = execFileSync("git", ["ls-files", "--stage", "--", ...gateScripts], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split("\n");
+
+  assert.equal(indexEntries.length, gateScripts.length);
+  for (const script of gateScripts) {
+    assert.ok(
+      indexEntries.some((entry) => entry.startsWith("100755 ") && entry.endsWith(`\t${script}`)),
+      `${script} must be committed with mode 100755`,
+    );
+  }
+
+  const release = fs.mkdtempSync(path.join(os.tmpdir(), "omni-step2-release-"));
+  try {
+    const releaseTree = execFileSync("git", ["write-tree"], { encoding: "utf8" }).trim();
+    const archive = execFileSync("git", ["archive", "--format=tar", releaseTree, ...gateScripts]);
+    execFileSync("tar", ["-xf", "-", "-C", release], { input: archive });
+
+    for (const script of gateScripts) {
+      assert.notEqual(
+        fs.statSync(path.join(release, script)).mode & 0o111,
+        0,
+        `${script} lost its executable mode during release archive extraction`,
+      );
+    }
+  } finally {
+    fs.rmSync(release, { recursive: true, force: true });
+  }
+});
 
 test("staging worker uses the pinned release and credential file", () => {
   assert.match(unit, /^WorkingDirectory=\/opt\/omni-workspace-current$/m);
