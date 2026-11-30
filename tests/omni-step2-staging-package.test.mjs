@@ -16,6 +16,9 @@ test("staging worker uses the pinned release and credential file", () => {
   assert.match(unit, /^WorkingDirectory=\/opt\/omni-workspace-current$/m);
   assert.match(unit, /^ExecStart=\/usr\/bin\/node \/opt\/omni-workspace-current\//m);
   assert.match(unit, /^LoadCredential=omni_hmac_secret:/m);
+  assert.match(unit, /^CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SETPCAP$/m);
+  assert.match(unit, /^AmbientCapabilities=$/m);
+  assert.match(unit, /^NoNewPrivileges=yes$/m);
   assert.doesNotMatch(unit, /^Environment=OMNI_SANDBOX_HMAC_SECRET_FILE=/m);
   assert.match(workflow, /OMNI_WORKSPACE_RELEASE_SHA=/);
   assert.doesNotMatch(workflow, /worker-ci1\.env[^\n]*OMNI_SANDBOX_HMAC_SECRET/);
@@ -55,6 +58,8 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
   assert.match(workerTest, /PID_NAMESPACE_PROC_ISOLATED/);
   assert.match(workerTest, /PAYLOAD_CAPABILITIES_DROPPED/);
+  assert.match(workerTest, /\^CapEff:\[\[:space:\]\]\+0\+\$/);
+  assert.match(workerTest, /\^CapBnd:\[\[:space:\]\]\+0\+\$/);
   assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
   assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
