@@ -1,4 +1,3 @@
-abi <abi/4.0>,
 #include <tunables/global>
 
 # The bwrap transition retains this profile and stacks the job profile. Keeping

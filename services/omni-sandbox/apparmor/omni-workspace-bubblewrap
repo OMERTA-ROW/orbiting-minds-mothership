@@ -1,4 +1,3 @@
-abi <abi/4.0>,
 #include <tunables/global>
 
 profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {

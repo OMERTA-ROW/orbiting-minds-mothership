@@ -4,10 +4,7 @@ import test from "node:test";
 
 const unit = fs.readFileSync("services/omni-sandbox/systemd/omni-workspace@.service", "utf8");
 const host = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-host", "utf8");
-const job = fs.readFileSync(
-  "services/omni-sandbox/apparmor/omni-workspace-bubblewrap",
-  "utf8",
-);
+const job = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-bubblewrap", "utf8");
 const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "utf8");
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
 const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
@@ -45,10 +42,7 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
   assert.match(host, /^profile omni-workspace-host/m);
-  assert.match(
-    host,
-    /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/,
-  );
+  assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
   assert.match(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
   assert.match(job, /deny \/proc\/sys\/\*\* w/);
   assert.match(workflow, /apparmor_parser -r -C/);
