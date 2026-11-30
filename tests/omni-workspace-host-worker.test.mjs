@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { startWorkspaceCommand } from "../services/omni-sandbox/supervisor.mjs";
@@ -33,7 +32,11 @@ test(
     fs.mkdirSync(`${parent}/manager`);
     fs.writeFileSync(`${parent}/manager/cgroup.procs`, "0");
     fs.writeFileSync(`${parent}/cgroup.subtree_control`, "+cpu +memory +pids");
-    const work = fs.mkdtempSync(path.join(os.tmpdir(), "omni-worker-"));
+    const stateRoot = process.env.OMNI_SANDBOX_ROOT;
+    assert.match(stateRoot ?? "", /^\/var\/lib\/omni-workspace-[A-Za-z0-9_.-]+$/);
+    const session = path.join(stateRoot, randomUUID());
+    const work = path.join(session, "work");
+    fs.mkdirSync(work, { recursive: true, mode: 0o700 });
     try {
       const control = await startWorkspaceCommand({
         parent,
@@ -121,7 +124,7 @@ test(
         /cannot select a different host UID/,
       );
     } finally {
-      fs.rmSync(work, { recursive: true, force: true });
+      fs.rmSync(session, { recursive: true, force: true });
     }
   },
 );
