@@ -1,5 +1,8 @@
+// @vitest-environment node
+import { spawnSync } from "node:child_process";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { sandboxPrivilegeDrop } from "../../services/omni-sandbox/server.mjs";
+import { loadConfig, sandboxPrivilegeDrop } from "../../services/omni-sandbox/server.mjs";
 import { workerPrivilegeDrop } from "../../services/omni-sandbox/supervisor.mjs";
 
 // Omni-Staging's omni-worker-1 is UID 993 with primary GID 979: the GID must never be derived
@@ -52,5 +55,60 @@ describe("worker setpriv identity", () => {
     expect(() => sandboxPrivilegeDrop(badUid as number, badGid as number)).toThrow(
       /Invalid sandbox worker identity/,
     );
+  });
+});
+
+const baseEnv = {
+  OMNI_SANDBOX_CLIENT_ID: "mothership-test",
+  OMNI_SANDBOX_HMAC_SECRET: "t".repeat(48),
+  OMNI_SANDBOX_UID_BASE: "20000",
+};
+const gidRefusal = /OMNI_SANDBOX_GID_BASE must be set/;
+
+describe("sandbox worker GID source", () => {
+  it("refuses to load config without a worker GID source", () => {
+    expect(() => loadConfig(baseEnv)).toThrow(gidRefusal);
+  });
+
+  it.each(["", " ", "0", "-979", "abc", "979x", "9.5", "0x3d3", "1e3", "99999999999"])(
+    "refuses an invalid OMNI_SANDBOX_GID_BASE %j",
+    (value) => {
+      expect(() => loadConfig({ ...baseEnv, OMNI_SANDBOX_GID_BASE: value })).toThrow(gidRefusal);
+    },
+  );
+
+  it.each([0, -1, 1.5, Number.NaN])("refuses an invalid account GID %s", (gidBase) => {
+    expect(() => loadConfig(baseEnv, { gidBase })).toThrow(gidRefusal);
+  });
+
+  it("never derives the GID base from the UID base", () => {
+    const config = loadConfig({ ...baseEnv, OMNI_SANDBOX_GID_BASE: "979" });
+    expect(config.uidBase).toBe(20000);
+    expect(config.gidBase).toBe(979);
+  });
+
+  it("uses an explicit account GID over the environment", () => {
+    expect(
+      loadConfig({ ...baseEnv, OMNI_SANDBOX_GID_BASE: "19000" }, { gidBase: 979 }).gidBase,
+    ).toBe(979);
+  });
+
+  it("server.mjs refuses to start without a valid GID source", () => {
+    const entry = path.resolve("services/omni-sandbox/server.mjs");
+    for (const gid of [undefined, "", "0", "abc"]) {
+      const result = spawnSync(process.execPath, [entry], {
+        env: {
+          PATH: process.env["PATH"] ?? "/usr/bin:/bin",
+          ...baseEnv,
+          OMNI_SANDBOX_ROOT: "/nonexistent/omni-sandbox-root",
+          ...(gid === undefined ? {} : { OMNI_SANDBOX_GID_BASE: gid }),
+        },
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/refused to start: OMNI_SANDBOX_GID_BASE must be set/);
+      expect(result.stdout).not.toMatch(/listening on/);
+    }
   });
 });

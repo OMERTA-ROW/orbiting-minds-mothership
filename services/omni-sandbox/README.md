@@ -36,6 +36,12 @@ make the in-memory sessions safe to run across replicas or provide restart recov
 Node 22.13 or later with `node:sqlite` is required. Verify volume locking, flush semantics and
 capacity on the actual serving runtime; these are not established by local tests.
 
+`OMNI_SANDBOX_GID_BASE` is required: session `N` runs as UID `OMNI_SANDBOX_UID_BASE + N` and
+primary GID `OMNI_SANDBOX_GID_BASE + N`. The GID is never derived from the UID, because worker
+accounts may have different values (for example UID 993 / GID 979). The service refuses to start
+if the variable is missing or is not a positive integer. The non-root host worker
+(`host-service.mjs`) instead uses its own account's primary GID.
+
 If nonce reconciliation fails, a fresh, correctly signed `agent.stop` or `job.stop` for the configured
 project has already been attempted as a safety reduction. The service responds 503, not a successful or
 signed acknowledgement: the request was not durably claimed, the Stop is not verified, and a

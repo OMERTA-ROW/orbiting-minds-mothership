@@ -292,6 +292,7 @@ jobs:
             --setenv="OMNI_SANDBOX_ROOT=$workspace_root/root" \
             --setenv=OMNI_SANDBOX_CLIENT_ID=mothership-test \
             --setenv=OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+            --setenv=OMNI_SANDBOX_GID_BASE=19000 \
             --setenv=OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
             --setenv=OMNI_REPO_ALLOWLIST=example/allowed \
             --setenv=OPENAI_API_KEY=sk-test-not-real-key-0000000000 \
@@ -560,6 +561,7 @@ jobs:
                 --env OMNI_SANDBOX_ROOT=/tmp/omni-fixture/root \
                 --env OMNI_SANDBOX_CLIENT_ID=mothership-test \
                 --env OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+                --env OMNI_SANDBOX_GID_BASE=19000 \
                 --env OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
                 --env OMNI_REPO_ALLOWLIST=example/allowed \
                 --env OPENAI_API_KEY=sk-test-not-real-key-0000000000 \

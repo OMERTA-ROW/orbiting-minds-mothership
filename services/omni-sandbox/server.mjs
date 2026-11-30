@@ -43,7 +43,25 @@ function routeSecret(env) {
   }
 }
 
-export function loadConfig(env = process.env) {
+const MAX_ID = 2 ** 31 - 2;
+
+/**
+ * Session workers' primary GID base. There is deliberately no default and it is never derived
+ * from the UID base: a worker's GID need not equal its UID (e.g. UID 993 / GID 979). Callers whose
+ * workers are real accounts pass the account's primary GID as `gidBase`; otherwise
+ * OMNI_SANDBOX_GID_BASE must be set to a positive integer.
+ */
+function workerGidBase(env, gidBase, maxSessions) {
+  const raw = gidBase ?? env.OMNI_SANDBOX_GID_BASE;
+  const value = typeof raw === "string" && /^[1-9][0-9]*$/.test(raw.trim()) ? Number(raw) : raw;
+  if (!Number.isSafeInteger(value) || value < 1 || value + maxSessions > MAX_ID)
+    throw new Error(
+      "OMNI_SANDBOX_GID_BASE must be set to the session workers' real primary GID base (a positive integer); it is never derived from the UID.",
+    );
+  return value;
+}
+
+export function loadConfig(env = process.env, { gidBase } = {}) {
   const uidBase = int(env.OMNI_SANDBOX_UID_BASE, 20000, 1000, 60000);
   const c = {
     port: int(env.PORT, 8080, 1, 65535),
@@ -53,8 +71,6 @@ export function loadConfig(env = process.env) {
     root: env.OMNI_SANDBOX_ROOT ?? "/sandbox",
     cgroupParent: env.OMNI_SANDBOX_CGROUP_PARENT ?? "",
     uidBase,
-    // Session workers' primary GIDs are configured explicitly; never assume GID === UID.
-    gidBase: int(env.OMNI_SANDBOX_GID_BASE, uidBase, 1000, 60000),
     limits: {
       commandTimeoutSec: int(env.OMNI_SANDBOX_COMMAND_TIMEOUT_SEC, 60, 1, 300),
       cpuSec: int(env.OMNI_SANDBOX_CPU_SEC, 60, 1, 300),
@@ -93,6 +109,7 @@ export function loadConfig(env = process.env) {
     throw new Error("OMNI_SANDBOX_CLIENT_ID is missing or invalid.");
   if (c.secret.length < 32)
     throw new Error("OMNI_SANDBOX_HMAC_SECRET must be at least 32 characters.");
+  c.gidBase = workerGidBase(env, gidBase, c.limits.maxSessions);
   return c;
 }
 
@@ -1213,13 +1230,19 @@ export function createSandbox(c, opts = {}) {
 class Refusal extends Error {}
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  let c;
+  try {
+    c = loadConfig();
+  } catch (error) {
+    console.error(`omni-sandbox refused to start: ${error.message}`);
+    process.exit(1);
+  }
   if (process.getuid?.() !== 0) {
     console.error(
       "omni-sandbox must start as root so it can drop each command to an unprivileged per-session user.",
     );
     process.exit(1);
   }
-  const c = loadConfig();
   const sb = createSandbox(c);
   await sb.ready;
   console.log(

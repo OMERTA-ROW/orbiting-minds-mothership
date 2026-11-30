@@ -40,6 +40,7 @@ async function startService(servicePort: number) {
       OMNI_SANDBOX_HMAC_SECRET: secret,
       OMNI_SANDBOX_ROOT: path.join(dir, "root"),
       OMNI_SANDBOX_ALLOW_NETWORK: "true",
+      OMNI_SANDBOX_GID_BASE: "19000",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });

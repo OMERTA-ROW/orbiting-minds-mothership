@@ -20,6 +20,7 @@ describe("OMNI route credential file", () => {
     const config = loadConfig({
       OMNI_SANDBOX_CLIENT_ID: "omni-staging",
       OMNI_SANDBOX_HMAC_SECRET_FILE: file,
+      OMNI_SANDBOX_GID_BASE: "979",
     });
     expect(config.secret).toBe(secret);
   });
