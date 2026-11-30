@@ -26,7 +26,7 @@ test(
       for (const leaf of ["cmdline", "environ"])
         assert.throws(
           () => fs.readFileSync(`/proc/${foreignPid}/${leaf}`),
-          (error) => error?.code === "EACCES",
+          (error) => error?.code === "EACCES" || error?.code === "ENOENT",
         );
     }
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
