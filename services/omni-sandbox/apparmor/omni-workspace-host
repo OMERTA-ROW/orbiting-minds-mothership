@@ -24,6 +24,9 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /bin/** rix,
   /lib{,32,64}/** mr,
   /etc/ssl/openssl.cnf r,
+  /etc/nsswitch.conf r,
+  /etc/passwd r,
+  /etc/group r,
   /usr/bin/bwrap px -> omni-workspace-host//&omni-workspace-bubblewrap,
 
   /opt/omni-releases/*/ r,

@@ -49,6 +49,14 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
 });
 
+test("host AppArmor grants only the audited identity database reads", () => {
+  assert.match(host, /^  \/etc\/nsswitch\.conf r,$/m);
+  assert.match(host, /^  \/etc\/passwd r,$/m);
+  assert.match(host, /^  \/etc\/group r,$/m);
+  assert.doesNotMatch(host, /#include <abstractions\/nameservice>/);
+  assert.doesNotMatch(host, /^  \/etc\/\*{1,2} r,$/m);
+});
+
 test("worker drops incompatible ProcSubset=pid and launches Bubblewrap", () => {
   assert.doesNotMatch(unit, /^ProcSubset=/m);
   assert.match(workflow, /run_workers/);
