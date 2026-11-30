@@ -358,6 +358,9 @@ jobs:
           dump_apparmor_on_failure() {
             status=$?
             trap - EXIT
+            if [ -n "${FOREIGN_PID:-}" ]; then
+              sudo kill "$FOREIGN_PID" 2>/dev/null || true
+            fi
             if [ "$status" -ne 0 ]; then
               echo '=== AppArmor failure audit ==='
               sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
@@ -366,6 +369,9 @@ jobs:
             exit "$status"
           }
           trap dump_apparmor_on_failure EXIT
+          sudo sh -c 'sleep 300 >/dev/null 2>&1 & echo $! > /run/omni-foreign-proc.pid'
+          FOREIGN_PID="$(cat /run/omni-foreign-proc.pid)"
+          test -r "/proc/$FOREIGN_PID/cmdline"
           release_sha="$(git rev-parse HEAD)"
           release_root="/opt/omni-releases/$release_sha"
           sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/tests" \
@@ -391,7 +397,7 @@ jobs:
               | sudo tee "/etc/omni-workspace/worker-$slot.env" >/dev/null
             sudo chmod 0600 "/etc/omni-workspace/worker-$slot.env"
             sudo install -d "/run/systemd/system/omni-workspace@$slot.service.d"
-            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\n' "$(command -v node)" \
+            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\nEnvironment=OMNI_FOREIGN_PID=%s\n' "$(command -v node)" "$FOREIGN_PID" \
               | sudo tee "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
           done
           test "$(id -u omni-worker-ci1)" != "$(id -u omni-worker-ci2)"
@@ -420,6 +426,11 @@ jobs:
           sudo apparmor_parser -r \
             services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
             services/omni-sandbox/apparmor/omni-workspace-host
+          for slot in ci1 ci2; do
+            printf '\nEnvironment=OMNI_EXPECT_FOREIGN_PROC_DENIAL=1\n' \
+              | sudo tee -a "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
+          done
+          sudo systemctl daemon-reload
           run_workers
           APPARMOR_EVENTS="$(
             sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager
