@@ -43,7 +43,7 @@ export async function startWorkspaceCommand({
           "--clear-groups",
           "--inh-caps=-all",
           "--ambient-caps=-all",
-          "--bounding-set=-all,+sys_admin,+setpcap",
+          "--bounding-set=-all",
           "--no-new-privs",
           "--",
         ]
