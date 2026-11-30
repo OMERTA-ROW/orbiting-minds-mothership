@@ -26,11 +26,28 @@ const int = (v, d, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 };
 
+function routeSecret(env) {
+  const file =
+    env.OMNI_SANDBOX_HMAC_SECRET_FILE ??
+    (env.CREDENTIALS_DIRECTORY ? path.join(env.CREDENTIALS_DIRECTORY, "omni_hmac_secret") : "");
+  if (!file) return env.OMNI_SANDBOX_HMAC_SECRET ?? "";
+  try {
+    const info = fs.lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink())
+      throw new Error("Credential path is not a regular file.");
+    const value = fs.readFileSync(file, "utf8").trim();
+    if (value.length < 32) throw new Error("Credential is too short.");
+    return value;
+  } catch (error) {
+    throw new Error("OMNI route credential file is unavailable or invalid.", { cause: error });
+  }
+}
+
 export function loadConfig(env = process.env) {
   const c = {
     port: int(env.PORT, 8080, 1, 65535),
     clientId: env.OMNI_SANDBOX_CLIENT_ID ?? "",
-    secret: env.OMNI_SANDBOX_HMAC_SECRET ?? "",
+    secret: routeSecret(env),
     projectId: env.OMNI_SANDBOX_PROJECT_ID ?? "omni",
     root: env.OMNI_SANDBOX_ROOT ?? "/sandbox",
     cgroupParent: env.OMNI_SANDBOX_CGROUP_PARENT ?? "",
