@@ -20,6 +20,15 @@ test(
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
+    if (process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1") {
+      const foreignPid = Number(process.env.OMNI_FOREIGN_PID);
+      assert.ok(Number.isSafeInteger(foreignPid) && foreignPid > 1);
+      for (const leaf of ["cmdline", "environ"])
+        assert.throws(
+          () => fs.readFileSync(`/proc/${foreignPid}/${leaf}`),
+          (error) => error?.code === "EACCES",
+        );
+    }
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
     fs.mkdirSync(`${parent}/manager`);
     fs.writeFileSync(`${parent}/manager/cgroup.procs`, "0");
@@ -43,6 +52,9 @@ test(
           "ip -brief address show dev lo | grep -q '127.0.0.1/8'",
           "echo LOOPBACK_READY",
           "echo NOOP_PAYLOAD_EXECUTED",
+          `test ! -e /proc/${process.pid}`,
+          "test \"$(readlink /proc/1/ns/pid)\" = \"$(readlink /proc/self/ns/pid)\"",
+          "echo PID_NAMESPACE_PROC_ISOLATED",
           "test ! -e /sys",
           "test ! -e /etc/omni-workspace",
           "test ! -e /var/lib",
@@ -77,6 +89,7 @@ test(
       assert.match(appArmorLabel, /\/\/&/);
       assert.ok(lines.includes("LOOPBACK_READY"));
       assert.ok(lines.includes("NOOP_PAYLOAD_EXECUTED"));
+      assert.ok(lines.includes("PID_NAMESPACE_PROC_ISOLATED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
         assert.ok(value);
