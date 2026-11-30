@@ -55,6 +55,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
   assert.match(
     workflow,
+    /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/,
+  );
+  assert.match(
+    workflow,
     /test "\$\(sysctl -n kernel\.apparmor_restrict_unprivileged_userns\)" = 1/,
   );
   assert.match(workflow, /profile="unprivileged_userns"/);
