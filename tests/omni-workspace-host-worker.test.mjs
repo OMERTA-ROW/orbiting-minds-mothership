@@ -68,10 +68,10 @@ test(
       assert.equal(Number(lines[1]), gid);
       assert.deepEqual(lines[2].trim().split(/\s+/).map(Number), [uid, 0, 1]);
       assert.deepEqual(lines[3].trim().split(/\s+/).map(Number), [gid, 0, 1]);
-      assert.match(
-        lines.find((line) => line.startsWith("apparmor=")) ?? "",
-        /^apparmor=.*omni-workspace-host.*omni-workspace-bubblewrap/,
-      );
+      const appArmorLabel = lines.find((line) => line.startsWith("apparmor=")) ?? "";
+      assert.match(appArmorLabel, /omni-workspace-host/);
+      assert.match(appArmorLabel, /omni-workspace-bubblewrap/);
+      assert.match(appArmorLabel, /\/\/&/);
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
         assert.ok(value);

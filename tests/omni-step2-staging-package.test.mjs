@@ -45,7 +45,8 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
   assert.match(job, /deny \/proc\/sys\/\*\* w/);
   assert.match(workflow, /apparmor_parser -r -C/);
-  assert.match(workerTest, /omni-workspace-host\.\*omni-workspace-bubblewrap/);
+  assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-host\//);
+  assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
 });
 
 test("worker drops incompatible ProcSubset=pid and launches Bubblewrap", () => {
