@@ -23,15 +23,12 @@ function Page() {
   if (!isRepoTab(tab)) return null;
   return (
     <>
-      <AreaHeading
-        title={repoTabLabels[tab]}
-        description="Choose a repository to view its records."
-      />
+      <AreaHeading title={repoTabLabels[tab]} description="Choose a repository to view its records." />
       {tab === "code" ? (
         <NotConnected title="File browser">
-          Your Forgejo gateway does not offer file-tree or file-content reads yet, so no code is
-          shown. Adding those read-only endpoints to the gateway allowlist will turn this tab on.
-          Diffs and the Merge button also wait for a gateway read/write contract you approve.
+          Your Forgejo gateway does not offer file-tree or file-content reads yet, so no code is shown.
+          Adding those read-only endpoints to the gateway allowlist will turn this tab on. Diffs and
+          the Merge button also wait for a gateway read/write contract you approve.
         </NotConnected>
       ) : (
         <RepositoryFeatures feature={tab} />

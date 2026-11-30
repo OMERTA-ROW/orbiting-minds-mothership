@@ -35,12 +35,7 @@ export function AreaFrame({
       <header className="sticky top-0 z-30 flex h-14 items-center gap-3 border-b border-gold/20 bg-console-sidebar/95 px-4 backdrop-blur-xl">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2 text-gold-light"
-              aria-label="Switch Evolution area"
-            >
+            <Button variant="ghost" size="sm" className="gap-2 text-gold-light" aria-label="Switch Evolution area">
               <Icon size={16} aria-hidden />
               <span className="font-semibold">{current.label}</span>
               <ChevronDown size={14} aria-hidden />
@@ -76,10 +71,7 @@ export function AreaFrame({
           <MenuList menu={menu} path={path} />
         </nav>
         <div className="min-w-0 flex-1 p-4 md:p-6">
-          <nav
-            aria-label={`${current.label} menu`}
-            className="mb-4 flex gap-2 overflow-x-auto md:hidden"
-          >
+          <nav aria-label={`${current.label} menu`} className="mb-4 flex gap-2 overflow-x-auto md:hidden">
             <MenuList menu={menu} path={path} row />
           </nav>
           {children}
@@ -89,21 +81,11 @@ export function AreaFrame({
   );
 }
 
-function MenuList({
-  menu,
-  path,
-  row,
-}: {
-  menu: readonly AreaMenuItem[];
-  path: string;
-  row?: boolean;
-}) {
+function MenuList({ menu, path, row }: { menu: readonly AreaMenuItem[]; path: string; row?: boolean }) {
   return (
     <ul className={cn(row ? "flex gap-1" : "space-y-1")}>
       {menu.map((item) => {
-        const active = item.exact
-          ? path === item.to
-          : path === item.to || path.startsWith(`${item.to}/`);
+        const active = item.exact ? path === item.to : path === item.to || path.startsWith(`${item.to}/`);
         return (
           <li key={item.to}>
             <Link
@@ -122,15 +104,7 @@ function MenuList({
   );
 }
 
-export function AreaHeading({
-  title,
-  description,
-  action,
-}: {
-  title: string;
-  description: string;
-  action?: ReactNode;
-}) {
+export function AreaHeading({ title, description, action }: { title: string; description: string; action?: ReactNode }) {
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>

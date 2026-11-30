@@ -1,14 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useRouterState } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { rioContextFor } from "./rio-context";
 
 /** Rio entry point. No Rio engine is connected yet, so it shows setup, never simulated replies. */
