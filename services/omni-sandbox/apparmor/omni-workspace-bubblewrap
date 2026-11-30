@@ -12,10 +12,9 @@ profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,medi
 
   network netlink raw,
   network unix stream,
-  signal (receive) peer=omni-workspace-host,
-  signal (send,receive) peer=omni-workspace-bubblewrap,
-  ptrace (readby) peer=omni-workspace-host,
-  ptrace (trace,read,tracedby,readby) peer=omni-workspace-bubblewrap,
+  # The active label is omni-workspace-host//&omni-workspace-bubblewrap.
+  signal (send,receive),
+  ptrace (trace,read,tracedby,readby),
 
   / r,
   /usr/** rix,

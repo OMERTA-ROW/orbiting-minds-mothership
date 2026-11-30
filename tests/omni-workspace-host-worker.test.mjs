@@ -20,6 +20,8 @@ test(
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
+    assert.equal(fs.existsSync("/proc/meminfo"), false);
+    assert.equal(fs.existsSync("/proc/stat"), false);
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
     fs.mkdirSync(`${parent}/manager`);
     fs.writeFileSync(`${parent}/manager/cgroup.procs`, "0");
@@ -39,6 +41,7 @@ test(
           "cat /proc/self/uid_map",
           "cat /proc/self/gid_map",
           "touch /work/identity-proof",
+          "printf 'apparmor='; cat /proc/self/attr/current",
           "test ! -e /sys",
           "test ! -e /etc/omni-workspace",
           "test ! -e /var/lib",
@@ -67,6 +70,10 @@ test(
       assert.equal(Number(lines[1]), gid);
       assert.deepEqual(lines[2].trim().split(/\s+/).map(Number), [uid, 0, 1]);
       assert.deepEqual(lines[3].trim().split(/\s+/).map(Number), [gid, 0, 1]);
+      assert.match(
+        lines.find((line) => line.startsWith("apparmor=")) ?? "",
+        /^apparmor=.*omni-workspace-host.*omni-workspace-bubblewrap/,
+      );
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
         assert.ok(value);

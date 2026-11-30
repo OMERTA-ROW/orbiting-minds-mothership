@@ -13,7 +13,6 @@ WorkingDirectory=/opt/omni-workspace-current
 ExecStart=/usr/bin/node /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs
 EnvironmentFile=/etc/omni-workspace/worker-%i.env
 Environment=OMNI_SANDBOX_ROOT=/var/lib/omni-workspace-%i
-Environment=OMNI_SANDBOX_HMAC_SECRET_FILE=%d/omni_hmac_secret
 LoadCredential=omni_hmac_secret:/etc/omni-workspace/credentials/workspace-route-hmac
 StateDirectory=omni-workspace-%i
 StateDirectoryMode=0700

@@ -11,8 +11,19 @@ pid="$(systemctl show "$unit" -p MainPID --value)"
 cg="$(systemctl show "$unit" -p ControlGroup --value)"
 
 printf '== deployed release ==\n'
-readlink -f /opt/omni-workspace-current
-git -C /opt/omni-workspace-current rev-parse HEAD
+release_env=/etc/omni-workspace/release.env
+release_target="$(readlink -f /opt/omni-workspace-current)"
+release_sha="$(sed -n 's/^OMNI_WORKSPACE_RELEASE_SHA=//p' "$release_env")"
+if [[ ! "$release_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  printf 'Invalid or missing OMNI_WORKSPACE_RELEASE_SHA in %s.\n' "$release_env" >&2
+  exit 1
+fi
+if [[ "$release_target" != "/opt/omni-releases/$release_sha" ]]; then
+  printf 'Release target %s does not match recorded SHA %s.\n' "$release_target" "$release_sha" >&2
+  exit 1
+fi
+printf 'release target=%s\nrelease sha=%s\n' "$release_target" "$release_sha"
+stat -c 'release owner=%U:%G mode=%a' "$release_target"
 systemctl show "$unit" -p WorkingDirectory -p ExecStart -p Environment
 
 printf '== service hardening ==\n'

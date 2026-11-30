@@ -1,22 +1,30 @@
 abi <abi/4.0>,
 #include <tunables/global>
 
-# Candidate host-service policy. It is deliberately fail-closed and must pass
-# apparmor_parser plus the staging no-op probe before the unit is started.
+# The bwrap transition retains this profile and stacks the job profile. Keeping
+# omni-workspace-host in the resulting label makes the transition a confinement
+# increase that remains valid with NoNewPrivileges=yes.
 profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
+
+  userns,
+  capability net_admin,
+  capability setpcap,
+  capability sys_admin,
+  capability sys_chroot,
 
   network inet stream,
   network inet6 stream,
   network unix stream,
   network netlink raw,
+  signal (send,receive),
+  ptrace (trace,read,tracedby,readby),
 
-  /usr/bin/node mr,
-  /usr/bin/node ix,
-  /bin/dash ix,
-  /usr/bin/dash ix,
-  /usr/bin/setpriv ix,
-  /usr/bin/bwrap px -> omni-workspace-bubblewrap,
+  / r,
+  /usr/** rix,
+  /bin/** rix,
+  /lib{,32,64}/** mr,
+  /usr/bin/bwrap px -> omni-workspace-host//&omni-workspace-bubblewrap,
 
   /opt/omni-releases/*/ r,
   /opt/omni-releases/*/** r,
@@ -27,17 +35,49 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /run/credentials/omni-workspace@*.service/ r,
   /run/credentials/omni-workspace@*.service/** r,
 
-  /proc/self/** r,
-  /proc/[0-9]*/status r,
-  /proc/[0-9]*/cgroup r,
-  /proc/[0-9]*/ns/** r,
-  /sys/fs/cgroup/ r,
-  /sys/fs/cgroup/** rw,
-
-  deny /root/** rwklx,
-  deny /home/** rwklx,
+  /proc/ r,
+  /proc/** r,
   deny /proc/sys/** w,
   deny /proc/{kcore,kmsg,keys} rw,
   deny /dev/{mem,kmem,kmsg} rw,
+  deny /sys/** w,
+  /sys/fs/cgroup/ r,
+  /sys/fs/cgroup/** rw,
+  owner /proc/[0-9]*/{uid_map,gid_map,setgroups} rw,
+  /tmp/ rw,
+  /tmp/** rwkl,
+  /newroot/ rw,
+  /newroot/** rwkl,
+  /oldroot/usr/** r,
+  /oldroot/dev/{null,zero,full,random,urandom,tty} rw,
+  /work/ rw,
+  /work/** rwkl,
+  /dev/{null,zero,full,random,urandom,tty,ptmx} rw,
+  /dev/pts/ rw,
+  /dev/pts/** rw,
+
+  mount options=(rw,silent,rslave) -> /,
+  mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /tmp/,
+  mount options=(rw,rbind) /tmp/newroot/ -> /tmp/newroot/,
+  pivot_root oldroot=/tmp/oldroot/ /tmp/,
+  mount options=(rw,rbind) /oldroot/usr/ -> /newroot/usr/,
+  mount options=(ro,nosuid,nodev,remount,bind,silent,relatime) -> /newroot/usr/,
+  mount fstype=proc options=(rw,nosuid,nodev,noexec) proc -> /newroot/proc/,
+  mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /newroot/{dev,tmp,work}/,
+  mount options=(rw,rbind) /oldroot/dev/null -> /newroot/dev/null,
+  mount options=(rw,rbind) /oldroot/dev/zero -> /newroot/dev/zero,
+  mount options=(rw,rbind) /oldroot/dev/full -> /newroot/dev/full,
+  mount options=(rw,rbind) /oldroot/dev/random -> /newroot/dev/random,
+  mount options=(rw,rbind) /oldroot/dev/urandom -> /newroot/dev/urandom,
+  mount options=(rw,rbind) /oldroot/dev/tty -> /newroot/dev/tty,
+  mount fstype=devpts options=(rw,nosuid,noexec) devpts -> /newroot/dev/pts/,
+  mount options=(rw,silent,rprivate) -> /oldroot/,
+  pivot_root oldroot=/newroot/ /newroot/,
+  umount /,
+  umount /oldroot/,
+  umount /oldroot/**,
+
+  deny /root/** rwklx,
+  deny /home/** rwklx,
   deny /sys/firmware/** rwklx,
 }

@@ -29,9 +29,7 @@ const int = (v, d, min, max) => {
 function routeSecret(env) {
   const file =
     env.OMNI_SANDBOX_HMAC_SECRET_FILE ??
-    (env.CREDENTIALS_DIRECTORY
-      ? path.join(env.CREDENTIALS_DIRECTORY, "omni_hmac_secret")
-      : "");
+    (env.CREDENTIALS_DIRECTORY ? path.join(env.CREDENTIALS_DIRECTORY, "omni_hmac_secret") : "");
   if (!file) return env.OMNI_SANDBOX_HMAC_SECRET ?? "";
   try {
     const info = fs.lstatSync(file);

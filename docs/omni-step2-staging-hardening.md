@@ -36,9 +36,17 @@ route and failures for public DNS, `1.1.1.1:443`, and `169.254.169.254`.
 
 ## AppArmor
 
-The unit names `omni-workspace-host`; execution of `/usr/bin/bwrap` transitions into
-`omni-workspace-bubblewrap`. Both profiles must parse and load in enforce mode before restart.
-Any unexpected denial or missing transition aborts the rollout and restores the prior unit.
+The unit starts in `omni-workspace-host`. Execution of `/usr/bin/bwrap` stacks
+`omni-workspace-bubblewrap` onto that label, producing
+`omni-workspace-host//&omni-workspace-bubblewrap`. Retaining the host profile is required for
+the transition to remain a confinement increase under `NoNewPrivileges=yes`.
+
+After separate deployment and no-op approvals, parse both profiles and load them in complain
+mode with `apparmor_parser -r -C`. Run the bounded no-op Bubblewrap job, capture the kernel
+AppArmor records, stop the worker, and review every unexpected `ALLOWED` or `DENIED` record.
+Only after that review may the exact same profiles be reloaded without `-C` for enforcement
+and the no-op repeated. A missing stacked label, unexpected denial, or failed job aborts the
+rollout and restores the prior unit.
 
 `ProtectControlGroups=no` is intentional for the host worker because it owns a systemd-delegated
 cgroup subtree. The job cannot see the host cgroup filesystem because the Bubblewrap mount list
@@ -47,8 +55,22 @@ does not expose it. Setting `ProtectControlGroups=yes` would break the aggregate
 ## Route credential
 
 The route HMAC is supplied with systemd `LoadCredential` from
-`/etc/omni-workspace/credentials/workspace-route-hmac`; it is not placed in Git, the command
-line, the worker environment file, or logs. Missing/unreadable credentials fail startup.
+`/etc/omni-workspace/credentials/workspace-route-hmac`; systemd exposes the copied credential
+through `CREDENTIALS_DIRECTORY`. It is not placed in Git, the command line,
+`worker-1.env`, another worker environment file, or logs. Missing/unreadable credentials fail
+startup.
+
+## Proc subset and syscall filtering
+
+`ProcSubset=pid` intentionally hides non-process files such as `/proc/meminfo` and
+`/proc/stat`. The disposable host CI runs Node and the real worker test with that setting,
+asserts both files are absent, and launches a Bubblewrap job under the packaged unit.
+
+No `SystemCallFilter` is applied to the parent service in this step. Bubblewrap requires a
+carefully versioned set of namespace and filesystem syscalls including `clone`/`clone3`,
+`unshare`, `mount`, `umount2`, and `pivot_root`; an unproven parent filter can break the
+launcher before AppArmor or the job namespace is established. Add a syscall filter only after a
+separate trace-backed allowlist is reviewed on the exact staging kernel and Bubblewrap version.
 
 ## Repository sync
 
