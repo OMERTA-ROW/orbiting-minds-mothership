@@ -37,7 +37,6 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   deny /proc/sys/** w,
   deny /proc/{kcore,kmsg,keys} rw,
   deny /dev/{mem,kmem,kmsg} rw,
-  deny /sys/** w,
   /sys/fs/cgroup/ r,
   /sys/fs/cgroup/** rw,
   owner /proc/[0-9]*/{uid_map,gid_map,setgroups} rw,
