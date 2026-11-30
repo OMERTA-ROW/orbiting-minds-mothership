@@ -39,7 +39,7 @@ test(
           "cat /proc/self/uid_map",
           "cat /proc/self/gid_map",
           "touch /work/identity-proof",
-          "printf 'apparmor='; cat /proc/self/attr/current",
+          "printf 'APPARMOR_LABEL:'; cat /proc/self/attr/current",
           "test ! -e /sys",
           "test ! -e /etc/omni-workspace",
           "test ! -e /var/lib",
@@ -68,7 +68,7 @@ test(
       assert.equal(Number(lines[1]), gid);
       assert.deepEqual(lines[2].trim().split(/\s+/).map(Number), [uid, 0, 1]);
       assert.deepEqual(lines[3].trim().split(/\s+/).map(Number), [gid, 0, 1]);
-      const appArmorLabel = lines.find((line) => line.startsWith("apparmor=")) ?? "";
+      const appArmorLabel = lines.find((line) => line.startsWith("APPARMOR_LABEL:")) ?? "";
       assert.match(appArmorLabel, /omni-workspace-host/);
       assert.match(appArmorLabel, /omni-workspace-bubblewrap/);
       assert.match(appArmorLabel, /\/\/&/);
