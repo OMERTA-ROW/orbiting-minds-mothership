@@ -53,7 +53,7 @@ test(
           "echo LOOPBACK_READY",
           "echo NOOP_PAYLOAD_EXECUTED",
           `test ! -e /proc/${process.pid}`,
-          "test \"$(readlink /proc/1/ns/pid)\" = \"$(readlink /proc/self/ns/pid)\"",
+          'test "$(readlink /proc/1/ns/pid)" = "$(readlink /proc/self/ns/pid)"',
           "echo PID_NAMESPACE_PROC_ISOLATED",
           "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status",
           "grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/self/status",
@@ -125,4 +125,3 @@ test(
     }
   },
 );
-
