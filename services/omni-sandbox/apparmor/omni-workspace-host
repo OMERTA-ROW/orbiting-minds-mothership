@@ -40,7 +40,8 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /run/credentials/omni-workspace@*.service/** r,
 
   /proc/ r,
-  /proc/{cpuinfo,filesystems,meminfo,stat,uptime,version} r,
+  /proc/{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature} r,
+  /proc/sys/kernel/{overflowuid,overflowgid} r,
   /proc/sys/user/max_user_namespaces r,
   owner /proc/[0-9]*/ r,
   owner /proc/[0-9]*/** r,
