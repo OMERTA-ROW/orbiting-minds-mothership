@@ -62,6 +62,9 @@ test("verification script uses release.env and is read-only and staging-bound", 
   assert.doesNotMatch(verify, /\bsystemctl\s+(start|restart|enable|unmask|daemon-reload)\b/);
   assert.doesNotMatch(verify, /\b(install|cp|mv|rm|chmod|chown|ln)\s/);
   assert.doesNotMatch(verify, /Omni-Production|executor\.omniverseorbit\.com/);
+  assert.match(verify, /systemctl is-enabled omni-executor\.service 2>&1 \|\| true/);
+  assert.match(verify, /executor_enabled" != "masked"/);
+  assert.match(verify, /executor_active" == "active"/);
 });
 
 test("live job verification checks metadata, network, namespaces and host paths", () => {

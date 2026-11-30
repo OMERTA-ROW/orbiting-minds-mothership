@@ -50,8 +50,17 @@ printf '== AppArmor ==\n'
 aa-status | grep -E 'omni-workspace-(host|bubblewrap)'
 
 printf '== legacy executor remains retired ==\n'
-systemctl is-enabled omni-executor.service
-systemctl is-active omni-executor.service || true
+executor_enabled="$(systemctl is-enabled omni-executor.service 2>&1 || true)"
+executor_active="$(systemctl is-active omni-executor.service 2>&1 || true)"
+printf 'enabled=%s\nactive=%s\n' "$executor_enabled" "$executor_active"
+if [[ "$executor_enabled" != "masked" ]]; then
+  printf 'Legacy executor must remain masked; observed %s.\n' "$executor_enabled" >&2
+  exit 1
+fi
+if [[ "$executor_active" == "active" ]]; then
+  printf 'Legacy executor must remain inactive.\n' >&2
+  exit 1
+fi
 
 printf '== repository synchronization ==\n'
 systemctl show omni-repo-sync.service -p ActiveState -p SubState -p Result -p ExecMainStatus
