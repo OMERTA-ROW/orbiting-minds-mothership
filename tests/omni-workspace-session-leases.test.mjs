@@ -60,6 +60,9 @@ test("leased session commands reuse one workspace directory", async () => {
   });
   try {
     await session.run({ command: "first" });
+    assert.equal(path.dirname(path.dirname(workspacePath)), root);
+    assert.match(path.basename(path.dirname(workspacePath)), /^omni-session-workspace-/);
+    assert.equal(path.basename(workspacePath), "work");
     await session.run({ command: "second" });
     assert.equal(fs.existsSync(workspacePath), true);
   } finally {
