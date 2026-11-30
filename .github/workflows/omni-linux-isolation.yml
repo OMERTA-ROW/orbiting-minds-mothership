@@ -372,7 +372,10 @@ jobs:
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /run/systemd/system/
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
           for slot in ci1 ci2; do
-            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
+            worker_id="$((21000 + ${slot#ci}))"
+            sudo groupadd --gid "$worker_id" "omni-worker-$slot"
+            sudo useradd --uid "$worker_id" --gid "$worker_id" \
+              --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
             printf 'PORT=1880%s\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' "${slot#ci}" \
               | sudo tee "/etc/omni-workspace/worker-$slot.env" >/dev/null
             sudo chmod 0600 "/etc/omni-workspace/worker-$slot.env"
