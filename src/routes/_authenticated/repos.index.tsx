@@ -4,7 +4,12 @@ import { AreaHeading } from "@/components/evolution/areas/AreaFrame";
 import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_authenticated/repos/")({
-  head: () => seo("Evolution Repos", "Your private Evolution repositories, mirrored from GitHub into your own Forgejo.", { path: "/repos" }),
+  head: () =>
+    seo(
+      "Evolution Repos",
+      "Your private Evolution repositories, mirrored from GitHub into your own Forgejo.",
+      { path: "/repos" },
+    ),
   component: Page,
 });
 
