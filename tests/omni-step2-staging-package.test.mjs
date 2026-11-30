@@ -63,7 +63,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
   assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
-  assert.match(host, /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/);
+  assert.match(
+    host,
+    /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/,
+  );
   assert.match(host, /\/proc\/sys\/kernel\/\{overflowuid,overflowgid\} r/);
   assert.match(host, /mount fstype=proc proc -> \/proc\//);
   assert.match(job, /mount fstype=proc proc -> \/proc\//);
@@ -76,10 +79,7 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(supervisor, /--bounding-set=-all,\+sys_admin,\+setpcap/);
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
-  assert.match(
-    workflow,
-    /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/,
-  );
+  assert.match(workflow, /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/);
   assert.match(workflow, /worker_id="\$\(\(21000 \+ \${slot#ci}\)\)"/);
   assert.match(workflow, /groupadd --gid "\$worker_id"/);
   assert.match(workflow, /useradd --uid "\$worker_id" --gid "\$worker_id"/);
@@ -90,7 +90,6 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workflow, /profile="unprivileged_userns"/);
   assert.match(workflow, /conflicting profile attachments/);
 });
-
 test("host AppArmor grants only the audited identity database reads", () => {
   assert.match(host, /^  \/etc\/nsswitch\.conf r,$/m);
   assert.match(host, /^  \/etc\/passwd r,$/m);
@@ -131,4 +130,3 @@ test("documentation records syscall-filter and complain-before-enforce decisions
   assert.match(docs, /complain\s+mode/);
   assert.match(docs, /worker-1\.env/);
 });
-
