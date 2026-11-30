@@ -16,7 +16,7 @@ test("staging worker uses the pinned release and credential file", () => {
   assert.match(unit, /^WorkingDirectory=\/opt\/omni-workspace-current$/m);
   assert.match(unit, /^ExecStart=\/usr\/bin\/node \/opt\/omni-workspace-current\//m);
   assert.match(unit, /^LoadCredential=omni_hmac_secret:/m);
-  assert.match(unit, /^CapabilityBoundingSet=CAP_SYS_ADMIN CAP_SETPCAP$/m);
+  assert.match(unit, /^CapabilityBoundingSet=$/m);
   assert.match(unit, /^AmbientCapabilities=$/m);
   assert.match(unit, /^NoNewPrivileges=yes$/m);
   assert.doesNotMatch(unit, /^Environment=OMNI_SANDBOX_HMAC_SECRET_FILE=/m);
@@ -68,15 +68,16 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/,
   );
   assert.match(host, /\/proc\/sys\/kernel\/\{overflowuid,overflowgid\} r/);
-  assert.match(host, /mount fstype=proc proc -> \/proc\//);
-  assert.match(job, /mount fstype=proc proc -> \/proc\//);
+  assert.doesNotMatch(host, /mount fstype=proc proc -> \/proc\//);
+  assert.doesNotMatch(job, /mount fstype=proc proc -> \/proc\//);
   assert.match(supervisor, /readFileSync\("\/proc\/self\/mountinfo"/);
   assert.match(supervisor, /procSuperOptions\.has\("hidepid=invisible"\)/);
   assert.match(supervisor, /"--as-pid-1"/);
   assert.match(supervisor, /"\/proc\/self"/);
   assert.match(supervisor, /"\/proc\/1"/);
   assert.match(supervisor, /"--cap-drop",\s*"ALL"/);
-  assert.match(supervisor, /--bounding-set=-all,\+sys_admin,\+setpcap/);
+  assert.match(supervisor, /--bounding-set=-all/);
+  assert.doesNotMatch(supervisor, /--bounding-set=-all,\+/);
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
   assert.match(workflow, /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/);
