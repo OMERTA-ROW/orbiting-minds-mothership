@@ -70,6 +70,7 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /dev/pts/** rw,
 
   mount options=(rw,silent,rslave) -> /,
+  mount options=(rw,rprivate) -> /,
   mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /tmp/,
   mount options=(rw,bind) /proc/ -> /tmp/omni-proc-*/,
   umount /tmp/omni-proc-*/,
