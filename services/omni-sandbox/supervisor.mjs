@@ -68,13 +68,11 @@ export async function startWorkspaceCommand({
         "--symlink",
         "1",
         "/proc/self",
-        ...["cpuinfo", "filesystems", "meminfo", "stat", "uptime", "version"].flatMap(
-          (leaf) => [
-            "--ro-bind",
-            `/proc/${leaf}`,
-            `/proc/${leaf}`,
-          ],
-        ),
+        ...["cpuinfo", "filesystems", "meminfo", "stat", "uptime", "version"].flatMap((leaf) => [
+          "--ro-bind",
+          `/proc/${leaf}`,
+          `/proc/${leaf}`,
+        ]),
       ]
     : ["--proc", "/proc"];
   const payloadArguments = ["/bin/bash", "--noprofile", "--norc", "-c", command];
