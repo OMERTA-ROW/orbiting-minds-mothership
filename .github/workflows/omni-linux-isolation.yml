@@ -346,8 +346,15 @@ jobs:
           git rev-parse HEAD
           uname -a
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap
+          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
           test ! -u /usr/bin/bwrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          APPARMOR_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$APPARMOR_AUDIT_CURSOR"
           release_sha="$(git rev-parse HEAD)"
           release_root="/opt/omni-releases/$release_sha"
           sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/tests" \
@@ -400,6 +407,19 @@ jobs:
             services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
             services/omni-sandbox/apparmor/omni-workspace-host
           run_workers
+          APPARMOR_EVENTS="$(
+            sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager
+          )"
+          printf '%s\n' "$APPARMOR_EVENTS"
+          if grep -E 'apparmor="DENIED".*profile="unprivileged_userns".*comm="bwrap"' \
+            <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap fell through to the enforcing unprivileged_userns profile' >&2
+            exit 1
+          fi
+          if grep -F 'conflicting profile attachments' <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap still has conflicting AppArmor attachments' >&2
+            exit 1
+          fi
           printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
           printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
@@ -682,3 +702,4 @@ jobs:
           prlimit --version
           sudo env "PATH=$PATH" OMNI_LINUX_ISOLATION_TEST=true \
             node --test tests/omni-autonomous-linux.test.mjs
+
