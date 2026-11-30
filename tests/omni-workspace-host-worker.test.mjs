@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
+import { createLeasedSessionWorkspace } from "../services/omni-sandbox/leased-worker.mjs";
 import { startWorkspaceCommand } from "../services/omni-sandbox/supervisor.mjs";
 
 const enabled = process.env.OMNI_WORKSPACE_WORKER_TEST === "1";
@@ -34,15 +35,35 @@ test(
     fs.writeFileSync(`${parent}/cgroup.subtree_control`, "+cpu +memory +pids");
     const stateRoot = process.env.OMNI_SANDBOX_ROOT;
     assert.match(stateRoot ?? "", /^\/var\/lib\/omni-workspace-[A-Za-z0-9_.-]+$/);
-    const session = path.join(stateRoot, randomUUID());
-    const work = path.join(session, "work");
-    fs.mkdirSync(work, { recursive: true, mode: 0o700 });
+    const reservation = new AbortController();
+    let control;
+    let work;
+    let readyResolve;
+    let readyReject;
+    const ready = new Promise((resolve, reject) => {
+      readyResolve = resolve;
+      readyReject = reject;
+    });
+    const session = createLeasedSessionWorkspace({
+      parent: stateRoot,
+      reservationSignal: reservation.signal,
+      runCommand: async (options) => {
+        work = options.work;
+        try {
+          control = await startWorkspaceCommand(options);
+          readyResolve();
+          return control;
+        } catch (error) {
+          readyReject(error);
+          throw error;
+        }
+      },
+    });
     try {
-      const control = await startWorkspaceCommand({
+      const completed = session.run({
         parent,
         jobId: randomUUID(),
         uid,
-        work,
         limits: { memoryMb: 128, maxProcesses: 32 },
         command: [
           "set -eu",
@@ -75,6 +96,10 @@ test(
           "printf WORKER_ISOLATED",
         ].join("; "),
       });
+      await ready;
+      assert.equal(path.dirname(path.dirname(work)), stateRoot);
+      assert.match(path.basename(path.dirname(work)), /^omni-session-workspace-/);
+      assert.equal(path.basename(work), "work");
       let stdout = "";
       let stderr = "";
       control.child.stdout.on("data", (chunk) => {
@@ -83,7 +108,7 @@ test(
       control.child.stderr.on("data", (chunk) => {
         stderr += chunk;
       });
-      assert.equal((await control.completed).code, 0, stderr);
+      assert.equal((await completed).code, 0, stderr);
       const lines = stdout.trim().split("\n");
       assert.equal(Number(lines[0]), uid);
       assert.equal(Number(lines[1]), gid);
@@ -124,7 +149,7 @@ test(
         /cannot select a different host UID/,
       );
     } finally {
-      fs.rmSync(session, { recursive: true, force: true });
+      await session.end();
     }
   },
 );
