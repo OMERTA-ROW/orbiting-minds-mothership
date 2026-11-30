@@ -355,6 +355,17 @@ jobs:
               sed -n 's/^-- cursor: //p'
           )"
           test -n "$APPARMOR_AUDIT_CURSOR"
+          dump_apparmor_on_failure() {
+            status=$?
+            trap - EXIT
+            if [ "$status" -ne 0 ]; then
+              echo '=== AppArmor failure audit ==='
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
+                grep -E 'apparmor=|omni-workspace|bwrap|node' || true
+            fi
+            exit "$status"
+          }
+          trap dump_apparmor_on_failure EXIT
           release_sha="$(git rev-parse HEAD)"
           release_root="/opt/omni-releases/$release_sha"
           sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/tests" \
