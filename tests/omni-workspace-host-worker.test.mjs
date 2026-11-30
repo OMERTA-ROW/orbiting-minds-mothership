@@ -18,12 +18,6 @@ test(
     const gid = process.getgid();
     assert.ok(uid > 0 && gid === uid);
     const status = fs.readFileSync("/proc/self/status", "utf8");
-    console.log(
-      `WORKER_PROC_MOUNT=${fs
-        .readFileSync("/proc/self/mountinfo", "utf8")
-        .split("\n")
-        .find((line) => line.split(" ")[4] === "/proc")}`,
-    );
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
     if (process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1") {
