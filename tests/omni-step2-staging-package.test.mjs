@@ -72,6 +72,9 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(supervisor, /procOptions\.has\("relatime"\)/);
   assert.match(supervisor, /procSuperOptions\.has\("hidepid=invisible"\)/);
   assert.match(supervisor, /--ambient-caps=\+sys_admin,\+setpcap/);
+  assert.match(supervisor, /--map-current-user/);
+  assert.match(supervisor, /mount --bind \/proc/);
+  assert.match(supervisor, /umount2\(b"\/proc-source", 2\)/);
   assert.match(supervisor, /libc\.mount\(b"proc", b"\/proc", b"proc", \$\{procMountFlags\}, b"subset=pid"\)/);
   assert.match(supervisor, /--securebits=\+noroot,\+noroot_locked/);
   assert.match(supervisor, /--bounding-set=-all,\+sys_admin,\+setpcap/);
