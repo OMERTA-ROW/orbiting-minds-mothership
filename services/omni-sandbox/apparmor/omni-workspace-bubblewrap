@@ -2,8 +2,6 @@
 
 profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
-
-  userns,
   capability net_admin,
   capability setpcap,
   capability sys_admin,
