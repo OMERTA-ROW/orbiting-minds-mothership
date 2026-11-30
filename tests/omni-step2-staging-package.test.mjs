@@ -37,7 +37,6 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     "IPAddressAllow=localhost",
     "PrivateDevices=yes",
     "ProtectProc=invisible",
-    "ProcSubset=pid",
     "AppArmorProfile=omni-workspace-host",
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
@@ -49,10 +48,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /omni-workspace-host\.\*omni-workspace-bubblewrap/);
 });
 
-test("Node and the worker exercise ProcSubset=pid", () => {
-  assert.match(workerTest, /existsSync\("\/proc\/meminfo"\), false/);
-  assert.match(workerTest, /existsSync\("\/proc\/stat"\), false/);
+test("worker drops incompatible ProcSubset=pid and launches Bubblewrap", () => {
+  assert.doesNotMatch(unit, /^ProcSubset=/m);
   assert.match(workflow, /run_workers/);
+  assert.match(workerTest, /startWorkspaceCommand/);
 });
 
 test("verification script uses release.env and is read-only and staging-bound", () => {

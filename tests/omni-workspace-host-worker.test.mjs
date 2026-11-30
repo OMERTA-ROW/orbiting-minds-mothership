@@ -20,8 +20,6 @@ test(
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
-    assert.equal(fs.existsSync("/proc/meminfo"), false);
-    assert.equal(fs.existsSync("/proc/stat"), false);
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
     fs.mkdirSync(`${parent}/manager`);
     fs.writeFileSync(`${parent}/manager/cgroup.procs`, "0");

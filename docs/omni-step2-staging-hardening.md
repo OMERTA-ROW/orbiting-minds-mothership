@@ -62,9 +62,11 @@ startup.
 
 ## Proc subset and syscall filtering
 
-`ProcSubset=pid` intentionally hides non-process files such as `/proc/meminfo` and
-`/proc/stat`. The disposable host CI runs Node and the real worker test with that setting,
-asserts both files are absent, and launches a Bubblewrap job under the packaged unit.
+`ProcSubset=pid` is deliberately not set. The disposable host test showed that Node starts
+with it, but Bubblewrap 0.6.1 must read `/proc/sys/kernel/overflowuid` before creating the job
+namespace; the pid-only proc mount hides that file and prevents every job from launching.
+`ProtectProc=invisible` remains enabled, and CI launches the real worker and Bubblewrap job
+under the packaged unit.
 
 No `SystemCallFilter` is applied to the parent service in this step. Bubblewrap requires a
 carefully versioned set of namespace and filesystem syscalls including `clone`/`clone3`,
