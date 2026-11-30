@@ -60,7 +60,7 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
   assert.match(host, /mount fstype=proc proc -> \/proc\//);
   assert.match(job, /mount fstype=proc proc -> \/proc\//);
-  assert.match(supervisor, /mount -n -t proc -o nosuid,nodev,noexec,subset=pid proc \/proc/);
+  assert.match(supervisor, /libc\.mount\(b\\"proc\\", b\\"\/proc\\", b\\"proc\\", 14, b\\"subset=pid\\"\)/);
   assert.match(supervisor, /--securebits=\+noroot,\+noroot_locked/);
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
