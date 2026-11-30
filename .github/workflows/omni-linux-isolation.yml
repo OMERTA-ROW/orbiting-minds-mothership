@@ -363,8 +363,7 @@ jobs:
             fi
             if [ "$status" -ne 0 ]; then
               echo '=== AppArmor failure audit ==='
-              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
-                grep -E 'apparmor=|omni-workspace|bwrap|node' || true
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager || true
             fi
             exit "$status"
           }
