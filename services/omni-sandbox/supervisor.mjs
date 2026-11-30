@@ -69,7 +69,11 @@ export async function startWorkspaceCommand({
         "1",
         "/proc/self",
         ...["cpuinfo", "filesystems", "meminfo", "stat", "uptime", "version"].flatMap(
-          (leaf) => ["--ro-bind", `/proc/${leaf}`, `/proc/${leaf}`],
+          (leaf) => [
+            "--ro-bind",
+            `/proc/${leaf}`,
+            `/proc/${leaf}`,
+          ],
         ),
       ]
     : ["--proc", "/proc"];
