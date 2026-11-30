@@ -71,11 +71,22 @@ export async function startWorkspaceCommand({
   // launcher; setpriv irreversibly drops it before the payload execs.
   const subsetProcLauncher = [
     "set -eu",
-    `/usr/bin/python3 -c 'import ctypes, os; H = type("H", (ctypes.Structure,), {"_fields_": [("version", ctypes.c_uint32), ("pid", ctypes.c_int)]}); D = type("D", (ctypes.Structure,), {"_fields_": [("effective", ctypes.c_uint32), ("permitted", ctypes.c_uint32), ("inheritable", ctypes.c_uint32)]}); libc = ctypes.CDLL(None, use_errno=True); header = H(0x20080522, 0); data = (D * 2)(); libc.capget(ctypes.byref(header), data); caps = (data[0].effective | (data[1].effective << 32), data[0].permitted | (data[1].permitted << 32), data[0].inheritable | (data[1].inheritable << 32)); result = libc.mount(b"proc", b"/proc", b"proc", ${procMountFlags}, b"subset=pid"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, f"{os.strerror(error)} [uid={os.getuid()} euid={os.geteuid()} caps={caps} flags=${procMountFlags}]"))'`,
+    `/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b"proc", b"/proc", b"proc", ${procMountFlags}, b"subset=pid"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error))); result = libc.umount2(b"/proc-source", 2); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error))); os.rmdir("/proc-source")'`,
     'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
   ].join("; ");
+  const procBridge = `/tmp/omni-proc-${jobId}`;
   const procArguments = needsSubsetProc
-    ? ["--cap-add", "CAP_SYS_ADMIN", "--cap-add", "CAP_SETPCAP", "--dir", "/proc"]
+    ? [
+        "--cap-add",
+        "CAP_SYS_ADMIN",
+        "--cap-add",
+        "CAP_SETPCAP",
+        "--dir",
+        "/proc",
+        "--ro-bind",
+        procBridge,
+        "/proc-source",
+      ]
     : ["--proc", "/proc"];
   const payloadArguments = needsSubsetProc
     ? [
@@ -96,10 +107,25 @@ export async function startWorkspaceCommand({
         command,
       ]
     : ["/bin/bash", "--noprofile", "--norc", "-c", command];
+  const namespaceSetup = needsSubsetProc
+    ? [
+        "/usr/bin/unshare",
+        "--user",
+        "--map-current-user",
+        "--mount",
+        "--",
+        "/bin/sh",
+        "-c",
+        'set -eu; bridge="$1"; shift; mkdir -m 0700 -- "$bridge"; cleanup() { /usr/bin/umount -l -- "$bridge" 2>/dev/null || true; rmdir -- "$bridge" 2>/dev/null || true; }; trap cleanup EXIT HUP INT TERM; /usr/bin/mount --bind /proc "$bridge"; "$@"',
+        "omni-proc-namespace",
+        procBridge,
+      ]
+    : [];
   const argv = [
     ...dropPrivileges,
+    ...namespaceSetup,
     "/usr/bin/bwrap",
-    "--unshare-user",
+    ...(!needsSubsetProc ? ["--unshare-user"] : []),
     "--unshare-pid",
     "--unshare-net",
     "--unshare-ipc",
