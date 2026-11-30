@@ -7,6 +7,7 @@ const host = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-host
 const job = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-bubblewrap", "utf8");
 const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "utf8");
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
+const gateHarness = fs.readFileSync("scripts/omni-sandbox/gate4-worker-entry.sh", "utf8");
 const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
 const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
@@ -68,6 +69,14 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/,
   );
   assert.match(host, /\/proc\/sys\/kernel\/\{overflowuid,overflowgid\} r/);
+  for (const profile of [host, job]) {
+    assert.match(
+      profile,
+      /mount options=\(rw,rbind\) \/oldroot\/var\/lib\/omni-workspace-\*\/\*\/work\/ -> \/newroot\/work\//,
+    );
+    assert.doesNotMatch(profile, /\/oldroot\/tmp\/omni-worker-/);
+    assert.doesNotMatch(profile, /^  capability set(?:uid|gid),$/m);
+  }
   assert.doesNotMatch(host, /mount fstype=proc proc -> \/proc\//);
   assert.doesNotMatch(job, /mount fstype=proc proc -> \/proc\//);
   assert.match(supervisor, /readFileSync\("\/proc\/self\/mountinfo"/);
@@ -90,6 +99,23 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   );
   assert.match(workflow, /profile="unprivileged_userns"/);
   assert.match(workflow, /conflicting profile attachments/);
+  assert.match(unit, /^Environment=OMNI_SANDBOX_ROOT=\/var\/lib\/omni-workspace-%i$/m);
+  assert.match(unit, /^StateDirectory=omni-workspace-%i$/m);
+  assert.match(workflow, /\/var\/lib\/omni-workspace-\$slot/);
+  assert.match(workflow, /omni-step2-job-verifier\.test\.mjs/);
+  assert.match(workerTest, /process\.env\.OMNI_SANDBOX_ROOT/);
+  assert.match(workerTest, /path\.join\(stateRoot, randomUUID\(\)\)/);
+  assert.match(workerTest, /path\.join\(session, "work"\)/);
+});
+
+test("Gate 4 drops to the worker identity before entering the host profile", () => {
+  const drop = gateHarness.indexOf("exec /usr/bin/setpriv");
+  const profile = gateHarness.indexOf("/usr/bin/aa-exec -p omni-workspace-host");
+  assert.ok(drop >= 0 && profile > drop);
+  assert.match(gateHarness, /--bounding-set=-all/);
+  assert.match(gateHarness, /--no-new-privs/);
+  assert.match(gateHarness, /\/var\/lib\/omni-workspace-\$slot/);
+  assert.doesNotMatch(gateHarness.slice(0, drop), /aa-exec/);
 });
 test("host AppArmor grants only the audited identity database reads", () => {
   assert.match(host, /^  \/etc\/nsswitch\.conf r,$/m);
@@ -123,6 +149,9 @@ test("live job verification checks metadata, network, namespaces and host paths"
   assert.match(verifyJob, /\/proc\/\$job_pid\/ns\/\$ns/);
   assert.match(verifyJob, /\/run\/systemd\/private/);
   assert.match(verifyJob, /\/sys\/fs\/cgroup/);
+  assert.match(verifyJob, /-m -- \/usr\/bin\/test ! -e/);
+  assert.match(verifyJob, /could not execute host-path check/);
+  assert.match(verifyJob, /probe_status/);
   assert.doesNotMatch(verifyJob, /\bsystemctl\s+(start|restart|enable|unmask|daemon-reload)\b/);
 });
 
