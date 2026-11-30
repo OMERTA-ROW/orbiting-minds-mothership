@@ -127,7 +127,7 @@ export async function startWorkspaceCommand({
         "--",
         "/bin/sh",
         "-c",
-        'set -eu; bridge="$1"; shift; mkdir -m 0700 -- "$bridge"; cleanup() { /usr/bin/umount -l -- "$bridge" 2>/dev/null || true; rmdir -- "$bridge" 2>/dev/null || true; }; trap cleanup EXIT HUP INT TERM; /usr/bin/mount --bind /proc "$bridge"; "$@"',
+        `set -eu; bridge="$1"; shift; mkdir -m 0700 -- "$bridge"; cleanup() { /usr/bin/umount -l -- "$bridge" 2>/dev/null || true; rmdir -- "$bridge" 2>/dev/null || true; }; trap cleanup EXIT HUP INT TERM; /usr/bin/python3 -c 'import ctypes, os, sys; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b"/proc", os.fsencode(sys.argv[1]), None, 4096, None); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))' "$bridge"; "$@"`,
         "omni-proc-namespace",
         procBridge,
       ]
