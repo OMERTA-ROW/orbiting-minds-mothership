@@ -27,6 +27,7 @@ import { AccountProvider, useAccount } from "@/hooks/use-account";
 import { evolutionAccessQuery } from "@/lib/evolution-query";
 import { OmniAreaHeader } from "@/components/omnibridge/OmniAreaHeader";
 import { OwnerConsoleShell } from "@/components/evolution/console/OwnerConsoleShell";
+import { isProductAreaPath } from "@/components/evolution/areas/areas";
 
 function NotFoundComponent() {
   return (
@@ -151,8 +152,11 @@ function SiteShell({ path, omniArea }: { path: string; omniArea: boolean }) {
   // Public landing retains its existing presentation; route changes never mount extra canvases.
   const evolutionInterior = ownerHome || (path.replace(/\/+$/, "") || "/") !== "/";
   const publicLanding = path === "/" && !ownerHome;
-  const sharedConsole = evolutionInterior && ready && Boolean(user);
-  const consoleArea = ownerHome || sharedConsole;
+  // Product areas (Repos/Sites/Servers/GPU Pods) render their own self-contained frame.
+  const productArea = isProductAreaPath(path);
+  const signedInInterior = evolutionInterior && ready && Boolean(user);
+  const sharedConsole = signedInInterior && !productArea;
+  const consoleArea = ownerHome || signedInInterior;
   const developerArea = [
     "/repositories",
     "/pull-requests",

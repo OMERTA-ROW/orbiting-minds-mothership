@@ -11,6 +11,7 @@ import {
   Cloud,
   Code2,
   Cog,
+  Cpu,
   FolderGit2,
   GitBranch,
   GitCommitHorizontal,
@@ -38,6 +39,7 @@ import {
 } from "lucide-react";
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import { AccountButton } from "@/components/beta/AccountButton";
+import { RioButton } from "@/components/evolution/areas/RioPanel";
 import { useCommandPalette } from "@/components/CommandPalette";
 import {
   DropdownMenu,
@@ -54,6 +56,10 @@ import { navGroups } from "@/components/nav-groups";
 export type ConsoleArea = "home" | "developer" | "development" | "cloud" | "agents";
 const homeNavigation = [
   { label: "Home", to: "/", icon: Home },
+  { label: "Evolution Repos", to: "/repos", icon: FolderGit2 },
+  { label: "Evolution Sites", to: "/sites", icon: Globe2 },
+  { label: "Evolution Servers", to: "/servers", icon: Server },
+  { label: "Evolution GPU Pods", to: "/gpus", icon: Cpu },
   { label: "Developer Center", to: "/repositories", icon: Code2 },
   { label: "Development Workspace", to: "/projects", icon: FolderGit2 },
   { label: "Cloud Services", to: "/cloud-services", icon: Cloud },
@@ -499,6 +505,7 @@ function ConsoleFrame({ area, children }: { area: ConsoleArea; children: ReactNo
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
             <ServiceSwitcher area={area} />
             <Notifications />
+            <RioButton />
             <AccountButton />
           </div>
         </header>
