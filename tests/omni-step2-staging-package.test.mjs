@@ -36,10 +36,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     "IPAddressDeny=any",
     "IPAddressAllow=localhost",
     "PrivateDevices=yes",
-    "ProtectProc=invisible",
     "AppArmorProfile=omni-workspace-host",
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
+  assert.doesNotMatch(unit, /^ProtectProc=/m);
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
   assert.match(job, /^profile omni-workspace-bubblewrap flags=/m);
@@ -52,6 +52,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
   assert.match(workerTest, /LOOPBACK_READY/);
   assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
+  assert.match(workerTest, /PID_NAMESPACE_PROC_ISOLATED/);
+  assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
+  assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
+  assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
   assert.match(
     workflow,
