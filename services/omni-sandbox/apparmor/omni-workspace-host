@@ -9,6 +9,7 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   capability setpcap,
   capability sys_admin,
   capability sys_chroot,
+  capability sys_ptrace,
 
   network inet stream,
   network inet6 stream,
@@ -21,6 +22,7 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /usr/** rix,
   /bin/** rix,
   /lib{,32,64}/** mr,
+  /etc/ssl/openssl.cnf r,
   /usr/bin/bwrap px -> omni-workspace-host//&omni-workspace-bubblewrap,
 
   /opt/omni-releases/*/ r,

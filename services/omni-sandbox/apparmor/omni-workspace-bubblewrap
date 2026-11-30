@@ -6,6 +6,7 @@ profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,medi
   capability setpcap,
   capability sys_admin,
   capability sys_chroot,
+  capability sys_ptrace,
 
   network netlink raw,
   network unix stream,
