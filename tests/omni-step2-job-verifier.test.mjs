@@ -56,8 +56,17 @@ test("live verifier executes all four host-path absence checks", { skip: !linux 
       .split("\n")
       .filter((line) => line.includes("-m -- /usr/bin/test ! -e"));
     assert.equal(calls.length, 4);
-    for (const target of ["/root/.ssh", "/run/systemd/private", "/var/run/docker.sock", "/sys/fs/cgroup"])
-      assert.ok(calls.some((line) => line.endsWith(`! -e ${target}`)), target);
+    for (const target of [
+      "/root/.ssh",
+      "/run/systemd/private",
+      "/var/run/docker.sock",
+      "/sys/fs/cgroup",
+    ]) {
+      assert.ok(
+        calls.some((line) => line.endsWith(`! -e ${target}`)),
+        target,
+      );
+    }
   } finally {
     fs.rmSync(result.root, { recursive: true, force: true });
   }
