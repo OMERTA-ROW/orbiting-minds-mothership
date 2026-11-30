@@ -48,14 +48,25 @@ export async function startWorkspaceCommand({
           "--",
         ]
       : [];
+  const procMount = fs
+    .readFileSync("/proc/self/mountinfo", "utf8")
+    .split("\n")
+    .find((line) => line.split(" ")[4] === "/proc");
+  if (!procMount) throw new Error("Could not resolve the worker procfs mount flags.");
+  const procOptions = new Set(procMount.split(" ")[5].split(","));
+  let procMountFlags = 2 | 4 | 8; // MS_NOSUID | MS_NODEV | MS_NOEXEC
+  if (procOptions.has("ro")) procMountFlags |= 1; // MS_RDONLY
+  if (procOptions.has("noatime")) procMountFlags |= 1024; // MS_NOATIME
+  if (procOptions.has("nodiratime")) procMountFlags |= 2048; // MS_NODIRATIME
+  if (procOptions.has("relatime")) procMountFlags |= 2_097_152; // MS_RELATIME
+  if (procOptions.has("strictatime")) procMountFlags |= 16_777_216; // MS_STRICTATIME
   // The hardened service protects host procfs subtrees. Linux therefore
   // requires a subset=pid procfs for the nested unprivileged PID namespace.
   // Bubblewrap retains only namespace-local mount/setup authority for this
   // launcher; setpriv irreversibly drops it before the payload execs.
   const subsetProcLauncher = [
     "set -eu",
-    "/usr/bin/setpriv --dump >&2",
-    "/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b\"proc\", b\"/proc\", b\"proc\", 14, b\"subset=pid\"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))'",
+    `/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b"proc", b"/proc", b"proc", ${procMountFlags}, b"subset=pid"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))'`,
     'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
   ].join("; ");
   const argv = [
