@@ -58,8 +58,8 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
   assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
-  assert.match(host, /subset=pid\) proc -> \/proc\//);
-  assert.match(job, /subset=pid\) proc -> \/proc\//);
+  assert.match(host, /mount fstype=proc proc -> \/proc\//);
+  assert.match(job, /mount fstype=proc proc -> \/proc\//);
   assert.match(supervisor, /mount -n -t proc -o nosuid,nodev,noexec,subset=pid proc \/proc/);
   assert.match(supervisor, /--securebits=\+noroot,\+noroot_locked/);
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
