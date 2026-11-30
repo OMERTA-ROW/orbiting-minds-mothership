@@ -11,11 +11,13 @@ import { startWorkspaceCommand } from "../../services/omni-sandbox/supervisor.mj
 import { launchWorkspaceJob } from "../../services/omni-sandbox/workspace-command.mjs";
 
 const uid = process.getuid?.();
+const gid = process.getgid?.();
 const parent = delegatedCgroupRoot(process.env.OMNI_WORKSPACE_TEST_CGROUP);
 if (
   process.platform !== "linux" ||
   !uid ||
   uid < 1000 ||
+  !gid ||
   path.basename(parent) !== "omni-workspace-diagnostic" ||
   !parent.startsWith("/sys/fs/cgroup/")
 ) {
@@ -28,7 +30,7 @@ async function start(t, command) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "omni-workspace-evidence-"));
   let control;
   try {
-    control = await startWorkspaceCommand({ parent, jobId, work: dir, uid, limits, command });
+    control = await startWorkspaceCommand({ parent, jobId, work: dir, uid, gid, limits, command });
   } catch (error) {
     // The supervisor reports uncertain startup cleanup explicitly; preserve the workspace.
     if (!(error instanceof AggregateError)) await fs.rm(dir, { recursive: true, force: true });
@@ -146,6 +148,7 @@ test(
         jobId: randomUUID(),
         work: dir,
         uid,
+        gid,
         command,
         limits: { ...limits, outputCapBytes: 4096, commandTimeoutSec: 5 },
       };

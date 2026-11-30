@@ -44,6 +44,7 @@ function routeSecret(env) {
 }
 
 export function loadConfig(env = process.env) {
+  const uidBase = int(env.OMNI_SANDBOX_UID_BASE, 20000, 1000, 60000);
   const c = {
     port: int(env.PORT, 8080, 1, 65535),
     clientId: env.OMNI_SANDBOX_CLIENT_ID ?? "",
@@ -51,7 +52,9 @@ export function loadConfig(env = process.env) {
     projectId: env.OMNI_SANDBOX_PROJECT_ID ?? "omni",
     root: env.OMNI_SANDBOX_ROOT ?? "/sandbox",
     cgroupParent: env.OMNI_SANDBOX_CGROUP_PARENT ?? "",
-    uidBase: int(env.OMNI_SANDBOX_UID_BASE, 20000, 1000, 60000),
+    uidBase,
+    // Session workers' primary GIDs are configured explicitly; never assume GID === UID.
+    gidBase: int(env.OMNI_SANDBOX_GID_BASE, uidBase, 1000, 60000),
     limits: {
       commandTimeoutSec: int(env.OMNI_SANDBOX_COMMAND_TIMEOUT_SEC, 60, 1, 300),
       cpuSec: int(env.OMNI_SANDBOX_CPU_SEC, 60, 1, 300),
@@ -165,8 +168,28 @@ export function createCommandClaims(database) {
 
 // ---------------------------------------------------------------- isolation
 
-/** argv that runs `bash -c "$OMNI_CMD"` as `uid` with limits and, when possible, no network. */
-function sandboxArgv(c, uid, net) {
+/** setpriv prefix for the worker's real UID and primary GID; the GID is never derived from the UID. */
+export function sandboxPrivilegeDrop(uid, gid) {
+  if (!Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(gid) || gid < 1)
+    throw new Error("Invalid sandbox worker identity.");
+  return [
+    "setpriv",
+    `--reuid=${uid}`,
+    `--regid=${gid}`,
+    "--clear-groups",
+    "--inh-caps=-all",
+    "--ambient-caps=-all",
+    "--bounding-set=-all",
+    "--no-new-privs",
+    "--",
+  ];
+}
+
+/** argv that runs `bash -c "$OMNI_CMD"` as `uid`:`gid` with limits and, when possible, no network. */
+export function sandboxArgv(c, uid, gid, net) {
+  const drop = sandboxPrivilegeDrop(uid, gid);
+  if (process.getuid?.() !== 0 && (uid !== process.getuid?.() || gid !== process.getgid?.()))
+    throw new Error("An unprivileged sandbox cannot select a different host UID or GID.");
   const L = c.limits;
   const ulimits = `ulimit -t ${L.cpuSec} -v ${L.memoryMb * 1024} -u ${L.maxProcesses} -f ${L.fileSizeMb * 1024} -n 256 -c 0`;
   const inner = [
@@ -175,17 +198,6 @@ function sandboxArgv(c, uid, net) {
     "--norc",
     "-c",
     `${ulimits} && exec /bin/bash --noprofile --norc -c "$OMNI_CMD"`,
-  ];
-  const drop = [
-    "setpriv",
-    `--reuid=${uid}`,
-    `--regid=${uid}`,
-    "--clear-groups",
-    "--inh-caps=-all",
-    "--ambient-caps=-all",
-    "--bounding-set=-all",
-    "--no-new-privs",
-    "--",
   ];
   return net === "isolated"
     ? [...drop, "unshare", "--user", "--map-current-user", "--net", "--", ...inner]
@@ -205,8 +217,8 @@ function sandboxEnv(home, command) {
 /** Probe once at boot: can we cut the network for an unprivileged child? */
 export function detectNetwork(c) {
   const dir = fs.mkdtempSync("/tmp/omni-probe-");
-  fs.chownSync(dir, c.uidBase, c.uidBase);
-  const [cmd, ...args] = sandboxArgv(c, c.uidBase, "isolated");
+  fs.chownSync(dir, c.uidBase, c.gidBase);
+  const [cmd, ...args] = sandboxArgv(c, c.uidBase, c.gidBase, "isolated");
   const r = spawnSync(cmd, args, { env: sandboxEnv(dir, "true"), cwd: dir, timeout: 5000 });
   fs.rmSync(dir, { recursive: true, force: true });
   return r.status === 0 ? "isolated" : "open";
@@ -225,13 +237,14 @@ function probe(c, net) {
     };
   const dir = fs.mkdtempSync("/tmp/omni-probe-");
   const uid = c.uidBase;
-  fs.chownSync(dir, uid, uid);
+  const gid = c.gidBase;
+  fs.chownSync(dir, uid, gid);
   const script =
     'id -u; timeout 2 bash -c "exec 3<>/dev/tcp/1.1.1.1/443" 2>/dev/null && echo NET_OPEN || echo NET_BLOCKED; ' +
     'env | cut -d= -f1 | grep -v "^OMNI_CMD$" | grep -v "^PWD$" | grep -v "^SHLVL$" | grep -v "^_$" | sort | tr "\\n" ","; ' +
     'printf "\\n"; ulimit -t; ulimit -v; ulimit -u; ulimit -f; ulimit -n; ' +
     'for ns in user net pid mnt; do readlink "/proc/self/ns/$ns" || exit 1; done';
-  const [cmd, ...args] = sandboxArgv(c, uid, net);
+  const [cmd, ...args] = sandboxArgv(c, uid, gid, net);
   const r = spawnSync(cmd, args, {
     env: sandboxEnv(dir, script),
     cwd: dir,
@@ -422,6 +435,7 @@ export function createSandbox(c, opts = {}) {
         jobId: job.id,
         work: s.work,
         uid: s.uid,
+        gid: s.gid,
         limits: c.limits,
         command,
       },
@@ -511,7 +525,7 @@ export function createSandbox(c, opts = {}) {
       const head = await git(s.mirror, ["rev-parse", "HEAD"]);
       fs.rmSync(s.work, { recursive: true, force: true });
       spawnSync("cp", ["-a", s.mirror, s.work]);
-      spawnSync("chown", ["-R", `${s.uid}:${s.uid}`, s.work]);
+      spawnSync("chown", ["-R", `${s.uid}:${s.gid}`, s.work]);
       s.repo = { fullName: repository, ref, commit: head.out.trim() };
       step(
         `Checked out ${repository}@${ref}`,
@@ -540,7 +554,7 @@ export function createSandbox(c, opts = {}) {
     // Diff is computed as the session user, inside the sandbox; the patch is untrusted data.
     const script =
       "git add -A >/dev/null 2>&1; git -c core.hooksPath=/dev/null diff --cached --binary HEAD";
-    const [cmd, ...args] = sandboxArgv(c, s.uid, net);
+    const [cmd, ...args] = sandboxArgv(c, s.uid, s.gid, net);
     const r = spawnSync(cmd, args, {
       cwd: s.work,
       env: sandboxEnv(s.dir, script),
@@ -916,17 +930,19 @@ export function createSandbox(c, opts = {}) {
           const slot = slotFree();
           if (!slot) throw new Refusal(`At most ${c.limits.maxSessions} sessions at once.`);
           const uid = c.uidBase + slot;
+          const gid = c.gidBase + slot;
           const dir = path.join(c.root, b.sessionId);
           fs.mkdirSync(dir, { mode: 0o700 });
           const work = path.join(dir, "work");
           fs.mkdirSync(work, { mode: 0o700 });
-          spawnSync("chown", ["-R", `${uid}:${uid}`, dir]);
+          spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);
           const provider = ["openai", "anthropic"].includes(b.provider) ? b.provider : "none";
           s = {
             id: b.sessionId,
             ownerId: b.ownerId,
             slot,
             uid,
+            gid,
             dir,
             work,
             mirror: path.join(c.root, ".mirrors", b.sessionId),

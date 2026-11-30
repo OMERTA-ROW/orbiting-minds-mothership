@@ -103,18 +103,25 @@ describe("bubblewrap health probe runner", () => {
     await bubblewrapHealthProbe({
       parent: "/sys/fs/cgroup/x",
       uid: 1001,
+      gid: 979,
       limits: { memoryMb: 2048, maxProcesses: 128 },
       start: async (o: Record<string, unknown>) => {
         seen = o;
         return fakeJob("", 1).start(o);
       },
     });
-    expect(seen).toMatchObject({ command: PROBE_SCRIPT, ephemeral: true, uid: 1001 });
+    expect(seen).toMatchObject({
+      command: PROBE_SCRIPT,
+      ephemeral: true,
+      uid: 1001,
+      gid: 979,
+    });
   });
   it("reports failure, not success, when the launcher cannot start", async () => {
     const r = await bubblewrapHealthProbe({
       parent: "/x",
       uid: 1001,
+      gid: 979,
       limits: {},
       start: async () => {
         throw new Error("bwrap: setting up uid map: Permission denied");
@@ -128,6 +135,7 @@ describe("bubblewrap health probe runner", () => {
     const r = await bubblewrapHealthProbe({
       parent: "/x",
       uid: 1001,
+      gid: 979,
       limits: {},
       timeoutMs: 1,
       start: job.start,

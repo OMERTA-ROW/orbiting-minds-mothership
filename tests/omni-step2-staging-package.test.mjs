@@ -133,9 +133,15 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
   assert.match(workflow, /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/);
-  assert.match(workflow, /worker_id="\$\(\(21000 \+ \${slot#ci}\)\)"/);
-  assert.match(workflow, /groupadd --gid "\$worker_id"/);
-  assert.match(workflow, /useradd --uid "\$worker_id" --gid "\$worker_id"/);
+  assert.match(workflow, /worker_uid="\$\(\(21000 \+ \${slot#ci}\)\)"/);
+  assert.match(workflow, /worker_gid="\$\(\(20900 \+ \${slot#ci}\)\)"/);
+  assert.match(workflow, /groupadd --gid "\$worker_gid"/);
+  assert.match(workflow, /useradd --uid "\$worker_uid" --gid "\$worker_gid"/);
+  assert.match(
+    workflow,
+    /test "\$\(id -u "omni-worker-\$slot"\)" != "\$\(id -g "omni-worker-\$slot"\)"/,
+  );
+  assert.doesNotMatch(workflow, /--gid "\$worker_uid"/);
   assert.match(
     workflow,
     /test "\$\(sysctl -n kernel\.apparmor_restrict_unprivileged_userns\)" = 1/,

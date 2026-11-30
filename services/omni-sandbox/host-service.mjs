@@ -30,7 +30,12 @@ config.cgroupParent = parent;
 const sandbox = createSandbox(config, {
   network: "open",
   healthProbe: () =>
-    bubblewrapHealthProbe({ parent, uid: process.getuid(), limits: config.limits }),
+    bubblewrapHealthProbe({
+      parent,
+      uid: process.getuid(),
+      gid: process.getgid(),
+      limits: config.limits,
+    }),
 });
 await sandbox.ready;
 sandbox.server.listen(config.port, "127.0.0.1", () => {

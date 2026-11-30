@@ -61,7 +61,8 @@ replaceOnce(
 );
 if (imageFixture) {
   replaceOnce("          const uid = c.uidBase + slot;", "          const uid = process.getuid();");
-  replaceOnce('          spawnSync("chown", ["-R", `${uid}:${uid}`, dir]);', "");
+  replaceOnce("          const gid = c.gidBase + slot;", "          const gid = process.getgid();");
+  replaceOnce('          spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);', "");
   replaceOnce("              perSessionUser: true,", "              perSessionUser: false,");
   replaceOnce(
     "  const net = opts.network ?? detectNetwork(c);",

@@ -94,12 +94,14 @@ export function createLeasedSessionWorkspace({
 
 export async function serveLeasedWorker({ parent, workerId, secret, socketPath, coordinatorGid }) {
   const uid = process.getuid?.();
+  const gid = process.getgid?.();
   const status = fs.readFileSync("/proc/self/status", "utf8");
   const socketInfo = fs.lstatSync(socketPath);
   const bubblewrap = fs.lstatSync("/usr/bin/bwrap");
   if (
     process.platform !== "linux" ||
     !uid ||
+    !gid ||
     !bubblewrap.isFile() ||
     bubblewrap.uid !== 0 ||
     (bubblewrap.mode & 0o6022) !== 0 ||
@@ -150,6 +152,7 @@ export async function serveLeasedWorker({ parent, workerId, secret, socketPath, 
       jobId: record.jobId,
       work: "/",
       uid,
+      gid,
       limits: record.limits,
       command: record.command,
       ephemeral: true,
