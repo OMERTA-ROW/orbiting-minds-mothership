@@ -19,13 +19,15 @@ export function createLeasedSessionWorkspace({
     throw new Error("A reserved session workspace requires a directory and reservation signal.");
   if (reservationSignal.aborted) throw new Error("Session reservation is no longer active.");
 
-  const workspace = fs.mkdtempSync(`${parent}/omni-session-workspace-`);
+  const session = fs.mkdtempSync(`${parent}/omni-session-workspace-`);
+  const workspace = `${session}/work`;
+  fs.mkdirSync(workspace, { mode: 0o700 });
   let ended = false;
   let activeJob;
   let pendingStart;
   let cleanup;
   let running = false;
-  const wipe = () => fs.rmSync(workspace, { recursive: true, force: true });
+  const wipe = () => fs.rmSync(session, { recursive: true, force: true });
   const stopAndWipe = async (job) => {
     try {
       await job.stop?.();
