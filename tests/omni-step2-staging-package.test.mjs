@@ -8,6 +8,7 @@ const job = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-bubbl
 const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "utf8");
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
 const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
+const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
 const docs = fs.readFileSync("docs/omni-step2-staging-hardening.md", "utf8");
 
@@ -15,6 +16,9 @@ test("staging worker uses the pinned release and credential file", () => {
   assert.match(unit, /^WorkingDirectory=\/opt\/omni-workspace-current$/m);
   assert.match(unit, /^ExecStart=\/usr\/bin\/node \/opt\/omni-workspace-current\//m);
   assert.match(unit, /^LoadCredential=omni_hmac_secret:/m);
+  assert.match(unit, /^CapabilityBoundingSet=$/m);
+  assert.match(unit, /^AmbientCapabilities=$/m);
+  assert.match(unit, /^NoNewPrivileges=yes$/m);
   assert.doesNotMatch(unit, /^Environment=OMNI_SANDBOX_HMAC_SECRET_FILE=/m);
   assert.match(workflow, /OMNI_WORKSPACE_RELEASE_SHA=/);
   assert.doesNotMatch(workflow, /worker-ci1\.env[^\n]*OMNI_SANDBOX_HMAC_SECRET/);
@@ -42,13 +46,51 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
-  assert.match(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
+  assert.match(job, /^profile omni-workspace-bubblewrap flags=/m);
+  assert.doesNotMatch(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
+  assert.match(host, /^  userns,$/m);
+  assert.match(job, /^  userns,$/m);
   assert.match(job, /deny \/proc\/sys\/\*\* w/);
   assert.match(workflow, /apparmor_parser -r -C/);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-host\//);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
+  assert.match(workerTest, /LOOPBACK_READY/);
+  assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
+  assert.match(workerTest, /PID_NAMESPACE_PROC_ISOLATED/);
+  assert.match(workerTest, /PAYLOAD_CAPABILITIES_DROPPED/);
+  assert.match(workerTest, /\^CapEff:\[\[:space:\]\]\+0\+\$/);
+  assert.match(workerTest, /\^CapBnd:\[\[:space:\]\]\+0\+\$/);
+  assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
+  assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
+  assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
+  assert.match(
+    host,
+    /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/,
+  );
+  assert.match(host, /\/proc\/sys\/kernel\/\{overflowuid,overflowgid\} r/);
+  assert.doesNotMatch(host, /mount fstype=proc proc -> \/proc\//);
+  assert.doesNotMatch(job, /mount fstype=proc proc -> \/proc\//);
+  assert.match(supervisor, /readFileSync\("\/proc\/self\/mountinfo"/);
+  assert.match(supervisor, /procSuperOptions\.has\("hidepid=invisible"\)/);
+  assert.match(supervisor, /"--as-pid-1"/);
+  assert.match(supervisor, /"\/proc\/self"/);
+  assert.match(supervisor, /"\/proc\/1"/);
+  assert.match(supervisor, /"--cap-drop",\s*"ALL"/);
+  assert.match(supervisor, /--bounding-set=-all/);
+  assert.doesNotMatch(supervisor, /--bounding-set=-all,\+/);
+  assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
+  assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
+  assert.match(workflow, /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/);
+  assert.match(workflow, /worker_id="\$\(\(21000 \+ \${slot#ci}\)\)"/);
+  assert.match(workflow, /groupadd --gid "\$worker_id"/);
+  assert.match(workflow, /useradd --uid "\$worker_id" --gid "\$worker_id"/);
+  assert.match(
+    workflow,
+    /test "\$\(sysctl -n kernel\.apparmor_restrict_unprivileged_userns\)" = 1/,
+  );
+  assert.match(workflow, /profile="unprivileged_userns"/);
+  assert.match(workflow, /conflicting profile attachments/);
 });
-
 test("host AppArmor grants only the audited identity database reads", () => {
   assert.match(host, /^  \/etc\/nsswitch\.conf r,$/m);
   assert.match(host, /^  \/etc\/passwd r,$/m);

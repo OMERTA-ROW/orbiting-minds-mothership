@@ -331,7 +331,7 @@ jobs:
             }
   workspace-host-workers:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -346,8 +346,32 @@ jobs:
           git rev-parse HEAD
           uname -a
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap
+          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
           test ! -u /usr/bin/bwrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          APPARMOR_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$APPARMOR_AUDIT_CURSOR"
+          dump_apparmor_on_failure() {
+            status=$?
+            trap - EXIT
+            if [ -n "${FOREIGN_PID:-}" ]; then
+              sudo kill "$FOREIGN_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo '=== AppArmor failure audit ==='
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
+                grep -E 'apparmor=|omni-workspace|bwrap|node' || true
+            fi
+            exit "$status"
+          }
+          trap dump_apparmor_on_failure EXIT
+          sudo sh -c 'sleep 300 >/dev/null 2>&1 & echo $! > /run/omni-foreign-proc.pid'
+          FOREIGN_PID="$(cat /run/omni-foreign-proc.pid)"
+          test -r "/proc/$FOREIGN_PID/cmdline"
           release_sha="$(git rev-parse HEAD)"
           release_root="/opt/omni-releases/$release_sha"
           sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/tests" \
@@ -365,12 +389,15 @@ jobs:
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /run/systemd/system/
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
           for slot in ci1 ci2; do
-            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
+            worker_id="$((21000 + ${slot#ci}))"
+            sudo groupadd --gid "$worker_id" "omni-worker-$slot"
+            sudo useradd --uid "$worker_id" --gid "$worker_id" \
+              --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
             printf 'PORT=1880%s\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' "${slot#ci}" \
               | sudo tee "/etc/omni-workspace/worker-$slot.env" >/dev/null
             sudo chmod 0600 "/etc/omni-workspace/worker-$slot.env"
             sudo install -d "/run/systemd/system/omni-workspace@$slot.service.d"
-            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\n' "$(command -v node)" \
+            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\nEnvironment=OMNI_FOREIGN_PID=%s\n' "$(command -v node)" "$FOREIGN_PID" \
               | sudo tee "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
           done
           test "$(id -u omni-worker-ci1)" != "$(id -u omni-worker-ci2)"
@@ -399,7 +426,25 @@ jobs:
           sudo apparmor_parser -r \
             services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
             services/omni-sandbox/apparmor/omni-workspace-host
+          for slot in ci1 ci2; do
+            printf '\nEnvironment=OMNI_EXPECT_FOREIGN_PROC_DENIAL=1\n' \
+              | sudo tee -a "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
+          done
+          sudo systemctl daemon-reload
           run_workers
+          APPARMOR_EVENTS="$(
+            sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager
+          )"
+          printf '%s\n' "$APPARMOR_EVENTS"
+          if grep -E 'apparmor="DENIED".*profile="unprivileged_userns".*comm="bwrap"' \
+            <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap fell through to the enforcing unprivileged_userns profile' >&2
+            exit 1
+          fi
+          if grep -F 'conflicting profile attachments' <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap still has conflicting AppArmor attachments' >&2
+            exit 1
+          fi
           printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
           printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
@@ -682,3 +727,4 @@ jobs:
           prlimit --version
           sudo env "PATH=$PATH" OMNI_LINUX_ISOLATION_TEST=true \
             node --test tests/omni-autonomous-linux.test.mjs
+

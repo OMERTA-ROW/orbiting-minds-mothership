@@ -5,6 +5,7 @@
 # increase that remains valid with NoNewPrivileges=yes.
 profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
+  userns,
   capability dac_override,
   capability net_admin,
   capability setpcap,
@@ -39,7 +40,16 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   /run/credentials/omni-workspace@*.service/** r,
 
   /proc/ r,
-  /proc/** r,
+  /proc/{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature} r,
+  /proc/sys/kernel/{overflowuid,overflowgid} r,
+  /proc/sys/user/max_user_namespaces r,
+  owner /proc/[0-9]*/ r,
+  owner /proc/[0-9]*/** r,
+  owner /proc/{self,thread-self}/ r,
+  owner /proc/{self,thread-self}/** r,
+  # Keep cross-UID process command and environment data unavailable even when
+  # an included abstraction grows broader procfs read rules.
+  deny /proc/[0-9]*/{cmdline,environ} r,
   deny /proc/sys/** w,
   deny /proc/{kcore,kmsg,keys} rw,
   deny /dev/{mem,kmem,kmsg} rw,
@@ -65,6 +75,9 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   mount options=(rw,rbind) /oldroot/usr/ -> /newroot/usr/,
   mount options=(ro,nosuid,nodev,remount,bind,silent,relatime) -> /newroot/usr/,
   mount fstype=proc options=(rw,nosuid,nodev,noexec) proc -> /newroot/proc/,
+  mount options=(rw,rbind) /oldroot/proc/[0-9]*/ -> /newroot/proc/1/,
+  mount options=(rw,rbind) /oldroot/proc/{cpuinfo,filesystems,meminfo,stat,uptime,version} -> /newroot/proc/{cpuinfo,filesystems,meminfo,stat,uptime,version},
+  mount options=(ro,nosuid,nodev,noexec,remount,bind,silent,relatime) -> /newroot/proc/**,
   mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /newroot/{dev,tmp,work}/,
   mount options=(rw,rbind) /oldroot/tmp/omni-worker-*/ -> /newroot/work/,
   mount options=(rw,nosuid,nodev,remount,bind,silent,relatime) -> /newroot/work/,
@@ -85,3 +98,4 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   deny /home/** rwklx,
   deny /sys/firmware/** rwklx,
 }
+
