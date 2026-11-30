@@ -53,7 +53,12 @@ export async function startWorkspaceCommand({
     .split("\n")
     .find((line) => line.split(" ")[4] === "/proc");
   if (!procMount) throw new Error("Could not resolve the worker procfs mount flags.");
-  const procOptions = new Set(procMount.split(" ")[5].split(","));
+  const procFields = procMount.split(" ");
+  const procOptions = new Set(procFields[5].split(","));
+  const separator = procFields.indexOf("-");
+  const procSuperOptions = new Set(procFields[separator + 3].split(","));
+  const needsSubsetProc =
+    procSuperOptions.has("hidepid=invisible") || procSuperOptions.has("hidepid=2");
   let procMountFlags = 2 | 4 | 8; // MS_NOSUID | MS_NODEV | MS_NOEXEC
   if (procOptions.has("ro")) procMountFlags |= 1; // MS_RDONLY
   if (procOptions.has("noatime")) procMountFlags |= 1024; // MS_NOATIME
@@ -69,6 +74,28 @@ export async function startWorkspaceCommand({
     `/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b"proc", b"/proc", b"proc", ${procMountFlags}, b"subset=pid"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))'`,
     'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
   ].join("; ");
+  const procArguments = needsSubsetProc
+    ? ["--cap-add", "CAP_SYS_ADMIN", "--cap-add", "CAP_SETPCAP", "--dir", "/proc"]
+    : ["--proc", "/proc"];
+  const payloadArguments = needsSubsetProc
+    ? [
+        "/usr/bin/setpriv",
+        "--inh-caps=+sys_admin,+setpcap",
+        "--ambient-caps=+sys_admin,+setpcap",
+        "--",
+        "/bin/bash",
+        "--noprofile",
+        "--norc",
+        "-c",
+        subsetProcLauncher,
+        "omni-subset-proc-launcher",
+        "/bin/bash",
+        "--noprofile",
+        "--norc",
+        "-c",
+        command,
+      ]
+    : ["/bin/bash", "--noprofile", "--norc", "-c", command];
   const argv = [
     ...dropPrivileges,
     "/usr/bin/bwrap",
@@ -79,10 +106,6 @@ export async function startWorkspaceCommand({
     "--unshare-uts",
     "--cap-drop",
     "ALL",
-    "--cap-add",
-    "CAP_SYS_ADMIN",
-    "--cap-add",
-    "CAP_SETPCAP",
     "--die-with-parent",
     "--new-session",
     "--ro-bind",
@@ -100,8 +123,7 @@ export async function startWorkspaceCommand({
     "--symlink",
     "usr/lib64",
     "/lib64",
-    "--dir",
-    "/proc",
+    ...procArguments,
     "--dev",
     "/dev",
     "--tmpfs",
@@ -123,17 +145,7 @@ export async function startWorkspaceCommand({
     "TERM",
     "dumb",
     "--",
-    "/bin/bash",
-    "--noprofile",
-    "--norc",
-    "-c",
-    subsetProcLauncher,
-    "omni-subset-proc-launcher",
-    "/bin/bash",
-    "--noprofile",
-    "--norc",
-    "-c",
-    command,
+    ...payloadArguments,
   ];
   const child = spawn(
     "/bin/sh",
