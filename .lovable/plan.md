@@ -14,14 +14,27 @@ All sections use familiar layouts (code host, site builder, cloud console, GPU c
 - No sample repos, servers, pods, bills or chat replies.
 - Any action the backing service cannot do yet is shown disabled with the reason, never a fake success.
 
-## Phase 1 — Shared shell and Rio entry
-- One sidebar with five sections: Repos, Sites, Servers, GPU Pods, plus existing Home/Developer/Cloud items folded in (old addresses keep working).
-- Shared building blocks: page header, tab bar, list table, detail drawer, status pill, "Not connected" card, passkey-confirm dialog (reuses the existing passkey check).
-- Rio button on every signed-in page opening a side panel that knows which page and item you are on.
-- Rio shows "Setup required" until a real Rio engine is connected through OMNI; no simulated chat.
+## Structure: four self-contained product areas
+Each section works like its own product, with its own home page, top bar, left menu and list of items you click into:
+
+```text
+Evolution switcher (small, top-left) -> Repos | Sites | Servers | GPU Pods
+  Repos     home: repo list         -> repo: Code, Pull requests, Issues, Actions, Commits, Branches, Releases
+  Sites     home: site list         -> site: Pages, Design, Domains, Settings
+  Servers   home: server list       -> server: Overview, Usage, Settings, Billing
+  GPU Pods  home: pod list          -> pod: Overview, Usage, Settings, Billing
+```
+- Each area has its own top bar (area name, search, Rio button, account) and its own left menu; areas do not share one big sidebar.
+- The small Evolution switcher is the only way between areas; existing Home/Developer/Cloud pages stay reachable from it and old addresses keep working.
+- Rio is available inside every area and every item page, knowing which item you are viewing.
+
+## Phase 1 — Area framework and Rio entry
+- Shared area frame (top bar, left menu, home dashboard, item list, item workspace with tabs) reused by all four areas, each with its own Evolution icon and menu.
+- Evolution switcher, plus "Not connected" card and passkey-confirm dialog (reuses the existing passkey check).
+- Rio button and side panel in every area; shows "Setup required" until a real Rio engine is connected through OMNI; no simulated chat.
 
 ## Phase 2 — Repos (read side, already partly live)
-- Repo list with search, private badge, mirror-from-GitHub badge and last sync time.
+- Repos home: overview of repos and recent activity; repo list with search, private badge, mirror-from-GitHub badge and last sync time.
 - Repo page tabs: Code (file tree + file viewer), Commits, Branches, Pull requests, Issues, Actions/CI, Releases/Tags.
 - Built on the existing Forgejo reads (inventory, branches, commits, pulls, issues, releases, tags). File browser, diffs and CI status need new read endpoints on the gateway; until then those tabs say "Not connected — gateway does not offer this yet".
 
@@ -37,19 +50,20 @@ All sections use familiar layouts (code host, site builder, cloud console, GPU c
 - Rio never runs code; coding work goes to Jackboy's existing gated path.
 
 ## Phase 5 — Sites
+- Sites home: list of your sites; each site opens its own workspace (Pages, Design, Domains, Settings).
 - Template picker, pages list, drag-and-drop block editor (heading, text, image, gallery, button, columns), page settings.
 - Drafts saved privately to your account with version history.
 - Domains tab listing evoomni.tech and omniverseorbit.com with live DNS checks only (no transfers or DNS changes).
 - Publish button is disabled with "Publishing needs your approval and a hosting connection" until you approve a hosting target. Nothing goes public automatically.
 
 ## Phase 6 — Servers
-- Server list (Omni-Staging, Omni-Production) with region, plan, health and last check.
+- Servers home: server list (Omni-Staging, Omni-Production) with region, plan, health and last check; each server opens Overview, Usage, Settings, Billing.
 - Start / Stop / Reboot / Resize; Stop, Reboot and Resize require passkey approval and Emergency Stop released.
 - Billing tab with real provider charges only.
 - Needs a server-provider API key added by you; until then all values show "Not connected" (health may show from the existing health check only).
 
 ## Phase 7 — GPU Pods
-- Pod list, GPU type, hourly cost, start/stop, idle auto-shutoff timer, monthly spend cap.
+- GPU Pods home: pod list; each pod opens Overview, Usage, Settings, Billing. GPU type, hourly cost, start/stop, idle auto-shutoff timer, monthly spend cap.
 - Starting a pod requires passkey approval and is refused if it would exceed the cap.
 - Needs a GPU-provider API key from you; until then "Not connected".
 
@@ -66,6 +80,7 @@ All sections use familiar layouts (code host, site builder, cloud console, GPU c
 - Earlier open Rio questions: one conversation or separate ones; history saved privately, in browser only, or not at all.
 
 ## Technical notes
+- Each area lives under its own address group with its own layout page (e.g. /repos, /sites, /servers, /gpus) and nested item pages.
 - Builds on `src/components/evolution/*`, `RepositoryFeatures`, `RepositoryPicker`, `src/lib/forgejo*`, existing `_authenticated` repo routes and `nav-groups.ts`; visual primitives stay in `src/components/evo.tsx`.
 - New provider adapters follow the Forgejo pattern: server-only secrets, exact-host allowlist, owner + aal2 checks, size/time bounds, audit rows.
 - Destructive/start actions reuse the existing WebAuthn passkey, Emergency Stop and spend-reservation ledger; no new bypass paths.
