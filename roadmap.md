@@ -669,3 +669,12 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 - [x] OMNI health-check results carry a server build label (omni-link-build.ts) to prove which live code ran.
 
 - [ ] OMNI staging isolation evidence (2026-11-29): the source now reports observed bubblewrap/non-root/network/cgroup facts (`services/omni-sandbox/bubblewrap-probe.mjs`). Blocked on the owner installing it on Omni-Staging and running one passkey health check (`services/omni-sandbox/STAGING-BUBBLEWRAP-HEALTH.md`). Execution stays off.
+
+## Evolution product areas (2026-11-30)
+- [x] Phase 1: area frames, switcher, Rio entry (setup required)
+- [x] Phase 2 (partial): Repos home + tabs on existing Forgejo reads; Code tab not connected (gateway lacks file reads)
+- [ ] Phase 3 repo writes/merge — blocked: gateway write contract approval
+- [ ] Phase 4/8 Rio — blocked: engine + price confirmation, history choice
+- [ ] Phase 5 Sites builder — blocked: hosting target choice
+- [ ] Phase 6 Servers — blocked: server-provider API key
+- [ ] Phase 7 GPU Pods — blocked: GPU-provider key + spend cap amount
