@@ -9,6 +9,7 @@ const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
 const gateHarness = fs.readFileSync("scripts/omni-sandbox/gate4-worker-entry.sh", "utf8");
 const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
+const leasedWorker = fs.readFileSync("services/omni-sandbox/leased-worker.mjs", "utf8");
 const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
 const docs = fs.readFileSync("docs/omni-step2-staging-hardening.md", "utf8");
@@ -104,8 +105,10 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workflow, /\/var\/lib\/omni-workspace-\$slot/);
   assert.match(workflow, /omni-step2-job-verifier\.test\.mjs/);
   assert.match(workerTest, /process\.env\.OMNI_SANDBOX_ROOT/);
-  assert.match(workerTest, /path\.join\(stateRoot, randomUUID\(\)\)/);
-  assert.match(workerTest, /path\.join\(session, "work"\)/);
+  assert.match(workerTest, /createLeasedSessionWorkspace/);
+  assert.match(workerTest, /startWorkspaceCommand\(options\)/);
+  assert.match(leasedWorker, /fs\.mkdtempSync\(`\$\{parent\}\/omni-session-workspace-`\)/);
+  assert.match(leasedWorker, /const workspace = `\$\{session\}\/work`/);
 });
 
 test("Gate 4 drops to the worker identity before entering the host profile", () => {
