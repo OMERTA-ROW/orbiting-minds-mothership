@@ -42,11 +42,23 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
-  assert.match(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
+  assert.match(job, /^profile omni-workspace-bubblewrap flags=/m);
+  assert.doesNotMatch(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
+  assert.match(host, /^  userns,$/m);
+  assert.match(job, /^  userns,$/m);
   assert.match(job, /deny \/proc\/sys\/\*\* w/);
   assert.match(workflow, /apparmor_parser -r -C/);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-host\//);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
+  assert.match(workerTest, /LOOPBACK_READY/);
+  assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
+  assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
+  assert.match(
+    workflow,
+    /test "\$\(sysctl -n kernel\.apparmor_restrict_unprivileged_userns\)" = 1/,
+  );
+  assert.match(workflow, /profile="unprivileged_userns"/);
+  assert.match(workflow, /conflicting profile attachments/);
 });
 
 test("host AppArmor grants only the audited identity database reads", () => {
@@ -89,3 +101,4 @@ test("documentation records syscall-filter and complain-before-enforce decisions
   assert.match(docs, /complain\s+mode/);
   assert.match(docs, /worker-1\.env/);
 });
+
