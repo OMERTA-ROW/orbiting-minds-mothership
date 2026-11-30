@@ -55,6 +55,8 @@ test(
           `test ! -e /proc/${process.pid}`,
           "test \"$(readlink /proc/1/ns/pid)\" = \"$(readlink /proc/self/ns/pid)\"",
           "echo PID_NAMESPACE_PROC_ISOLATED",
+          "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status",
+          "echo PAYLOAD_CAPABILITIES_DROPPED",
           "test ! -e /sys",
           "test ! -e /etc/omni-workspace",
           "test ! -e /var/lib",
@@ -90,6 +92,7 @@ test(
       assert.ok(lines.includes("LOOPBACK_READY"));
       assert.ok(lines.includes("NOOP_PAYLOAD_EXECUTED"));
       assert.ok(lines.includes("PID_NAMESPACE_PROC_ISOLATED"));
+      assert.ok(lines.includes("PAYLOAD_CAPABILITIES_DROPPED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
         assert.ok(value);
