@@ -54,7 +54,7 @@ export async function startWorkspaceCommand({
   // launcher; setpriv irreversibly drops it before the payload execs.
   const subsetProcLauncher = [
     "set -eu",
-    "/usr/bin/mount -n -t proc -o nosuid,nodev,noexec,subset=pid proc /proc",
+    "/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b\"proc\", b\"/proc\", b\"proc\", 14, b\"subset=pid\"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))'",
     'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
   ].join("; ");
   const argv = [
