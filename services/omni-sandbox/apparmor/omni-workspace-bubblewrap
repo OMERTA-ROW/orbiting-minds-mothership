@@ -1,7 +1,8 @@
 #include <tunables/global>
 
-profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {
+profile omni-workspace-bubblewrap flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
+  userns,
   capability dac_override,
   capability net_admin,
   capability setpcap,
@@ -61,3 +62,4 @@ profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,medi
   umount /oldroot/,
   umount /oldroot/**,
 }
+
