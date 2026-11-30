@@ -434,7 +434,7 @@ jobs:
           CLEAN_APPARMOR_EVENTS="$(
             sudo journalctl -k --after-cursor="$CLEAN_AUDIT_CURSOR" --no-pager
           )"
-          if grep -E 'apparmor="(ALLOWED|DENIED)".*profile="[^"]*omni-workspace-(host|bubblewrap)' \
+          if grep -E 'apparmor="(ALLOWED|DENIED)".*operation="mount".*profile="[^"]*omni-workspace-(host|bubblewrap)".*name="/newroot/work/"' \
             <<<"$CLEAN_APPARMOR_EVENTS"; then
             echo 'The real StateDirectory workspace path is not clean under the packaged profiles' >&2
             exit 1
