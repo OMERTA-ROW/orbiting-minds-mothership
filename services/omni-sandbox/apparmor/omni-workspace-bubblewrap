@@ -2,6 +2,7 @@
 
 profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
+  capability dac_override,
   capability net_admin,
   capability setpcap,
   capability sys_admin,
@@ -45,6 +46,7 @@ profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,medi
   mount options=(ro,nosuid,nodev,remount,bind,silent,relatime) -> /newroot/usr/,
   mount fstype=proc options=(rw,nosuid,nodev,noexec) proc -> /newroot/proc/,
   mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /newroot/{dev,tmp,work}/,
+  mount options=(rw,rbind) /oldroot/tmp/omni-worker-*/ -> /newroot/work/,
   mount options=(rw,rbind) /oldroot/dev/null -> /newroot/dev/null,
   mount options=(rw,rbind) /oldroot/dev/zero -> /newroot/dev/zero,
   mount options=(rw,rbind) /oldroot/dev/full -> /newroot/dev/full,
