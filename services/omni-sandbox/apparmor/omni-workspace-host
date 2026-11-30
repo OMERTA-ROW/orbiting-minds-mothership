@@ -5,6 +5,7 @@
 # increase that remains valid with NoNewPrivileges=yes.
 profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
+  userns,
   capability dac_override,
   capability net_admin,
   capability setpcap,
@@ -85,3 +86,4 @@ profile omni-workspace-host flags=(attach_disconnected,mediate_deleted) {
   deny /home/** rwklx,
   deny /sys/firmware/** rwklx,
 }
+
