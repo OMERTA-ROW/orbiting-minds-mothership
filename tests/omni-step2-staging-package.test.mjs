@@ -63,11 +63,15 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workerTest, /OMNI_EXPECT_FOREIGN_PROC_DENIAL/);
   assert.match(host, /^  owner \/proc\/\[0-9\]\*\/\*\* r,$/m);
   assert.match(host, /^  deny \/proc\/\[0-9\]\*\/\{cmdline,environ\} r,$/m);
+  assert.match(host, /\/proc\/\{cpuinfo,filesystems,meminfo,stat,uptime,version,version_signature\} r/);
+  assert.match(host, /\/proc\/sys\/kernel\/\{overflowuid,overflowgid\} r/);
   assert.match(host, /mount fstype=proc proc -> \/proc\//);
   assert.match(job, /mount fstype=proc proc -> \/proc\//);
   assert.match(supervisor, /readFileSync\("\/proc\/self\/mountinfo"/);
   assert.match(supervisor, /procOptions\.has\("noatime"\)/);
   assert.match(supervisor, /procOptions\.has\("relatime"\)/);
+  assert.match(supervisor, /procSuperOptions\.has\("hidepid=invisible"\)/);
+  assert.match(supervisor, /--ambient-caps=\+sys_admin,\+setpcap/);
   assert.match(supervisor, /libc\.mount\(b"proc", b"\/proc", b"proc", \$\{procMountFlags\}, b"subset=pid"\)/);
   assert.match(supervisor, /--securebits=\+noroot,\+noroot_locked/);
   assert.match(supervisor, /--bounding-set=-all,\+sys_admin,\+setpcap/);
