@@ -47,6 +47,7 @@ profile omni-workspace-bubblewrap /usr/bin/bwrap flags=(attach_disconnected,medi
   mount fstype=proc options=(rw,nosuid,nodev,noexec) proc -> /newroot/proc/,
   mount fstype=tmpfs options=(rw,nosuid,nodev) tmpfs -> /newroot/{dev,tmp,work}/,
   mount options=(rw,rbind) /oldroot/tmp/omni-worker-*/ -> /newroot/work/,
+  mount options=(rw,nosuid,nodev,remount,bind,silent,relatime) -> /newroot/work/,
   mount options=(rw,rbind) /oldroot/dev/null -> /newroot/dev/null,
   mount options=(rw,rbind) /oldroot/dev/zero -> /newroot/dev/zero,
   mount options=(rw,rbind) /oldroot/dev/full -> /newroot/dev/full,
