@@ -43,7 +43,7 @@ export async function startWorkspaceCommand({
           "--clear-groups",
           "--inh-caps=-all",
           "--ambient-caps=-all",
-          "--bounding-set=-all",
+          "--bounding-set=-all,+sys_admin,+setpcap",
           "--no-new-privs",
           "--",
         ]
@@ -54,7 +54,6 @@ export async function startWorkspaceCommand({
   // launcher; setpriv irreversibly drops it before the payload execs.
   const subsetProcLauncher = [
     "set -eu",
-    "grep -E '^(Uid|CapEff|CapBnd|CapAmb):' /proc/self/status >&2",
     "/usr/bin/python3 -c 'import ctypes, os; libc = ctypes.CDLL(None, use_errno=True); result = libc.mount(b\"proc\", b\"/proc\", b\"proc\", 14, b\"subset=pid\"); error = ctypes.get_errno(); result == 0 or (_ for _ in ()).throw(OSError(error, os.strerror(error)))'",
     'exec /usr/bin/setpriv --bounding-set=-all --inh-caps=-all --ambient-caps=-all --securebits=+noroot,+noroot_locked -- "$@"',
   ].join("; ");
