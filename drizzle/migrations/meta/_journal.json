@@ -582,6 +582,13 @@
       "when": 1795860696441,
       "tag": "0082_evolution_treasury_destination_index",
       "breakpoints": true
+    },
+    {
+      "idx": 83,
+      "version": "7",
+      "when": 1796119200000,
+      "tag": "0083_omni_staging_controls_snapshot",
+      "breakpoints": true
     }
   ]
 }

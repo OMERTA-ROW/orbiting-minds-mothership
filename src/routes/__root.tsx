@@ -154,6 +154,7 @@ function SiteShell({ path, omniArea }: { path: string; omniArea: boolean }) {
   const publicLanding = path === "/" && !ownerHome;
   // Product areas (Repos/Sites/Servers/GPU Pods) render their own self-contained frame.
   const productArea = isProductAreaPath(path);
+  const rioArea = path.replace(/\/+$/, "") === "/rio";
   const signedInInterior = evolutionInterior && ready && Boolean(user);
   const sharedConsole = signedInInterior && !productArea;
   const consoleArea = ownerHome || signedInInterior;
@@ -191,6 +192,9 @@ function SiteShell({ path, omniArea }: { path: string; omniArea: boolean }) {
       <Outlet />
     </>
   );
+
+  // Rio owns its full workspace frame and theme, including signed-out access states.
+  if (rioArea) return <Outlet />;
 
   return (
     <div

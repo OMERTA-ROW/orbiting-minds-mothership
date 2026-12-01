@@ -297,23 +297,24 @@ test("the leased coordinator's isStopped is the verified Mothership Emergency St
     ...coordinatorGateDeps({ controls, executionEnabled: true }),
   });
   try {
+    const approvals = m.state.approvals;
+    m.state.approvals = [];
     m.state.engaged = true;
     await controls.refresh();
     assert.deepEqual(await coordinator.execute(request.jobId, "true", {}), {
       ok: false,
       reason: "stopped",
     });
-    // Unreadable relay: the shared gate checks approval first, and the approval comes from the
-    // same unreadable snapshot, so the job is refused (fail closed) before any lease is claimed.
+    // An unreadable snapshot must report Stop, not missing approval.
     m.state.engaged = false;
     m.state.readable = false;
     await controls.refresh();
     assert.equal(controls.isStopped(), true);
     const unreadable = await coordinator.execute(request.jobId, "true", {});
-    assert.equal(unreadable.ok, false);
-    assert.ok(["stopped", "not_approved"].includes(unreadable.reason), unreadable.reason);
+    assert.deepEqual(unreadable, { ok: false, reason: "stopped" });
     assert.equal(claims, 0);
     m.state.readable = true;
+    m.state.approvals = approvals;
     await controls.refresh();
     await assert.rejects(coordinator.execute(request.jobId, "true", {}), /admission reached/);
     assert.equal(claims, 1);
@@ -400,7 +401,7 @@ test("the loopback relay serves verifiable snapshots and withdraws them when rea
 
 // ------------------------------------------------------------------ real request path
 
-async function sandboxHarness({ executionEnabled = true } = {}) {
+async function sandboxHarness({ executionEnabled = true, network = "isolated" } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-staging-server-"));
   const secret = randomBytes(24).toString("hex");
   const config = loadConfig({
@@ -445,7 +446,7 @@ async function sandboxHarness({ executionEnabled = true } = {}) {
       },
     };
   };
-  const sandbox = createSandbox(config, { network: "isolated", admission, startCommand });
+  const sandbox = createSandbox(config, { network, admission, startCommand });
   await sandbox.ready;
   await new Promise((resolve) => sandbox.server.listen(0, "127.0.0.1", resolve));
   const port = sandbox.server.address().port;
@@ -470,6 +471,12 @@ async function sandboxHarness({ executionEnabled = true } = {}) {
   };
   const ownerId = randomUUID();
   const sessionId = randomUUID();
+  const startRequest = job({ ownerId, sessionId });
+  const start = () => post({ action: "session.start", provider: "none", ...startRequest });
+  const authorizeStart = async () => {
+    authorize(m.state, startRequest);
+    await controls.refresh();
+  };
   const queue = async (command) => {
     const jobId = randomUUID();
     const queued = await post({
@@ -512,6 +519,9 @@ async function sandboxHarness({ executionEnabled = true } = {}) {
     launches,
     ownerId,
     sessionId,
+    start,
+    authorizeStart,
+    controls,
     async close() {
       controls.stop();
       await sandbox.close();
@@ -536,18 +546,78 @@ test("without the execution flag the real path stays quarantined", async () => {
   }
 });
 
+test("isolated session.start admits only when every signed control allows it", async () => {
+  const cases = [
+    ["stopped", (m) => void (m.state.engaged = true)],
+    ["stopped", (m) => void (m.state.readable = false)],
+    ["no_lease", (m) => void (m.state.leases = [])],
+    ["no_lease", (m) => void (m.state.leases[0].active = false)],
+    ["not_approved", (m) => void (m.state.approvals = [])],
+    ["not_approved", (m) => void (m.state.approvals[0].commandDigest = "0".repeat(64))],
+    ["repo_not_allowlisted", (m) => void (m.state.repoAllowlist = [])],
+    ["cap_reached", (m) => void (m.state.spend.dayUsd = 5)],
+    ["cap_reached", (m) => void (m.state.spend.totalUsd = 10)],
+  ];
+  for (const [reason, breakIt] of cases) {
+    const h = await sandboxHarness();
+    try {
+      await h.authorizeStart();
+      breakIt(h.m);
+      await h.controls.refresh();
+      const refused = await h.start();
+      assert.equal(refused.status, 409);
+      assert.equal(
+        refused.body.error,
+        `Staging admission refused: ${reason}. Nothing was started.`,
+      );
+      assert.equal(h.launches.length, 0);
+    } finally {
+      await h.close();
+    }
+  }
+  const h = await sandboxHarness();
+  try {
+    await h.authorizeStart();
+    const allowed = await h.start();
+    assert.equal(allowed.status, 200, JSON.stringify(allowed.body));
+    assert.ok(allowed.body.session.sandboxId);
+    assert.equal(h.launches.length, 0, "session admission does not launch a command");
+  } finally {
+    await h.close();
+  }
+});
+
+test("an open network is still refused even when signed controls allow admission", async () => {
+  const h = await sandboxHarness({ network: "open" });
+  try {
+    await h.authorizeStart();
+    const refused = await h.start();
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /Network isolation is unavailable/);
+    assert.equal(h.launches.length, 0);
+  } finally {
+    await h.close();
+  }
+});
+
 test("each refusal through step.decide starts nothing and leaves the decision unconsumed", async () => {
   const h = await sandboxHarness();
   try {
-    const started = await h.post({
-      action: "session.start",
-      ownerId: h.ownerId,
-      sessionId: h.sessionId,
-      provider: "none",
-    });
+    await h.authorizeStart();
+    const started = await h.start();
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const cases = [
-      ["stopped", (m) => void (m.state.engaged = true), (m) => void (m.state.engaged = false)],
+      [
+        "stopped",
+        (m) => {
+          m.state.engaged = true;
+          m.state.approvals = [];
+        },
+        (m, request) => {
+          m.state.engaged = false;
+          authorize(m.state, request);
+        },
+      ],
       ["stopped", (m) => void (m.state.readable = false), (m) => void (m.state.readable = true)],
       ["no_lease", (m) => void (m.state.leases = []), null],
       ["not_approved", (m) => void (m.state.approvals = []), null],
@@ -575,7 +645,7 @@ test("each refusal through step.decide starts nothing and leaves the decision un
       );
       assert.equal(h.launches.length, 0, `${reason}: nothing launched`);
       if (restore) {
-        restore(h.m);
+        restore(h.m, request);
         await delay(250);
         // The owner's decision was not consumed by the refusal: it still admits once fixed.
         const allowed = await h.decide(request);
@@ -592,12 +662,9 @@ test("each refusal through step.decide starts nothing and leaves the decision un
 test("an approved no-op runs; Stop, relay loss and lease expiry stop running jobs within seconds", async () => {
   const h = await sandboxHarness();
   try {
-    await h.post({
-      action: "session.start",
-      ownerId: h.ownerId,
-      sessionId: h.sessionId,
-      provider: "none",
-    });
+    await h.authorizeStart();
+    const started = await h.start();
+    assert.equal(started.status, 200, JSON.stringify(started.body));
 
     const noop = await h.queue("true");
     authorize(h.m.state, noop);

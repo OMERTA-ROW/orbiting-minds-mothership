@@ -1,17 +1,17 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
-import { omniWorkloadDestination } from "@/lib/omni-interface";
+import { createFileRoute } from "@tanstack/react-router";
+import { RioHome } from "@/components/evolution/rio/RioHome";
 import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/rio")({
-  head: () =>
-    seo(
-      "OMNI rio destination",
-      "Private conversations and workload entry open in OMNI. Mothership owner controls remain separate.",
-    ),
-  beforeLoad: ({ location }) => {
-    throw redirect({
-      href: omniWorkloadDestination("chat", location.searchStr, location.hash),
-      replace: true,
-    });
+  head: () => {
+    const metadata = seo(
+      "Rio — Private Engineering Workspace",
+      "Rio’s owner-only Evolution home for engineering context, repository tools and connection readiness.",
+    );
+    return {
+      ...metadata,
+      links: [...metadata.links, { rel: "icon", href: "/rio-favicon.svg", type: "image/svg+xml" }],
+    };
   },
+  component: RioHome,
 });

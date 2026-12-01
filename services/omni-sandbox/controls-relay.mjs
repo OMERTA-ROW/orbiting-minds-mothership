@@ -85,7 +85,7 @@ export function createControlsRelay({
 
 /**
  * Read-only Mothership reader. It calls one SECURITY DEFINER snapshot function with a key that
- * can execute only that function (added by the follow-up migration). Until that exists the
+ * can call only that application function in the dedicated omni_controls schema. Until it exists the
  * call fails, the relay serves nothing, and the worker stays Stopped.
  */
 export function mothershipControlsReader({ baseUrl, readOnlyKey, fetchImpl = globalThis.fetch }) {
@@ -101,6 +101,7 @@ export function mothershipControlsReader({ baseUrl, readOnlyKey, fetchImpl = glo
         apikey: readOnlyKey,
         authorization: `Bearer ${readOnlyKey}`,
         "content-type": "application/json",
+        "Content-Profile": "omni_controls",
       },
       body: "{}",
     });

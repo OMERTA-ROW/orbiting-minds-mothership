@@ -21,6 +21,15 @@ enable it on production first.
 
 The packaged worker (`host-service.mjs`) now wires these controls into the real request path.
 Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, which is off by default.
+The host worker declares its job network `isolated`: the unchanged unit permits only host
+loopback, and each bubblewrap job has its own loopback-only namespace with IP sockets denied
+by AppArmor. CI observes both properties under the enforcing profiles with differing UID/GID.
+`session.start` also requires a signed job-bound admission: send `jobId`, `repository` and
+`command` alongside `ownerId`/`sessionId`, matching a current lease and approval. Stop,
+allowlists, caps and the execution flag must all allow it; starting a session does not
+authorize a later command, which is independently rechecked at `step.decide`.
+The Step 2 gate's blob-verified root-only executable helpers use a temporary directory
+under `/opt`, cleaned by the existing trap, so `/run` can remain mounted `noexec`.
 
 - **Release pin.** The worker refuses to start unless `/opt/omni-workspace-current` resolves to
   `/opt/omni-releases/$OMNI_AUTONOMY_REVIEWED_RELEASE` and its own code is loaded from there.
@@ -44,9 +53,6 @@ Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, whi
 - **Leased coordinator.** `coordinatorGateDeps` supplies the same verified Stop record as the
   coordinator's `isStopped`.
 
-The relay's Mothership read (`omni_staging_controls_snapshot`) needs a separate migration that
-adds a read-only role. Until it lands, the relay serves nothing and the worker stays Stopped.
-
 ### Controls relay installation (separate from activation)
 
 `scripts/omni-sandbox/install-controls-relay.sh` refuses every hostname except `Omni-Staging`.
@@ -59,8 +65,8 @@ After review, provision these **separate root-owned 0400 systemd credential file
 `/etc/omni-workspace/credentials/controls-signing-key` (Ed25519 PKCS#8 private PEM) and
 `/etc/omni-workspace/credentials/controls-read-only-key` (a key restricted to the snapshot RPC,
 not a service-role key). No real keys belong in source or environment templates. Set the
-reviewed HTTPS `OMNI_MOTHERSHIP_URL` in the relay env only once C1/C2's snapshot reader and
-permissions exist; this installer does not implement those deferred migrations.
+reviewed HTTPS `OMNI_MOTHERSHIP_URL` in the relay env only after the snapshot migration,
+manual activation and separate key provisioning described below.
 
 The matching `worker.env.example` declares `OMNI_STAGING_CONTROLS_PUBLIC_KEY` (raw 32-byte
 public key, base64), `OMNI_STAGING_CONTROLS_URL` (loopback only), and the reviewed full-SHA
@@ -76,6 +82,112 @@ controls client accepts its signature, then stops the relay and measures Stopped
 `OMNI_CONTROLS_RELAY_TEST_HOSTNAME` is accepted only with `CI=true`, `GITHUB_ACTIONS=true`
 and `RUNNER_ENVIRONMENT=github-hosted`; never use this test override on an operator host.
 
+### Step A snapshot migration (review only, no deployment)
+
+`drizzle/migrations/0083_omni_staging_controls_snapshot.sql` defines the read-only
+`omni_controls.omni_staging_controls_snapshot()` RPC. It uses an empty search path and qualified
+names, reads the Stop singleton and the actual cents ledger, and always returns empty
+approvals, leases and repository allowlist. Missing/duplicate Stop is engaged; unreadable
+tables raise an error instead of returning invented zero spend. Day totals use UTC, and
+the total includes the entire ledger. This migration alone authorizes **no jobs**.
+
+The migration creates `omni_controls_reader` as a NOLOGIN, non-inheriting, non-bypass role
+with USAGE on the new `omni_controls` schema and one explicit EXECUTE grant, no public-schema
+USAGE or table grants. `anon`, `authenticated`, `service_role` and PUBLIC cannot execute
+the snapshot RPC. **Installation does not grant reader membership to `authenticator`**:
+even a correctly signed reader JWT cannot select this role through the API yet.
+The migration has no privilege guard or `RAISE`, so inherited PUBLIC access does not block
+installation. Ordinary DDL errors (missing prerequisites, insufficient ownership, existing
+role/schema names) can still fail an application; this is not an unconditional deploy guarantee.
+Existing principals are never silently reused or replaced.
+
+#### How migrations are applied: repository evidence
+
+The tracked Railway path does **not** apply migrations: `package.json`'s `build:railway`
+only runs Vite and `start` only launches the Nitro server. The default Lovable `build`
+also only runs Vite. Neither the tracked Vite/server entrypoints nor the installed Lovable
+Vite wrapper invoke a migration runner. `.github/workflows/railway-startup.yml` builds and
+tests these paths; its jobs do not deploy or apply hosted migrations. SQL integration jobs
+apply reviewed SQL only to disposable local PostgreSQL clusters.
+
+`drizzle.config.ts` configures `./drizzle/migrations` and the operator-supplied
+`LOVABLE_DB_MIGRATION_URL`; there is no tracked migration command or deployment hook.
+Existing runbooks (`docs/OMNI-NATIVE-MIGRATION-RECOVERY.md`, `docs/OMNI-OWNER-DELEGATION.md`)
+describe separately authorized database application. **Lovable's external migration trigger
+and any provider-side deployment overrides are not visible in this checkout and remain
+unverified.** No live provider/database settings were queried. A Git push or successful web
+build alone must not be reported as proof that a migration was or was not applied externally.
+
+#### Separate manual activation (owner only)
+
+After an explicitly authorized migration application, the database owner reviews and runs
+`scripts/omni-sandbox/activate-controls-reader.sql` through an approved owner connection:
+
+```sh
+psql -X --set=ON_ERROR_STOP=1 \
+  --file=scripts/omni-sandbox/activate-controls-reader.sql \
+  '<approved-owner-connection>'
+```
+
+Never add this file to Drizzle's migration directory, CI deployment hooks or web startup.
+The guard and `GRANT omni_controls_reader TO authenticator` are one atomic statement.
+Only a clean check grants membership. Refusal lists **every** matching item in the SQL
+error's DETAIL: qualified name, kind and `SECURITY DEFINER=yes/no`. Schema privileges use
+`schema.*`; routine signatures distinguish overloads. Non-routines show `no`.
+Standard PostgreSQL built-ins and extension-owned objects are excluded, using each object's
+catalog extension membership, not its containing schema. Application objects inside an
+extension-owned schema are still checked.
+
+**Activation prerequisite:** the reader must lack effective USAGE on `public`.
+PostgreSQL inherits PUBLIC's schema privileges even with NOINHERIT; a per-role REVOKE cannot
+deny them. Default PUBLIC USAGE therefore refuses **activation, not installation**.
+The guard also refuses application-table privileges, application-schema CREATE and effective
+access (schema USAGE **and** function EXECUTE) to another application routine. PUBLIC EXECUTE
+on a public function can remain true, but missing schema USAGE must prevent invocation,
+including SECURITY DEFINER functions. Neither installation nor activation rewrites existing
+public-schema/function ACLs; changing them could break internal roles. Review each reported
+exposure separately rather than broadening reader access.
+
+The script is not a continuous monitor and a refused rerun does not revoke membership
+previously granted. Revoke active membership separately before reassessing changed
+privileges; review later schema changes, including new `omni_controls` routines, against
+the same boundary. Keep relay credentials unprovisioned until manual activation succeeds.
+
+After clean activation, add `omni_controls` to the API's **exposed
+schemas** (PostgREST `db-schemas` / the project's API settings) and refresh its schema cache.
+The relay sends `Content-Profile: omni_controls` on
+`POST /rest/v1/rpc/omni_staging_controls_snapshot`; it has no public-schema fallback.
+An unexposed schema or any failed RPC withdraws the snapshot and leaves the worker Stopped.
+
+After review and successful manual activation, have the project's trusted
+JWT signer mint a short-lived backend-only key with claims such as
+`{"role":"omni_controls_reader","iss":"supabase","iat":<issued-at>,"exp":<expiry>}`.
+Use that project's approved JWT signing process, not a new account password or an
+`anon`/`authenticated`/`service_role` key. No signing material, real JWT or hosted credential
+belongs in this repository. Store the resulting value only in the relay's root-owned 0400
+`/etc/omni-workspace/credentials/controls-read-only-key` systemd credential file; plan its
+rotation before expiry. The worker must never receive it.
+
+Generate a **different**, relay-only Ed25519 signing key on the authorized provisioning
+host, using placeholders here:
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out <private-provisioning-dir>/controls-signing-key
+openssl pkey -in <private-provisioning-dir>/controls-signing-key -pubout -outform DER \
+  | tail -c 32 | openssl base64 -A
+```
+
+Install the PKCS#8 private PEM as root:root 0400 at
+`/etc/omni-workspace/credentials/controls-signing-key`. Only the raw 32-byte public key's
+base64 output goes in the worker's `OMNI_STAGING_CONTROLS_PUBLIC_KEY`; never share the
+private key or the Mothership JWT with a worker. `OMNI_STAGING_CONTROLS_URL` stays the
+loopback relay address. Use the reviewed full SHA for `OMNI_AUTONOMY_REVIEWED_RELEASE`.
+No keys are generated or installed by this document or migration.
+
+Until the snapshot migration, manual activation and separate key provisioning are complete, the
+relay serves nothing and the worker stays Stopped. Step B's owner-managed admission
+records are separate work; do not populate permissive lists in this Step A function.
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every
 release directory with an explicit 0755 (never `mktemp -d`), verifies modes and swaps the
 link atomically.

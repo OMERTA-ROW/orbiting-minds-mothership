@@ -5,7 +5,7 @@
  * executor hosts come only from server settings, never from source.
  */
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { navItems } from "@/components/nav-groups";
 import { retiredArea } from "@/lib/retired-areas";
@@ -39,7 +39,7 @@ const resolves = (path: string) => {
   const p = path.split(/[?#]/)[0]!.replace(/\/$/, "") || "/";
   return ROUTES.has(p) || PATTERNS.some((re) => re.test(p));
 };
-const STATIC = new Set(["/favicon.svg", "/og-home.jpg", "/robots.txt"]);
+const STATIC = new Set(["/favicon.svg", "/rio-favicon.svg", "/og-home.jpg", "/robots.txt"]);
 
 describe("internal links", () => {
   it("finds the site's route files", () => {
@@ -55,7 +55,8 @@ describe("internal links", () => {
       const s = read(f);
       for (const m of s.matchAll(LINK)) {
         const path = m[1]!;
-        if (path.startsWith("//") || STATIC.has(path)) continue;
+        if (path.startsWith("//")) continue;
+        if (STATIC.has(path) && existsSync(join("public", path.slice(1)))) continue;
         if (!resolves(path)) broken.push(`${f}: ${path}`);
       }
     }

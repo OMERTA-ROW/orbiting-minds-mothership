@@ -966,6 +966,19 @@ export function createSandbox(c, opts = {}) {
           throw new Refusal("Invalid session or owner ID.");
         if (net !== "isolated" && !c.allowNetwork)
           throw new Refusal("Network isolation is unavailable on this host; commands are refused.");
+        if (gated) {
+          const admitted = opts.admission.admit({
+            jobId: b.jobId,
+            ownerId: b.ownerId,
+            sessionId: b.sessionId,
+            repository: b.repository,
+            command: b.command,
+          });
+          if (!admitted.ok)
+            throw new Refusal(
+              `Staging admission refused: ${admitted.reason}. Nothing was started.`,
+            );
+        }
         let s = sessions.get(b.sessionId);
         if (s && s.ownerId !== b.ownerId)
           throw new Refusal("Session belongs to a different owner.");
