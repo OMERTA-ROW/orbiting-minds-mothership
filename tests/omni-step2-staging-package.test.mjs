@@ -296,8 +296,27 @@ test("Step 2 gate is one reviewed command with the required refusals, phases and
   assert.match(gateRunner, /systemctl start --wait "\$UNIT" &/);
   assert.match(gateRunner, /\[\[ "\$GATE_EVENTS" -ne 0 \]\]/);
   assert.match(gateRunner, /\[\[ "\$SMOKE_UNEXPECTED" -ne 0 \]\]/);
-  for (const pinned of ["/etc/machine-id", "stub-resolv", "hostedtoolcache"])
-    assert.ok(gateRunner.includes(pinned), pinned);
+  const pinnedLine = gateRunner.match(/^SMOKE_PINNED_TARGET='([^']+)'$/m)?.[1];
+  assert.ok(pinnedLine, "pinned smoke audit pattern exists");
+  const pinnedAudit = new RegExp(`apparmor="ALLOWED" operation="(?:open|file_perm)" ${pinnedLine}`);
+  const auditEvents = [
+    'apparmor="ALLOWED" operation="open" class="file" profile="omni-workspace-host" name="/etc/machine-id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="file_perm" class="file" profile="omni-workspace-host" name="/etc/machine-id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="file_perm" class="file" profile="omni-workspace-host" name="/etc/machine-id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="open" class="file" profile="omni-workspace-host" name="/proc/sys/kernel/random/boot_id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="file_perm" class="file" profile="omni-workspace-host" name="/proc/sys/kernel/random/boot_id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="file_perm" class="file" profile="omni-workspace-host" name="/proc/sys/kernel/random/boot_id" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="open" class="file" profile="omni-workspace-host" name="/etc/resolv.conf" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+    'apparmor="ALLOWED" operation="file_perm" class="file" profile="omni-workspace-host" name="/etc/resolv.conf" pid=81831 comm="node-MainThread" requested_mask="r" denied_mask="r"',
+  ];
+  assert.equal(auditEvents.length, 8);
+  for (const event of auditEvents) assert.match(event, pinnedAudit, event);
+  for (const event of [
+    auditEvents[0].replace('requested_mask="r"', 'requested_mask="rw"'),
+    auditEvents[0].replace('name="/etc/machine-id"', 'name="/etc/shadow"'),
+    auditEvents[0].replace('profile="omni-workspace-host"', 'profile="other-profile"'),
+    auditEvents[0].replace('comm="node-MainThread"', 'comm="curl"'),
+  ]) assert.doesNotMatch(event, pinnedAudit, event);
   // Cleanup and summary.
   assert.match(gateRunner, /^trap cleanup EXIT$/m);
   assert.match(gateRunner, /rm -f -- "\$DROPIN"/);

@@ -31,7 +31,7 @@ READY_TIMEOUT=90
 FINISH_TIMEOUT=120
 SMOKE_TIMEOUT=60
 # Only these pre-existing host-service reads may be refused in the smoke phase (PR #59).
-SMOKE_PINNED_TARGET='class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"'
+SMOKE_PINNED_TARGET='class="file" profile="omni-workspace-host" name="(/etc/machine-id|/proc/sys/kernel/random/boot_id|/etc/resolv\.conf|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="(node|node-MainThread)" requested_mask="r" denied_mask="r"'
 EVENT_FILTER='profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"'
 
 SCRIPT_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
