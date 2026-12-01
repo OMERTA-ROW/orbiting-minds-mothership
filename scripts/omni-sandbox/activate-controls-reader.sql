@@ -4,6 +4,15 @@ DO $$
 DECLARE
   _snapshot pg_catalog.oid;
   _exposed pg_catalog.text;
+  -- Exact copy of controls-reader-platform-allowlist.txt, checked by CI.
+  -- Inline so SQL-editor activation remains a single atomic statement.
+  _platform_allowlist CONSTANT pg_catalog.text[] := ARRAY[
+    'auth.uid()',
+    'auth.role()',
+    'auth.jwt()',
+    'auth.email()',
+    'graphql_public.graphql("operationName" text, query text, variables jsonb, extensions jsonb)'
+  ];
 BEGIN
   IF pg_catalog.to_regrole('omni_controls_reader') IS NULL
      OR pg_catalog.to_regrole('authenticator') IS NULL
@@ -18,9 +27,8 @@ BEGIN
     RAISE EXCEPTION 'Controls reader activation refused: snapshot installation is incomplete';
   END IF;
 
-  -- Inherited USAGE on public is harmless only while the reader has no table privileges and
-  -- no EXECUTE on any application routine. Extension membership is checked on each object,
-  -- not inferred from its schema (which may also contain application objects).
+  -- Routine callability requires both schema USAGE and routine EXECUTE.
+  -- Extension membership is checked on each object, not inferred from its schema.
   WITH application_schemas AS (
     SELECT n.oid, n.nspname FROM pg_catalog.pg_namespace AS n
     WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
@@ -64,7 +72,13 @@ BEGIN
     FROM pg_catalog.pg_proc AS p
     JOIN application_schemas AS n ON n.oid = p.pronamespace
     WHERE p.oid <> _snapshot
+      AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
       AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE')
+      AND NOT (
+        n.nspname <> 'public' AND p.prokind = 'f' AND NOT p.prosecdef
+        AND pg_catalog.format('%I.%I(%s)', n.nspname, p.proname,
+          pg_catalog.pg_get_function_identity_arguments(p.oid)) = ANY (_platform_allowlist)
+      )
       AND NOT EXISTS (
         SELECT 1 FROM extension_objects AS e
         WHERE e.classid = 'pg_catalog.pg_proc'::pg_catalog.regclass AND e.objid = p.oid

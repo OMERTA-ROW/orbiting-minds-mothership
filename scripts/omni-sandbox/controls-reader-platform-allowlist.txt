@@ -1,0 +1,17 @@
+# Reviewed exact identities from pg_get_function_identity_arguments; no wildcards.
+# The atomic SQL-editor guard embeds this list. CI refuses missing files or drift.
+# An entry never grants USAGE or EXECUTE. Only callable SECURITY INVOKER functions
+# outside public qualify; table privileges and schema CREATE still refuse.
+
+# auth.uid(): returns this request's subject claim, not a row from auth.users.
+auth.uid()
+# auth.role(): returns this request's role claim; cannot assume another role.
+auth.role()
+# auth.jwt(): returns this request's JWT claims, not other users' tokens or records.
+auth.jwt()
+# auth.email(): returns this request's email claim, not an auth.users lookup.
+auth.email()
+# graphql_public.graphql(...): invoker wrapper respects caller table grants/RLS.
+# Without table privileges it cannot read/write application rows; schema
+# introspection may remain available. No resolver or overload is allowlisted.
+graphql_public.graphql("operationName" text, query text, variables jsonb, extensions jsonb)

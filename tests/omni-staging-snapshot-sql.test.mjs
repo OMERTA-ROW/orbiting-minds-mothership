@@ -15,6 +15,27 @@ import {
   loopbackSnapshotSource,
 } from "../services/omni-sandbox/staging-controls.mjs";
 
+const activation = fs.readFileSync("scripts/omni-sandbox/activate-controls-reader.sql", "utf8");
+const platformAllowlist = fs
+  .readFileSync("scripts/omni-sandbox/controls-reader-platform-allowlist.txt", "utf8")
+  .split("\n")
+  .map((line) => line.trim())
+  .filter((line) => line && !line.startsWith("#"));
+
+test("atomic activation embeds exactly the reviewed platform allowlist", () => {
+  const embedded = activation.match(
+    /_platform_allowlist CONSTANT pg_catalog\.text\[\] := ARRAY\[([\s\S]*?)\];/,
+  );
+  assert.ok(embedded, "activation must embed the reviewed exact signatures");
+  assert.deepEqual(
+    [...embedded[1].matchAll(/'([^']*)'/g)].map((match) => match[1]),
+    platformAllowlist,
+  );
+  assert.equal(new Set(platformAllowlist).size, platformAllowlist.length);
+  for (const signature of platformAllowlist)
+    assert.match(signature, /^(auth|graphql_public)\.[a-z_]+\([^';]*\)$/);
+});
+
 test("Mothership controls RPC selects omni_controls without a public-schema fallback", async () => {
   const requests = [];
   const read = mothershipControlsReader({
@@ -207,10 +228,6 @@ test(
         "drizzle/migrations/0084_public_function_execute_hardening.sql",
         "utf8",
       );
-      const activation = fs.readFileSync(
-        "scripts/omni-sandbox/activate-controls-reader.sql",
-        "utf8",
-      );
       const activated = () =>
         sql("SELECT pg_catalog.pg_has_role('authenticator', 'omni_controls_reader', 'MEMBER');");
       const publicAcls = () =>
@@ -386,16 +403,165 @@ test(
         }
       });
 
-      await t.test("activation refuses any other PUBLIC-executable function", () => {
-        sql(`CREATE FUNCTION public.unexpected_public_probe() RETURNS integer
-          LANGUAGE sql AS $$ SELECT 1 $$;`);
-        const refusal = sql(activation, /activation refused: exposed application privileges/);
-        assert.match(
-          refusal,
-          /public\.unexpected_public_probe\(\) \| kind=function \| SECURITY DEFINER=no/,
-        );
+      await t.test(
+        "activation refuses public app routines, including claim-helper lookalikes",
+        () => {
+          sql(`CREATE FUNCTION public.unexpected_public_probe() RETURNS integer
+            LANGUAGE sql AS $$ SELECT 1 $$;
+          CREATE FUNCTION public.uid() RETURNS uuid
+            LANGUAGE sql AS $$ SELECT NULL::uuid $$;
+          CREATE FUNCTION public.unexpected_public_definer() RETURNS integer
+            LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$;`);
+          const refusal = sql(activation, /activation refused: exposed application privileges/);
+          for (const item of [
+            "public.unexpected_public_probe() | kind=function | SECURITY DEFINER=no",
+            "public.uid() | kind=function | SECURITY DEFINER=no",
+            "public.unexpected_public_definer() | kind=function | SECURITY DEFINER=yes",
+          ])
+            assert.ok(refusal.includes(item), refusal);
+          const poisoned = activation.replace(
+            "_platform_allowlist CONSTANT pg_catalog.text[] := ARRAY[",
+            "_platform_allowlist CONSTANT pg_catalog.text[] := ARRAY['public.unexpected_public_probe()',",
+          );
+          assert.match(
+            sql(poisoned, /activation refused: exposed application privileges/),
+            /public\.unexpected_public_probe\(\) \| kind=function \| SECURITY DEFINER=no/,
+          );
+          assert.equal(activated(), "f");
+          sql(`DROP FUNCTION public.unexpected_public_probe(), public.uid(),
+          public.unexpected_public_definer();`);
+        },
+      );
+
+      await t.test("platform routines without schema USAGE are not callable or flagged", () => {
+        sql(`CREATE SCHEMA auth;
+          CREATE SCHEMA graphql_public;
+          CREATE SCHEMA extensions;
+          CREATE SCHEMA realtime;
+          CREATE SCHEMA storage;
+          GRANT USAGE ON SCHEMA auth, graphql_public, extensions, realtime, storage
+            TO anon, authenticated, service_role;
+          CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE
+            AS $$ SELECT (pg_catalog.current_setting('request.jwt.claims', true)::jsonb->>'sub')::uuid $$;
+          CREATE FUNCTION auth.role() RETURNS text LANGUAGE sql STABLE
+            AS $$ SELECT pg_catalog.current_setting('request.jwt.claims', true)::jsonb->>'role' $$;
+          CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE
+            AS $$ SELECT pg_catalog.current_setting('request.jwt.claims', true)::jsonb $$;
+          CREATE FUNCTION auth.email() RETURNS text LANGUAGE sql STABLE
+            AS $$ SELECT pg_catalog.current_setting('request.jwt.claims', true)::jsonb->>'email' $$;
+          CREATE FUNCTION graphql_public.graphql(
+            "operationName" text DEFAULT NULL, query text DEFAULT NULL,
+            variables jsonb DEFAULT NULL, extensions jsonb DEFAULT NULL
+          ) RETURNS jsonb LANGUAGE plpgsql AS $$
+          BEGIN
+            -- Invoker table-access probe, not a substitute GraphQL engine.
+            IF query IS NOT NULL THEN
+              RETURN (SELECT pg_catalog.jsonb_agg(pg_catalog.to_jsonb(entry))
+                FROM public.omni_spend_ledger AS entry);
+            END IF;
+            RETURN '{"data":null}'::jsonb;
+          END $$;`);
+        for (const schema of ["auth", "graphql_public", "extensions", "realtime", "storage"]) {
+          sql(`CREATE FUNCTION ${schema}.unlisted_probe() RETURNS integer
+              LANGUAGE sql AS $$ SELECT 1 $$;
+            CREATE FUNCTION ${schema}.definer_probe() RETURNS integer
+              LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$;`);
+          assert.equal(
+            sql(`SELECT pg_catalog.has_schema_privilege(
+              'omni_controls_reader', '${schema}', 'USAGE');`),
+            "f",
+          );
+          assert.equal(
+            sql(`SELECT pg_catalog.has_function_privilege(
+              'omni_controls_reader', '${schema}.unlisted_probe()', 'EXECUTE');`),
+            "t",
+          );
+          sql(`SET ROLE omni_controls_reader; SELECT ${schema}.unlisted_probe();`, false);
+          sql(`SET ROLE omni_controls_reader; SELECT ${schema}.definer_probe();`, false);
+        }
+        sql(`BEGIN; ${activation} ROLLBACK;`);
         assert.equal(activated(), "f");
-        sql("DROP FUNCTION public.unexpected_public_probe();");
+      });
+
+      await t.test(
+        "every allowlisted platform identity is callable without table privileges",
+        () => {
+          sql(`GRANT USAGE ON SCHEMA auth, graphql_public TO PUBLIC;
+          DROP FUNCTION auth.unlisted_probe(), auth.definer_probe(),
+            graphql_public.unlisted_probe(), graphql_public.definer_probe();`);
+          const claims = {
+            sub: "00000000-0000-0000-0000-000000000001",
+            role: "omni_controls_reader",
+            email: "reader@example.invalid",
+          };
+          for (const signature of platformAllowlist) {
+            assert.equal(
+              sql(`SELECT pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
+                AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE')
+                AND NOT p.prosecdef AND p.prokind='f' AND n.nspname <> 'public'
+              FROM pg_catalog.pg_proc AS p
+              JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
+              WHERE pg_catalog.format('%I.%I(%s)', n.nspname, p.proname,
+                pg_catalog.pg_get_function_identity_arguments(p.oid))='${signature}';`),
+              "t",
+              signature,
+            );
+          }
+          assert.deepEqual(
+            JSON.parse(
+              sql(`SET ROLE omni_controls_reader;
+              SET request.jwt.claims='${JSON.stringify(claims)}';
+              SELECT pg_catalog.jsonb_build_object(
+                'uid',auth.uid(), 'role',auth.role(), 'jwt',auth.jwt(),
+                'email',auth.email(), 'graphql',graphql_public.graphql());`),
+            ),
+            {
+              uid: claims.sub,
+              role: claims.role,
+              jwt: claims,
+              email: claims.email,
+              graphql: { data: null },
+            },
+          );
+          sql(
+            `SET ROLE omni_controls_reader;
+            SELECT graphql_public.graphql(query := 'fixture table-access probe');`,
+            false,
+          );
+          sql(`BEGIN; ${activation} ROLLBACK;`);
+          assert.equal(activated(), "f");
+        },
+      );
+
+      await t.test("callable unlisted platform functions and helper overloads still refuse", () => {
+        const refusal = sql(
+          `BEGIN;
+            CREATE FUNCTION auth.uid(integer) RETURNS uuid LANGUAGE sql AS $$ SELECT NULL::uuid $$;
+            CREATE FUNCTION graphql_public.unlisted_probe() RETURNS integer
+              LANGUAGE sql AS $$ SELECT 1 $$;
+            ${activation} COMMIT;`,
+          /activation refused: exposed application privileges/,
+        );
+        for (const item of [
+          "auth.uid(integer) | kind=function | SECURITY DEFINER=no",
+          "graphql_public.unlisted_probe() | kind=function | SECURITY DEFINER=no",
+        ])
+          assert.ok(refusal.includes(item), refusal);
+        assert.equal(activated(), "f");
+      });
+
+      await t.test("no allowlisted identity may become SECURITY DEFINER", () => {
+        for (const signature of platformAllowlist) {
+          const refusal = sql(
+            `BEGIN; ALTER FUNCTION ${signature} SECURITY DEFINER; ${activation} COMMIT;`,
+            /activation refused: exposed application privileges/,
+          );
+          assert.ok(
+            refusal.includes(`${signature} | kind=function | SECURITY DEFINER=yes`),
+            refusal,
+          );
+          assert.equal(activated(), "f");
+        }
       });
 
       await t.test(
@@ -498,8 +664,10 @@ test(
             "SET ROLE omni_controls_reader; CREATE TABLE omni_controls.forbidden(id int);",
             false,
           );
-          assert.equal(
-            sql(`SELECT pg_catalog.count(*) FROM pg_catalog.pg_proc AS p
+          assert.deepEqual(
+            sql(`SELECT pg_catalog.format('%I.%I(%s)', n.nspname, p.proname,
+                pg_catalog.pg_get_function_identity_arguments(p.oid))
+              FROM pg_catalog.pg_proc AS p
               JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
               WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
                 AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
@@ -508,8 +676,8 @@ test(
                   SELECT 1 FROM pg_catalog.pg_depend AS d
                   WHERE d.classid='pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid=p.oid
                     AND d.deptype='e' AND d.refclassid='pg_catalog.pg_extension'::pg_catalog.regclass
-                );`),
-            "1",
+                ) ORDER BY 1;`).split("\n"),
+            [...platformAllowlist, "omni_controls.omni_staging_controls_snapshot()"].sort(),
           );
           assert.equal(
             sql(`SELECT rolcanlogin OR rolsuper OR rolcreatedb OR rolcreaterole OR
