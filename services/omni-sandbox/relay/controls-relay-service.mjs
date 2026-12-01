@@ -1,5 +1,6 @@
 // Entry point for relay/omni-controls-relay.service. Not installed by install-staging.sh;
-// it is reviewed and deployed separately once the read-only snapshot function exists.
+// install-controls-relay.sh installs it without activation; credentials and the read-only
+// snapshot function must be provisioned separately after review.
 import { createPrivateKey } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";

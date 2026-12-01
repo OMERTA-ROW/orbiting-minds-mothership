@@ -1,4 +1,4 @@
-# Staging controls relay (review-only; NOT installed by install-staging.sh).
+# Staging controls relay (installed separately by install-controls-relay.sh).
 # Runs as its own identity, separate from omni-workspace@.service, and serves the signed
 # controls snapshot on loopback only. Deploy only after the read-only snapshot function and
 # its key exist and the owner approves this unit.

@@ -890,6 +890,33 @@ jobs:
               sudo journalctl -k --no-pager | grep 'apparmor="DENIED"' | grep 'bwrap' | tail -10 || true
               exit 1
             }
+  controls-relay-install:
+    if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Install and verify controls relay on this disposable runner only
+        run: |
+          set -euo pipefail
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          test "$(git ls-files -s scripts/omni-sandbox/install-controls-relay.sh | cut -d' ' -f1)" = 100755
+          release_root="/opt/omni-releases/$(git rev-parse HEAD)"
+          sudo install -d -m 0755 "$release_root/services/omni-sandbox"
+          sudo cp -R services/omni-sandbox/. "$release_root/services/omni-sandbox/"
+          sudo ln -s "$release_root" /opt/omni-workspace-current
+          sudo env CI=true GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted \
+            OMNI_RELAY_INSTALL_CI=1 OMNI_CONTROLS_RELAY_TEST_HOSTNAME=Omni-Staging \
+            "$(command -v node)" --test tests/omni-controls-relay-install.test.mjs
+      - name: Relay diagnostics
+        if: failure()
+        run: sudo journalctl --no-pager -u omni-controls-relay.service
   workspace-replay:
     if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
     runs-on: ubuntu-22.04
