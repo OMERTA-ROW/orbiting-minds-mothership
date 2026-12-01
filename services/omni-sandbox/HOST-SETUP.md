@@ -193,6 +193,46 @@ No keys are generated or installed by this document or migration.
 Until the snapshot migration, edge deployment and separate key provisioning are complete, the
 relay serves nothing and the worker stays Stopped. Step B's owner-managed admission
 records are separate work; do not populate permissive lists in this Step A function.
+The Step B migration below replaces only that snapshot's body after its own review.
+
+### Step B owner-managed admission records (review only)
+
+`drizzle/migrations/0085_omni_staging_owner_controls.sql` requires Step A on the target
+database. It installs empty owner-only RLS tables and owner/MFA RPCs; it does not activate
+the reader, grant it additional privileges, release Stop, configure workers or start jobs.
+There is no install-time privilege guard. Runtime refusals in the mutation/lease functions
+do not execute during migration application.
+
+The Mothership `/omni-terminal` **Staging controls** tab creates/revokes job approvals
+using a fresh, confirmed, unexpired, single-use `approval` passkey check. Consumption and
+the approval mutation share one transaction; failed constraints roll back consumption.
+Approval bindings cannot be edited or revived. Budgets are positive whole cents up to
+$1.00, approvals expire within 15 minutes, and command digests must match the exact command
+bytes. These controls are not moved to the separate OMNI interface.
+
+Adding or enabling a repository also consumes a fresh single-use `approval` passkey check
+in the same transaction. Missing, stale or reused checks refuse the change. Disabling a
+repository still requires owner/MFA access but no passkey, so reducing access never needs
+a new granting approval.
+
+Only the trusted service-role lease issuer can insert/renew leases; the UI can view/revoke,
+never issue them. This migration adds **no issuer or dispatch path**. Each job has one
+immutable lease/session/worker binding. Active leases expire within two seconds, renewal
+must increase the safe-integer sequence, and expired, inactive or revoked leases cannot
+revive. Neither ordinary owners nor the service role can bypass passkeys with direct
+approval-table writes.
+
+The private-schema snapshot keeps the Step A Stop/ledger behavior and existing reader ACL.
+It joins an approval to its immutable lease for `sessionId`; both records must be current,
+active where applicable and unrevoked. It emits exact relay keys with integer millisecond
+deadlines rounded down. `maxCallUsd` is the lesser of the approved job budget and $0.50;
+`maxJobUsd` is the approved budget. Only enabled canonical lowercase `owner/repo` entries
+are emitted. The worker's existing admission still requires that repository in **both**
+the signed snapshot and local `OMNI_REPO_ALLOWLIST`; neither list overrides the other.
+Missing/expired/revoked records mean no admission, and approval revocation also removes
+the job's lease from subsequent snapshots. No new reader grant or activation-script change
+is part of Step B.
+
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every
 release directory with an explicit 0755 (never `mktemp -d`), verifies modes and swaps the
 link atomically.

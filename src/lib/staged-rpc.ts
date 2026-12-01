@@ -6,8 +6,30 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/integrations/supabase/types";
+import type { StagingRecords } from "./omni-staging-controls";
 
 type StagedFunctions = {
+  omni_staging_controls_list: { Args: never; Returns: StagingRecords };
+  omni_staging_approve_job: {
+    Args: {
+      _job: string;
+      _repo: string;
+      _command_digest: string;
+      _max_job_usd: number;
+      _expires_at: string;
+      _passkey_check_id: string;
+    };
+    Returns: string;
+  };
+  omni_staging_revoke_approval: {
+    Args: { _job: string; _passkey_check_id: string };
+    Returns: undefined;
+  };
+  omni_staging_revoke_lease: { Args: { _job: string }; Returns: undefined };
+  omni_staging_set_repo: {
+    Args: { _repo: string; _enabled: boolean; _passkey_check_id: string | null };
+    Returns: undefined;
+  };
   activation_attempt_outcome: {
     Args: { _kind: string; _attempt: string };
     Returns: string;
