@@ -698,7 +698,7 @@ jobs:
           # Cleanup always runs: no drop-in, control dir or root work dir remains.
           test ! -e /run/systemd/system/omni-workspace@1.service.d/zz-omni-step2-gate.conf
           test -z "$(sudo find /var/lib/omni-workspace-1 -maxdepth 1 -name '.gate4-control-*')"
-          test -z "$(sudo find /run -maxdepth 1 -name 'omni-step2-gate.*')"
+          test -z "$(sudo find /opt -maxdepth 1 -name 'omni-step2-gate.*')"
           if systemctl show omni-workspace@1.service -p DropInPaths --value | grep -q zz-omni-step2-gate; then
             echo 'The gate drop-in is still loaded' >&2
             exit 1
