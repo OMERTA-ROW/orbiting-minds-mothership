@@ -63,7 +63,12 @@ export const GATE_RELEASE_FILE = ".gate-release";
  * The job payload. With `hold`, the job prints GATE_JOB_HOLD after its proofs and then waits
  * (bounded) for /work/.gate-release so a root verifier can inspect the live job.
  */
-export function isolationProofCommand({ enforcing, hiddenPids = [], hold = false }) {
+export function isolationProofCommand({
+  enforcing,
+  hiddenPids = [],
+  hold = false,
+  probeIpSockets = false,
+}) {
   return [
     "set -eu",
     "id -u",
@@ -130,9 +135,9 @@ export function isolationProofCommand({ enforcing, hiddenPids = [], hold = false
     'test -z "$(ip -4 route show | grep -vE "dev lo( |$)")"',
     'test -z "$(ip -6 route show | grep -vE "dev lo( |$)")"',
     "echo NETWORK_BLOCKED",
-    ...(enforcing
+    ...(enforcing && probeIpSockets
       ? [
-          // Explicit AppArmor deny rules refuse socket creation without audit noise.
+          // Run separately from the clean-audit proof: stacked profile denials are audited.
           `python3 -c 'import errno, socket
 for family in (socket.AF_INET, socket.AF_INET6):
  for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
@@ -158,7 +163,15 @@ print("IP_SOCKETS_REFUSED")'`,
 }
 
 /** Asserts the payload's output. `work` is the host path of the job's /work. */
-export function assertIsolationProof({ stdout, uid, gid, enforcing, work, hold = false }) {
+export function assertIsolationProof({
+  stdout,
+  uid,
+  gid,
+  enforcing,
+  work,
+  hold = false,
+  probeIpSockets = false,
+}) {
   const lines = stdout.trim().split("\n");
   assert.equal(Number(lines[0]), uid);
   assert.equal(Number(lines[1]), gid);
@@ -189,7 +202,7 @@ export function assertIsolationProof({ stdout, uid, gid, enforcing, work, hold =
   for (const name of environment)
     assert.ok(["PATH", "HOME", "LANG", "TERM", "PWD", "SHLVL", "_"].includes(name), name);
   assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, 1);
-  if (enforcing) assert.ok(lines.includes("IP_SOCKETS_REFUSED"));
+  if (enforcing && probeIpSockets) assert.ok(lines.includes("IP_SOCKETS_REFUSED"));
   if (hold) assert.ok(lines.includes(GATE_HOLD_MARKER));
   assert.equal(lines.at(-1), "WORKER_ISOLATED");
   assert.equal(fs.statSync(path.join(work, "identity-proof")).uid, uid);
