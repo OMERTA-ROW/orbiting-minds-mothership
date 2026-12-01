@@ -1,11 +1,13 @@
 import { Button } from "@/components/ui/button";
-import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
+import { Link } from "@tanstack/react-router";
 
-/** Rio conversation entry belongs to OMNI, not a Mothership chat panel. */
+/** The local Rio home has no inference or execution binding. */
 export function RioButton() {
   return (
     <Button asChild variant="outline" size="sm" className="gap-2 border-gold/30 text-gold-light">
-      <OmniInterfaceLink destination="chat" label="Open in OMNI" aria-label="Rio — Open in OMNI" />
+      <Link to="/rio" aria-label="Open Rio workspace">
+        Rio
+      </Link>
     </Button>
   );
 }
