@@ -316,7 +316,8 @@ test("Step 2 gate is one reviewed command with the required refusals, phases and
     auditEvents[0].replace('name="/etc/machine-id"', 'name="/etc/shadow"'),
     auditEvents[0].replace('profile="omni-workspace-host"', 'profile="other-profile"'),
     auditEvents[0].replace('comm="node-MainThread"', 'comm="curl"'),
-  ]) assert.doesNotMatch(event, pinnedAudit, event);
+  ])
+    assert.doesNotMatch(event, pinnedAudit, event);
   // Cleanup and summary.
   assert.match(gateRunner, /^trap cleanup EXIT$/m);
   assert.match(gateRunner, /rm -f -- "\$DROPIN"/);

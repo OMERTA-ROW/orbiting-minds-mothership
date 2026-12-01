@@ -537,7 +537,7 @@ jobs:
           require_no_worker_apparmor_events
           printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
-          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
             | sudo tee /etc/omni-workspace/worker-ci1.env >/dev/null
           sudo chmod 0600 /etc/omni-workspace/worker-ci1.env
           test -z "$(sudo sed -n '/OMNI_SANDBOX_HMAC_SECRET/p' /etc/omni-workspace/worker-ci1.env)"
@@ -640,15 +640,29 @@ jobs:
           test "$(id -u omni-worker-1)" != "$(id -g omni-worker-1)"
           release_sha="$(git rev-parse HEAD)"
           release_root="/opt/omni-releases/$release_sha"
-          sudo install -d -m 755 "$release_root/services/omni-sandbox" /etc/omni-workspace/credentials
-          sudo cp services/omni-sandbox/*.mjs "$release_root/services/omni-sandbox/"
-          sudo chown -R root:root /opt/omni-releases
-          sudo chmod -R go-w /opt/omni-releases
-          sudo ln -s "$release_root" /opt/omni-workspace-current
+          sudo install -d -m 755 /etc/omni-workspace/credentials
+          # Stage the release with the reviewed script under a hostile umask: release dirs must
+          # still be exactly 0755 (never mktemp's 0700) and files 0644, all root-owned.
+          stage_release=scripts/omni-sandbox/stage-release.sh
+          test "$(git ls-files -s -- "$stage_release" | cut -d' ' -f1)" = 100755
+          "$stage_release" "$release_sha" | grep -q '^PLAN: '
+          sudo bash -c 'umask 077 && exec "$0" "$1" --apply' "$stage_release" "$release_sha"
+          test "$(stat -c '%U:%G %a' /opt/omni-releases)" = 'root:root 755'
+          test "$(stat -c '%U:%G %a' "$release_root")" = 'root:root 755'
+          test -z "$(sudo find "$release_root" -type d ! -perm 0755)"
+          test -z "$(sudo find "$release_root" -type f ! -perm 0644)"
+          test -z "$(sudo find /opt/omni-releases -maxdepth 1 -name '.staging-*')"
+          test "$(readlink -f /opt/omni-workspace-current)" = "$release_root"
+          grep -qx "OMNI_WORKSPACE_RELEASE_SHA=$release_sha" /etc/omni-workspace/release.env
+          # Releases are immutable: re-staging the same SHA is refused.
+          if sudo "$stage_release" "$release_sha" --apply; then
+            echo 'stage-release.sh replaced an existing release' >&2
+            exit 1
+          fi
           printf '%s\n' tttttttttttttttttttttttttttttttttttttttttttttttt \
             | sudo tee /etc/omni-workspace/credentials/workspace-route-hmac >/dev/null
           sudo chmod 0400 /etc/omni-workspace/credentials/workspace-route-hmac
-          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
             | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
           sudo chmod 0600 /etc/omni-workspace/worker-1.env
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /etc/systemd/system/
@@ -690,6 +704,40 @@ jobs:
             exit 1
           fi
           test "$(systemctl show omni-workspace@1.service -p ActiveState --value)" = inactive
+
+          # Wrong release: the packaged worker refuses to start unless the current release is
+          # the reviewed pin, and starts when it is.
+          worker_starts() {
+            sudo systemctl reset-failed omni-workspace@1.service 2>/dev/null || true
+            pin_cursor="$(sudo journalctl -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')"
+            sudo systemctl start omni-workspace@1.service || true
+            for attempt in $(seq 1 50); do
+              if curl --silent --fail http://127.0.0.1:18801/healthz >/dev/null; then return 0; fi
+              case "$(systemctl show -p ActiveState --value omni-workspace@1.service)" in
+                failed | inactive) return 1 ;;
+              esac
+              sleep 0.2
+            done
+            return 1
+          }
+          for pin in 1111111111111111111111111111111111111111 not-a-sha; do
+            printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$pin" \
+              | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+            if worker_starts; then
+              echo "The worker started with release pin $pin" >&2
+              exit 1
+            fi
+            sudo journalctl -u omni-workspace@1.service --after-cursor="$pin_cursor" --no-pager |
+              grep -E 'not the reviewed release|must be the reviewed 40-character release SHA'
+          done
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
+            | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+          worker_starts
+          # No relay key is configured: Emergency Stop is treated as engaged and execution stays off.
+          sudo /usr/bin/node scripts/omni-sandbox/step2-gate-smoke.mjs 18801 mothership-test \
+            /etc/omni-workspace/credentials/workspace-route-hmac
+          sudo systemctl stop omni-workspace@1.service
+          sudo systemctl reset-failed omni-workspace@1.service 2>/dev/null || true
 
           # A failure after a passing enforce run returns both profiles to complain.
           sudo systemctl unmask omni-executor.service
@@ -836,6 +884,8 @@ jobs:
           node --test tests/omni-workspace-decision.test.mjs
           node --test tests/omni-workspace-worker-leases.test.mjs
           node --test tests/omni-leased-watchdog-session.test.mjs
+          # Steps 3–5: every staging refusal, one allowed no-op, running-job stops, release script.
+          node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs
           bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
@@ -967,4 +1017,3 @@ jobs:
           prlimit --version
           sudo env "PATH=$PATH" OMNI_LINUX_ISOLATION_TEST=true \
             node --test tests/omni-autonomous-linux.test.mjs
-
