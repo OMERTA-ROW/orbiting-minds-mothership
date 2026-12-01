@@ -138,15 +138,27 @@ Standard PostgreSQL built-ins and extension-owned objects are excluded, using ea
 catalog extension membership, not its containing schema. Application objects inside an
 extension-owned schema are still checked.
 
-**Activation prerequisite:** the reader must lack effective USAGE on `public`.
-PostgreSQL inherits PUBLIC's schema privileges even with NOINHERIT; a per-role REVOKE cannot
-deny them. Default PUBLIC USAGE therefore refuses **activation, not installation**.
-The guard also refuses application-table privileges, application-schema CREATE and effective
-access (schema USAGE **and** function EXECUTE) to another application routine. PUBLIC EXECUTE
-on a public function can remain true, but missing schema USAGE must prevent invocation,
-including SECURITY DEFINER functions. Neither installation nor activation rewrites existing
-public-schema/function ACLs; changing them could break internal roles. Review each reported
-exposure separately rather than broadening reader access.
+The guard refuses application-table privileges, application-schema CREATE and effective
+routine callability (schema USAGE **and** function EXECUTE). Schema USAGE alone does not
+refuse activation; EXECUTE without schema USAGE cannot invoke a routine. PostgreSQL inherits
+PUBLIC's privileges even with NOINHERIT; a per-role REVOKE cannot deny them.
+
+The only routine exceptions are exact reviewed Supabase platform identities in
+`scripts/omni-sandbox/controls-reader-platform-allowlist.txt`, with a rationale for each.
+The SQL guard embeds an identical list so it remains one atomic statement usable in the
+SQL editor; CI fails if the file is missing or the lists differ. Review both together.
+These exceptions require a normal SECURITY INVOKER function outside `public`: no public
+application routine, SECURITY DEFINER routine, wildcard or unlisted overload qualifies.
+Claim helpers expose only the current request's claims; the GraphQL invoker wrapper still
+requires the caller's table privileges for data (schema introspection may be available).
+They grant no schema/routine/table access. The disposable Supabase-like fixture exercises
+both inaccessible platform schemas and callable allowlisted functions with inherited USAGE;
+it proves no production schema ACLs and is not a request to add grants.
+
+Neither installation nor activation rewrites existing schema/function ACLs. Migration 0084
+separately revokes PUBLIC EXECUTE on eight public routines while retaining their explicit
+app-role grants. Review every remaining callable exposure separately rather than broadening
+reader access or adding platform-schema-wide exceptions.
 
 The script is not a continuous monitor and a refused rerun does not revoke membership
 previously granted. Revoke active membership separately before reassessing changed
