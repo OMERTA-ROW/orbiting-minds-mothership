@@ -882,10 +882,18 @@ export function createSandbox(c, opts = {}) {
     return { job: { status: st, cursor: job.cursor }, steps };
   }
 
-  const gatedActions = gated ? ["session.start", "command.run", "step.decide", "events.poll"] : [];
+  function admitStart(job) {
+    const admitted = opts.admission?.admit(job);
+    const reasons = admitted?.ok ? [] : [...(admitted?.reasons ?? ["controls_unavailable"])];
+    if (!gated && !reasons.includes("execution_disabled")) reasons.push("execution_disabled");
+    if (reasons.length) throw new AdmissionRefusal(reasons);
+    return admitted;
+  }
+
+  const gatedActions = gated ? ["command.run", "step.decide", "events.poll"] : [];
   async function handle(action, b) {
     if (
-      !["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)
+      !["health.check", "job.stop", "agent.stop", "session.end", "session.start", ...gatedActions].includes(action)
     ) {
       throw new Refusal(
         "Workspace execution is disabled: filesystem/PID isolation, descendant cancellation and durable replay protection are not verified.",
@@ -964,21 +972,9 @@ export function createSandbox(c, opts = {}) {
           !UUID.test(b.ownerId)
         )
           throw new Refusal("Invalid session or owner ID.");
+        admitStart(b);
         if (net !== "isolated" && !c.allowNetwork)
           throw new Refusal("Network isolation is unavailable on this host; commands are refused.");
-        if (gated) {
-          const admitted = opts.admission.admit({
-            jobId: b.jobId,
-            ownerId: b.ownerId,
-            sessionId: b.sessionId,
-            repository: b.repository,
-            command: b.command,
-          });
-          if (!admitted.ok)
-            throw new Refusal(
-              `Staging admission refused: ${admitted.reason}. Nothing was started.`,
-            );
-        }
         let s = sessions.get(b.sessionId);
         if (s && s.ownerId !== b.ownerId)
           throw new Refusal("Session belongs to a different owner.");
@@ -1070,19 +1066,13 @@ export function createSandbox(c, opts = {}) {
         // staging admission gate (Stop, lease, allowlist, owner approval, spend caps) passes.
         let admitted;
         if (b.approve && job.pending.kind === "command") {
-          if (!gated)
-            throw new Refusal("The isolated workspace command supervisor is unavailable.");
-          admitted = opts.admission.admit({
+          admitted = admitStart({
             jobId: job.id,
             ownerId: s.ownerId,
             sessionId: s.id,
             repository: job.pending.repository,
             command: job.pending.command,
           });
-          if (!admitted.ok)
-            throw new Refusal(
-              `Staging admission refused: ${admitted.reason}. Nothing was started.`,
-            );
         }
         if (
           b.approve &&
@@ -1244,6 +1234,7 @@ export function createSandbox(c, opts = {}) {
           contract: CONTRACT,
           requestNonce: nonce,
           error: e instanceof Refusal ? e.message : "Request failed.",
+          ...(e instanceof AdmissionRefusal ? { refused: true, reasons: e.reasons } : {}),
           steps: [],
         };
       }
@@ -1287,6 +1278,17 @@ export function createSandbox(c, opts = {}) {
 }
 
 class Refusal extends Error {}
+
+class AdmissionRefusal extends Refusal {
+  constructor(reasons) {
+    super(
+      reasons.includes("execution_disabled")
+        ? "Workspace execution is disabled. Nothing was started."
+        : "Staging admission refused. Nothing was started.",
+    );
+    this.reasons = reasons;
+  }
+}
 
 if (import.meta.url === `file://${process.argv[1]}`) {
   let c;

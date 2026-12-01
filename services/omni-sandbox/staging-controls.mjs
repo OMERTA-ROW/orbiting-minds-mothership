@@ -10,7 +10,7 @@
 import { createHash, createPublicKey, sign, verify } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { checkSandboxJob } from "./mothership-gate.mjs";
+import { withinSandboxSpendLimits } from "./mothership-gate.mjs";
 import { renewableAuthority } from "./worker-authority.mjs";
 
 export const CONTROLS_CONTRACT = "omni.staging-controls/v1";
@@ -244,6 +244,7 @@ function matchingApproval(record, job, now) {
         approval.ownerId === job.ownerId &&
         approval.sessionId === job.sessionId &&
         approval.repository === job.repository &&
+        typeof job.command === "string" &&
         approval.commandDigest === commandDigest(job.command) &&
         approval.expiresAt > now,
     ) ?? null
@@ -284,8 +285,8 @@ const verifyLease = (_unused, lease, binding) => {
 
 /**
  * Per-job admission for the real host-service path, in refusal order:
- * stopped → no_lease → repo_not_allowlisted → (shared Mothership gate) not_approved,
- * cap_reached, execution_disabled. An admitted job gets `supervise()`, which returns a stop
+ * stopped → no_lease → repo_not_allowlisted → not_approved → cap_reached → execution_disabled.
+ * Unverified controls report controls_unavailable in place of snapshot-derived reasons. An admitted job gets `supervise()`, which returns a stop
  * reason as soon as Stop is engaged/unverified or its lease is no longer renewed.
  */
 export function createStagingAdmission({
@@ -296,51 +297,57 @@ export function createStagingAdmission({
   now = () => Date.now(),
   log = () => {},
 }) {
-  const refuse = (job, reason, detail) => {
-    log({ jobId: job?.jobId, reason, ...(detail ? { detail } : {}) });
-    return { ok: false, reason, ...(detail ? { detail } : {}) };
-  };
   return {
     executionEnabled: executionEnabled === true,
     isStopped: () => controls.isStopped(),
     admit(job) {
+      const reasons = [];
       const record = controls.snapshot();
-      const stop = controls.stopState();
-      if (!record || stop !== "released") return refuse(job, "stopped", stop);
+      let lease;
+      let checkLease;
 
-      const lease = record.leases.find(
-        (candidate) => candidate.jobId === job?.jobId && candidate.workerId === workerId,
-      );
-      if (!lease) return refuse(job, "no_lease");
-      const checkLease = renewableAuthority(null, leaseBinding(lease), verifyLease);
-      try {
-        checkLease(lease);
-      } catch (error) {
-        return refuse(job, "no_lease", error.message);
+      if (!record) {
+        reasons.push("controls_unavailable");
+      } else {
+        if (record.emergencyStop.engaged) reasons.push("stopped");
+        lease = record.leases.find(
+          (candidate) => candidate.jobId === job?.jobId && candidate.workerId === workerId,
+        );
+        if (!lease) {
+          reasons.push("no_lease");
+        } else {
+          checkLease = renewableAuthority(null, leaseBinding(lease), verifyLease);
+          try {
+            checkLease(lease);
+          } catch {
+            reasons.push("no_lease");
+          }
+        }
+
+        if (
+          typeof job?.repository !== "string" ||
+          !REPO.test(job.repository) ||
+          !repoAllowlist.includes(job.repository) ||
+          !record.repoAllowlist.includes(job.repository)
+        )
+          reasons.push("repo_not_allowlisted");
+
+        const at = now();
+        const approval = matchingApproval(record, job, at);
+        if (!approval) {
+          reasons.push("not_approved");
+        } else {
+          const spend = ledgerSpend(record, approval, at);
+          if (!withinCaps(spend) || !withinSandboxSpendLimits(spend)) reasons.push("cap_reached");
+        }
       }
 
-      if (
-        typeof job?.repository !== "string" ||
-        !REPO.test(job.repository) ||
-        !repoAllowlist.includes(job.repository) ||
-        !record.repoAllowlist.includes(job.repository)
-      )
-        return refuse(job, "repo_not_allowlisted");
-
-      const at = now();
-      const approval = matchingApproval(record, job, at);
-      const spend = ledgerSpend(record, approval, at);
-      const gate = checkSandboxJob(
-        { id: job.jobId },
-        {
-          getApproval: () => (approval ? { approved: true } : null),
-          isStopped: () => controls.isStopped(),
-          spend: () => (withinCaps(spend) ? spend : null),
-          flagEnabled: () => executionEnabled === true,
-          log,
-        },
-      );
-      if (!gate.ok) return gate;
+      if (record && controls.snapshot() !== record) reasons.splice(0, reasons.length, "controls_unavailable");
+      if (executionEnabled !== true) reasons.push("execution_disabled");
+      if (reasons.length) {
+        log({ reasons });
+        return { ok: false, reason: reasons[0], reasons };
+      }
 
       return {
         ok: true,

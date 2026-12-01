@@ -777,7 +777,11 @@ test(
               repository: "example/allowed",
               command: "true",
             });
-            assert.deepEqual(result, { ok: false, reason: "no_lease" });
+            assert.deepEqual(result, {
+              ok: false,
+              reason: "no_lease",
+              reasons: ["no_lease", "repo_not_allowlisted", "not_approved"],
+            });
           }
         } finally {
           controls.stop();

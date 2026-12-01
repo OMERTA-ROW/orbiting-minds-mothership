@@ -1,13 +1,15 @@
 // Step 2 gate smoke check against the real, quarantined host-service. run-step2-gate.sh runs it
 // as root (unconfined) while omni-workspace@1 runs its packaged ExecStart. A freshly signed
-// session.start must be refused (409, execution disabled) with a valid response proof, and
-// replaying the identical request must be rejected (401).
-// Usage: step2-gate-smoke.mjs <port> <client-id> <hmac-secret-file>
+// session.start must be refused (409) with a valid response proof, and
+// replaying the identical request must be rejected (401). Live check (a) requires verified
+// Emergency Stop. The original Step 2 quarantine harness can run without a controls relay.
+// Usage: step2-gate-smoke.mjs <port> <client-id> <hmac-secret-file> [--quarantine-only]
 import assert from "node:assert/strict";
 import { createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import fs from "node:fs";
 
-const [port, clientId, secretFile] = process.argv.slice(2);
+const [port, clientId, secretFile, mode] = process.argv.slice(2);
+assert.ok(mode === undefined || mode === "--quarantine-only", "unknown smoke check mode");
 assert.match(port ?? "", /^[1-9][0-9]{0,4}$/, "port");
 assert.match(clientId ?? "", /^[A-Za-z0-9_.:-]{3,80}$/, "client id");
 const secret = fs.readFileSync(secretFile, "utf8").trim();
@@ -43,8 +45,13 @@ const send = () =>
 
 const claim = await send();
 const text = await claim.text();
-assert.equal(claim.status, 409, text);
-assert.match(JSON.parse(text).error, /Workspace execution is disabled/);
+assert.equal(claim.status, 409, "session start must be refused");
+const { refused, reasons } = JSON.parse(text);
+assert.ok(refused === true && Array.isArray(reasons), "expected structured refusal");
+if (mode === "--quarantine-only")
+  assert.ok(reasons.includes("execution_disabled"), "expected execution-disabled refusal");
+else
+  assert.ok(reasons[0] === "stopped", "expected verified Emergency Stop refusal first");
 assert.equal(
   claim.headers.get("x-omni-proof"),
   createHmac("sha256", secret)

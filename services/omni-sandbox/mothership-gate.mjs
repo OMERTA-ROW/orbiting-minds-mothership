@@ -10,6 +10,15 @@ function refused(job, reason, deps) {
   return { ok: false, reason };
 }
 
+export function withinSandboxSpendLimits(spend) {
+  return Boolean(
+    spend &&
+      Object.entries(SPEND_LIMITS).every(
+        ([key, limit]) => Number.isFinite(spend[key]) && spend[key] >= 0 && spend[key] <= limit,
+      ),
+  );
+}
+
 export function checkSandboxJob(job, deps) {
   if (deps.isStopped()) return refused(job, "stopped", deps);
 
@@ -17,14 +26,7 @@ export function checkSandboxJob(job, deps) {
   if (!approval || (approval.approved !== true && approval.status !== "approved"))
     return refused(job, "not_approved", deps);
 
-  const spend = deps.spend();
-  if (
-    !spend ||
-    Object.entries(SPEND_LIMITS).some(
-      ([key, limit]) => !Number.isFinite(spend[key]) || spend[key] < 0 || spend[key] > limit,
-    )
-  )
-    return refused(job, "cap_reached", deps);
+  if (!withinSandboxSpendLimits(deps.spend())) return refused(job, "cap_reached", deps);
 
   if (deps.flagEnabled?.() !== true) return refused(job, "execution_disabled", deps);
 
