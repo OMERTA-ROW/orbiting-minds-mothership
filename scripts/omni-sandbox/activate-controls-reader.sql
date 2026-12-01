@@ -18,8 +18,9 @@ BEGIN
     RAISE EXCEPTION 'Controls reader activation refused: snapshot installation is incomplete';
   END IF;
 
-  -- PUBLIC EXECUTE is callable only with schema USAGE. Extension membership is checked on
-  -- each object, not inferred from its schema (which may also contain application objects).
+  -- Inherited USAGE on public is harmless only while the reader has no table privileges and
+  -- no EXECUTE on any application routine. Extension membership is checked on each object,
+  -- not inferred from its schema (which may also contain application objects).
   WITH application_schemas AS (
     SELECT n.oid, n.nspname FROM pg_catalog.pg_namespace AS n
     WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
@@ -30,16 +31,7 @@ BEGIN
   ),
   exposed AS (
     SELECT pg_catalog.format('%I.*', n.nspname) AS name,
-      'schema USAGE' AS kind, false AS security_definer
-    FROM application_schemas AS n
-    WHERE n.nspname = 'public'
-      AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
-      AND NOT EXISTS (
-        SELECT 1 FROM extension_objects AS e
-        WHERE e.classid = 'pg_catalog.pg_namespace'::pg_catalog.regclass AND e.objid = n.oid
-      )
-    UNION ALL
-    SELECT pg_catalog.format('%I.*', n.nspname), 'schema CREATE', false
+      'schema CREATE' AS kind, false AS security_definer
     FROM application_schemas AS n
     WHERE pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'CREATE')
       AND NOT EXISTS (
@@ -72,7 +64,6 @@ BEGIN
     FROM pg_catalog.pg_proc AS p
     JOIN application_schemas AS n ON n.oid = p.pronamespace
     WHERE p.oid <> _snapshot
-      AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
       AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE')
       AND NOT EXISTS (
         SELECT 1 FROM extension_objects AS e

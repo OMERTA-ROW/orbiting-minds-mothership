@@ -111,13 +111,81 @@ test(
         sql(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;`);
       }
       sql(`
-        CREATE FUNCTION public.reader_public_probe() RETURNS text
-          LANGUAGE sql AS $$ SELECT 'fixture-public-probe'::text $$;
-        CREATE FUNCTION public.reader_definer_probe() RETURNS bigint
-          LANGUAGE sql SECURITY DEFINER SET search_path = ''
-          AS $$ SELECT pg_catalog.count(*) FROM public.omni_spend_ledger $$;
-        GRANT EXECUTE ON FUNCTION public.reader_public_probe(), public.reader_definer_probe()
-          TO PUBLIC;
+        CREATE TYPE public.app_role AS ENUM ('owner', 'admin', 'tester');
+        CREATE FUNCTION public.caller_role() RETURNS public.app_role
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+          AS $$ SELECT 'owner'::public.app_role $$;
+        CREATE FUNCTION public.claude_estimate_cents(integer, integer, numeric, numeric)
+          RETURNS integer LANGUAGE sql IMMUTABLE SET search_path = ''
+          AS $$ SELECT ceil(($1::numeric * $3 + $2::numeric * $4) / 1000000)::integer $$;
+        CREATE FUNCTION public.has_role(uuid, public.app_role) RETURNS boolean
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public
+          AS $$ SELECT $1 IS NOT NULL AND $2 = 'owner'::public.app_role $$;
+
+        CREATE TABLE public.directory_trigger_fixture(
+          id text PRIMARY KEY, website_status text, website_checked_at timestamptz,
+          updated_at timestamptz
+        );
+        CREATE FUNCTION public.evolution_directory_touch() RETURNS trigger
+          LANGUAGE plpgsql SET search_path = '' AS $$
+          BEGIN
+            NEW.updated_at := pg_catalog.now();
+            NEW.website_status := NULL;
+            NEW.website_checked_at := NULL;
+            RETURN NEW;
+          END $$;
+        CREATE TRIGGER evolution_directory_touch BEFORE INSERT OR UPDATE
+          ON public.directory_trigger_fixture FOR EACH ROW
+          EXECUTE FUNCTION public.evolution_directory_touch();
+
+        CREATE TABLE public.cloud_trigger_fixture(
+          id text PRIMARY KEY, status text, checked_at timestamptz, detail text
+        );
+        CREATE FUNCTION public.evolution_cloud_label_reset() RETURNS trigger
+          LANGUAGE plpgsql SET search_path = '' AS $$
+          BEGIN
+            NEW.status := 'not_checked'; NEW.checked_at := NULL; NEW.detail := NULL;
+            RETURN NEW;
+          END $$;
+        CREATE TRIGGER evolution_cloud_label_reset BEFORE UPDATE
+          ON public.cloud_trigger_fixture FOR EACH ROW
+          EXECUTE FUNCTION public.evolution_cloud_label_reset();
+
+        CREATE TABLE public.treasury_trigger_fixture(
+          id text PRIMARY KEY, status text NOT NULL, payload text NOT NULL
+        );
+        CREATE FUNCTION public.evolution_treasury_journal_guard() RETURNS trigger
+          LANGUAGE plpgsql SET search_path = '' AS $$
+          BEGIN
+            IF OLD.status <> 'pending' OR NEW.payload IS DISTINCT FROM OLD.payload
+               OR NEW.status NOT IN ('posted', 'cancelled') THEN
+              RAISE EXCEPTION 'fixture treasury guard fired';
+            END IF;
+            RETURN NEW;
+          END $$;
+        CREATE TRIGGER evolution_treasury_journal_guard BEFORE UPDATE
+          ON public.treasury_trigger_fixture FOR EACH ROW
+          EXECUTE FUNCTION public.evolution_treasury_journal_guard();
+
+        CREATE TABLE public.neuro_trigger_fixture(id text PRIMARY KEY);
+        CREATE FUNCTION public.neuro_immutable() RETURNS trigger
+          LANGUAGE plpgsql SET search_path = '' AS $$
+          BEGIN RAISE EXCEPTION 'fixture neuro immutable fired'; END $$;
+        CREATE TRIGGER neuro_immutable BEFORE UPDATE OR DELETE
+          ON public.neuro_trigger_fixture FOR EACH ROW EXECUTE FUNCTION public.neuro_immutable();
+
+        CREATE TABLE public.append_only_trigger_fixture(id text PRIMARY KEY);
+        CREATE FUNCTION public.omni_append_only() RETURNS trigger
+          LANGUAGE plpgsql SET search_path = '' AS $$
+          BEGIN RAISE EXCEPTION 'fixture append-only fired'; END $$;
+        CREATE TRIGGER omni_append_only BEFORE UPDATE OR DELETE
+          ON public.append_only_trigger_fixture FOR EACH ROW EXECUTE FUNCTION public.omni_append_only();
+
+        GRANT SELECT, INSERT, UPDATE, DELETE ON
+          public.directory_trigger_fixture, public.cloud_trigger_fixture,
+          public.treasury_trigger_fixture, public.neuro_trigger_fixture,
+          public.append_only_trigger_fixture TO anon, authenticated, service_role;
+
         CREATE FUNCTION public.reader_extension_probe() RETURNS integer
           LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$;
         ALTER EXTENSION plpgsql ADD FUNCTION public.reader_extension_probe();
@@ -133,6 +201,10 @@ test(
       `);
       const migration = fs.readFileSync(
         "drizzle/migrations/0083_omni_staging_controls_snapshot.sql",
+        "utf8",
+      );
+      const hardening = fs.readFileSync(
+        "drizzle/migrations/0084_public_function_execute_hardening.sql",
         "utf8",
       );
       const activation = fs.readFileSync(
@@ -166,31 +238,165 @@ test(
         },
       );
 
-      await t.test("manual activation lists every public exposure and grants nothing", () => {
+      await t.test("pre-hardening activation lists all eight production exposures", () => {
         const before = publicAcls();
         const refusal = sql(activation, /activation refused: exposed application privileges/);
-        assert.match(refusal, /public\.\* \| kind=schema USAGE \| SECURITY DEFINER=no/);
-        assert.match(
-          refusal,
-          /public\.reader_public_probe\(\) \| kind=function \| SECURITY DEFINER=no/,
-        );
-        assert.match(
-          refusal,
-          /public\.reader_definer_probe\(\) \| kind=function \| SECURITY DEFINER=yes/,
-        );
+        for (const pattern of [
+          /public\.caller_role\(\)/,
+          /public\.claude_estimate_cents\(integer, integer, numeric, numeric\)/,
+          /public\.evolution_cloud_label_reset\(\)/,
+          /public\.evolution_directory_touch\(\)/,
+          /public\.evolution_treasury_journal_guard\(\)/,
+          /public\.has_role\(uuid, app_role\)/,
+          /public\.neuro_immutable\(\)/,
+          /public\.omni_append_only\(\)/,
+        ])
+          assert.match(refusal, pattern);
         assert.doesNotMatch(
           refusal,
           /pg_catalog\.|fixture_extension\.|public\.reader_extension_probe/,
         );
-        assert.equal(refusal.split("\n").filter((line) => line.includes("| kind=")).length, 3);
+        assert.equal(refusal.split("\n").filter((line) => line.includes("| kind=")).length, 8);
         assert.equal(publicAcls(), before);
         assert.equal(activated(), "f");
         sql("SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;", false);
       });
 
-      // This is a disposable database's pre-existing policy, not migration remediation.
-      sql(`REVOKE USAGE ON SCHEMA public FROM PUBLIC;
-        GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;`);
+      await t.test("hardening changes only the eight routine ACLs", () => {
+        const schemaAcl = sql(
+          "SELECT nspacl::text FROM pg_catalog.pg_namespace WHERE nspname='public';",
+        );
+        const tableAcls = sql(`SELECT c.relname, c.relacl::text FROM pg_catalog.pg_class AS c
+          JOIN pg_catalog.pg_namespace AS n ON n.oid=c.relnamespace
+          WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f') ORDER BY c.relname;`);
+        assert.doesNotMatch(hardening, /RAISE/i);
+        sql(hardening);
+        assert.equal(
+          sql("SELECT nspacl::text FROM pg_catalog.pg_namespace WHERE nspname='public';"),
+          schemaAcl,
+        );
+        assert.equal(
+          sql(`SELECT c.relname, c.relacl::text FROM pg_catalog.pg_class AS c
+            JOIN pg_catalog.pg_namespace AS n ON n.oid=c.relnamespace
+            WHERE n.nspname='public' AND c.relkind IN ('r','p','v','m','f') ORDER BY c.relname;`),
+          tableAcls,
+        );
+      });
+
+      await t.test("app roles retain calls and trigger behavior", () => {
+        const identities = [
+          "public.caller_role()",
+          "public.claude_estimate_cents(integer,integer,numeric,numeric)",
+          "public.evolution_cloud_label_reset()",
+          "public.evolution_directory_touch()",
+          "public.evolution_treasury_journal_guard()",
+          "public.has_role(uuid,public.app_role)",
+          "public.neuro_immutable()",
+          "public.omni_append_only()",
+        ];
+        for (const role of ["anon", "authenticated", "service_role"]) {
+          for (const identity of identities)
+            assert.equal(
+              sql(`SELECT pg_catalog.has_function_privilege('${role}', '${identity}', 'EXECUTE');`),
+              "t",
+              `${role} ${identity}`,
+            );
+          assert.equal(sql(`SET ROLE ${role}; SELECT public.caller_role();`), "owner");
+          assert.equal(
+            sql(`SET ROLE ${role}; SELECT public.claude_estimate_cents(1000, 1000, 10, 20);`),
+            "1",
+          );
+          assert.equal(
+            sql(`SET ROLE ${role}; SELECT public.has_role(
+              '00000000-0000-0000-0000-000000000001', 'owner');`),
+            "t",
+          );
+
+          sql(`SET ROLE ${role}; INSERT INTO public.directory_trigger_fixture
+            VALUES ('${role}', 'checked', pg_catalog.now(), NULL);`);
+          assert.equal(
+            sql(`SELECT website_status IS NULL AND website_checked_at IS NULL
+              AND updated_at IS NOT NULL FROM public.directory_trigger_fixture
+              WHERE id='${role}';`),
+            "t",
+          );
+          sql(`SET ROLE ${role}; INSERT INTO public.cloud_trigger_fixture
+            VALUES ('${role}', 'checked', pg_catalog.now(), 'old');
+            UPDATE public.cloud_trigger_fixture SET detail='new' WHERE id='${role}';`);
+          assert.equal(
+            sql(`SELECT status='not_checked' AND checked_at IS NULL AND detail IS NULL
+              FROM public.cloud_trigger_fixture WHERE id='${role}';`),
+            "t",
+          );
+          sql(`SET ROLE ${role}; INSERT INTO public.treasury_trigger_fixture
+            VALUES ('${role}', 'pending', 'fixed');
+            UPDATE public.treasury_trigger_fixture SET status='posted' WHERE id='${role}';`);
+          sql(
+            `SET ROLE ${role}; UPDATE public.treasury_trigger_fixture
+              SET payload='changed' WHERE id='${role}';`,
+            /fixture treasury guard fired/,
+          );
+          sql(`SET ROLE ${role}; INSERT INTO public.neuro_trigger_fixture VALUES ('${role}');`);
+          sql(
+            `SET ROLE ${role}; UPDATE public.neuro_trigger_fixture SET id=id WHERE id='${role}';`,
+            /fixture neuro immutable fired/,
+          );
+          sql(
+            `SET ROLE ${role}; INSERT INTO public.append_only_trigger_fixture VALUES ('${role}');`,
+          );
+          sql(
+            `SET ROLE ${role}; DELETE FROM public.append_only_trigger_fixture WHERE id='${role}';`,
+            /fixture append-only fired/,
+          );
+        }
+      });
+
+      await t.test("reader inherits public USAGE but cannot call any hardened routine", () => {
+        const calls = [
+          ["public.caller_role()", "SELECT public.caller_role()"],
+          [
+            "public.claude_estimate_cents(integer,integer,numeric,numeric)",
+            "SELECT public.claude_estimate_cents(1,1,1,1)",
+          ],
+          ["public.evolution_cloud_label_reset()", "SELECT public.evolution_cloud_label_reset()"],
+          ["public.evolution_directory_touch()", "SELECT public.evolution_directory_touch()"],
+          [
+            "public.evolution_treasury_journal_guard()",
+            "SELECT public.evolution_treasury_journal_guard()",
+          ],
+          [
+            "public.has_role(uuid,public.app_role)",
+            "SELECT public.has_role('00000000-0000-0000-0000-000000000001','owner')",
+          ],
+          ["public.neuro_immutable()", "SELECT public.neuro_immutable()"],
+          ["public.omni_append_only()", "SELECT public.omni_append_only()"],
+        ];
+        assert.equal(
+          sql("SELECT pg_catalog.has_schema_privilege('omni_controls_reader','public','USAGE');"),
+          "t",
+        );
+        for (const [identity, call] of calls) {
+          assert.equal(
+            sql(`SELECT pg_catalog.has_function_privilege(
+              'omni_controls_reader', '${identity}', 'EXECUTE');`),
+            "f",
+            identity,
+          );
+          sql(`SET ROLE omni_controls_reader; ${call};`, false);
+        }
+      });
+
+      await t.test("activation refuses any other PUBLIC-executable function", () => {
+        sql(`CREATE FUNCTION public.unexpected_public_probe() RETURNS integer
+          LANGUAGE sql AS $$ SELECT 1 $$;`);
+        const refusal = sql(activation, /activation refused: exposed application privileges/);
+        assert.match(
+          refusal,
+          /public\.unexpected_public_probe\(\) \| kind=function \| SECURITY DEFINER=no/,
+        );
+        assert.equal(activated(), "f");
+        sql("DROP FUNCTION public.unexpected_public_probe();");
+      });
 
       await t.test(
         "manual activation reports all schema, table and routine exposures, excluding extension members",
@@ -249,53 +455,21 @@ test(
         },
       );
 
-      await t.test(
-        "only clean manual activation lets authenticator select the snapshot role",
-        () => {
-          const before = publicAcls();
-          sql(activation);
-          assert.equal(publicAcls(), before, "activation must not change existing public ACLs");
-          assert.equal(activated(), "t");
-          assert.deepEqual(
-            JSON.parse(
-              sql(`SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;
+      await t.test("production-shaped fixture activates with inherited public USAGE", () => {
+        const before = publicAcls();
+        sql(activation);
+        assert.equal(publicAcls(), before, "activation must not change existing public ACLs");
+        assert.equal(activated(), "t");
+        assert.deepEqual(
+          JSON.parse(
+            sql(`SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;
             SELECT omni_controls.omni_staging_controls_snapshot();`),
-            ),
-            read(),
-          );
-          for (const role of ["anon", "authenticated", "service_role"])
-            sql(`SET SESSION AUTHORIZATION ${role}; SET ROLE omni_controls_reader;`, false);
-        },
-      );
-
-      await t.test(
-        "reader cannot invoke PUBLIC-executable or SECURITY DEFINER public functions",
-        () => {
-          for (const name of ["reader_public_probe", "reader_definer_probe"]) {
-            assert.equal(
-              sql(`SELECT pg_catalog.has_function_privilege(
-              'omni_controls_reader', 'public.${name}()', 'EXECUTE');`),
-              "t",
-              "PUBLIC EXECUTE remains untouched; schema USAGE must block invocation",
-            );
-            sql(`SET ROLE omni_controls_reader; SELECT public.${name}();`, false);
-          }
-          assert.equal(
-            sql(
-              "SELECT pg_catalog.has_schema_privilege('omni_controls_reader', 'public', 'USAGE');",
-            ),
-            "f",
-          );
-          for (const role of ["anon", "authenticated", "service_role"]) {
-            assert.equal(
-              sql(`SET ROLE ${role}; SELECT public.reader_public_probe();`),
-              "fixture-public-probe",
-            );
-            assert.equal(sql(`SET ROLE ${role}; SELECT public.reader_definer_probe();`), "0");
-            sql(`SET ROLE ${role}; SELECT * FROM public.omni_spend_ledger;`, false);
-          }
-        },
-      );
+          ),
+          read(),
+        );
+        for (const role of ["anon", "authenticated", "service_role"])
+          sql(`SET SESSION AUTHORIZATION ${role}; SET ROLE omni_controls_reader;`, false);
+      });
 
       await t.test(
         "reader can call only the snapshot application RPC, not access any app table",

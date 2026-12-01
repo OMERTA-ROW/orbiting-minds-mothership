@@ -589,6 +589,13 @@
       "when": 1796119200000,
       "tag": "0083_omni_staging_controls_snapshot",
       "breakpoints": true
+    },
+    {
+      "idx": 84,
+      "version": "7",
+      "when": 1796122800000,
+      "tag": "0084_public_function_execute_hardening",
+      "breakpoints": true
     }
   ]
 }
