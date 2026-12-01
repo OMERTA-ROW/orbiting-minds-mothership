@@ -178,6 +178,8 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workersJob, /- os: ubuntu-26\.04\n\s+coreutils: uutils/);
   assert.match(workersJob, /does not match executable name/);
   assert.match(workersJob, /require_no_worker_apparmor_events/);
+  assert.match(workersJob, /SMOKE_AUDIT_CURSOR/);
+  assert.match(workersJob, /unexpected_smoke_events/);
   assert.match(workersJob, /HOST_HOSTNAME/);
   assert.match(workersJob, /CapEff:\[\[:space:\]\]\+0\+\$/);
   assert.match(workflow, /worker_uid="\$\(\(21000 \+ \${slot#ci}\)\)"/);
