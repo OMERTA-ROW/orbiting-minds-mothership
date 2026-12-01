@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createLeasedSessionWorkspace } from "../services/omni-sandbox/leased-worker.mjs";
@@ -16,7 +17,11 @@ test(
     assert.equal(process.platform, "linux");
     const uid = process.getuid();
     const gid = process.getgid();
-    assert.ok(uid > 0 && gid === uid);
+    assert.ok(uid > 0);
+    assert.ok(gid > 0);
+    // The worker's GID is its account's real primary GID, which need not equal its UID.
+    assert.equal(os.userInfo().uid, uid);
+    assert.equal(gid, os.userInfo().gid);
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
@@ -64,6 +69,7 @@ test(
         parent,
         jobId: randomUUID(),
         uid,
+        gid,
         limits: { memoryMb: 128, maxProcesses: 32 },
         command: [
           "set -eu",
@@ -142,11 +148,24 @@ test(
           parent,
           jobId: randomUUID(),
           uid: uid + 1,
+          gid,
           work,
           limits: { memoryMb: 128, maxProcesses: 32 },
           command: "true",
         }),
         /cannot select a different host UID/,
+      );
+      await assert.rejects(
+        startWorkspaceCommand({
+          parent,
+          jobId: randomUUID(),
+          uid,
+          gid: gid + 1,
+          work,
+          limits: { memoryMb: 128, maxProcesses: 32 },
+          command: "true",
+        }),
+        /cannot select a different host GID/,
       );
     } finally {
       await session.end();

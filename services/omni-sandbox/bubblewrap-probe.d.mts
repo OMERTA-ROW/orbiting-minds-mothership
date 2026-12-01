@@ -11,6 +11,7 @@ export function interpretProbe(input: {
 export function bubblewrapHealthProbe(input: {
   parent: string;
   uid: number;
+  gid: number;
   limits: any;
   start?: (opts: any) => Promise<any>;
   timeoutMs?: number;

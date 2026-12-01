@@ -88,6 +88,7 @@ export function interpretProbe({ exitCode, stdout, serviceUid, serviceNamespaces
 export async function bubblewrapHealthProbe({
   parent,
   uid,
+  gid,
   limits,
   start = startWorkspaceCommand,
   timeoutMs = 4000,
@@ -109,6 +110,7 @@ export async function bubblewrapHealthProbe({
       jobId: randomUUID(),
       work,
       uid,
+      gid,
       limits,
       command: PROBE_SCRIPT,
       ephemeral: true,

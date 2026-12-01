@@ -292,6 +292,8 @@ jobs:
             --setenv="OMNI_SANDBOX_ROOT=$workspace_root/root" \
             --setenv=OMNI_SANDBOX_CLIENT_ID=mothership-test \
             --setenv=OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+            --setenv=OMNI_SANDBOX_UID_BASE=20000 \
+            --setenv=OMNI_SANDBOX_GID_BASE=19000 \
             --setenv=OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
             --setenv=OMNI_REPO_ALLOWLIST=example/allowed \
             --setenv=OPENAI_API_KEY=sk-test-not-real-key-0000000000 \
@@ -323,6 +325,8 @@ jobs:
               exit 1
             }
           sudo env "PATH=$PATH" OMNI_WORKSPACE_HISTORICAL_TEST=1 \
+            OMNI_WORKSPACE_TEST_UID_BASE=20000 \
+            OMNI_WORKSPACE_TEST_GID_BASE=19000 \
             OMNI_WORKSPACE_TEST_ORIGIN=http://127.0.0.1:18791 \
             OMNI_WORKSPACE_TEST_ROOT="$workspace_root" \
             bun run test src/test/omni-sandbox-supervisor.test.ts || {
@@ -390,10 +394,15 @@ jobs:
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /run/systemd/system/
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
           for slot in ci1 ci2; do
-            worker_id="$((21000 + ${slot#ci}))"
-            sudo groupadd --gid "$worker_id" "omni-worker-$slot"
-            sudo useradd --uid "$worker_id" --gid "$worker_id" \
+            # UID and primary GID deliberately differ (as on staging, e.g. 993/979).
+            worker_uid="$((21000 + ${slot#ci}))"
+            worker_gid="$((20900 + ${slot#ci}))"
+            sudo groupadd --gid "$worker_gid" "omni-worker-$slot"
+            sudo useradd --uid "$worker_uid" --gid "$worker_gid" \
               --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
+            test "$(id -u "omni-worker-$slot")" = "$worker_uid"
+            test "$(id -g "omni-worker-$slot")" = "$worker_gid"
+            test "$(id -u "omni-worker-$slot")" != "$(id -g "omni-worker-$slot")"
             printf 'PORT=1880%s\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' "${slot#ci}" \
               | sudo tee "/etc/omni-workspace/worker-$slot.env" >/dev/null
             sudo chmod 0600 "/etc/omni-workspace/worker-$slot.env"
@@ -555,6 +564,7 @@ jobs:
                 --env OMNI_SANDBOX_ROOT=/tmp/omni-fixture/root \
                 --env OMNI_SANDBOX_CLIENT_ID=mothership-test \
                 --env OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+                --env OMNI_SANDBOX_GID_BASE=19000 \
                 --env OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
                 --env OMNI_REPO_ALLOWLIST=example/allowed \
                 --env OPENAI_API_KEY=sk-test-not-real-key-0000000000 \
@@ -614,7 +624,7 @@ jobs:
           node --test tests/omni-workspace-decision.test.mjs
           node --test tests/omni-workspace-worker-leases.test.mjs
           node --test tests/omni-leased-watchdog-session.test.mjs
-          bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts
+          bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04
