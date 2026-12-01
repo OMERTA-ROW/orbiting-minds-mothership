@@ -792,20 +792,11 @@ test(
 
       const ownerId = randomUUID();
       const otherId = randomUUID();
-      sql(`CREATE SCHEMA auth;
-        GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
-        CREATE TABLE auth.users(id uuid PRIMARY KEY, email_confirmed_at timestamptz);
+      sql(`CREATE TABLE auth.users(id uuid PRIMARY KEY, email_confirmed_at timestamptz);
         INSERT INTO auth.users VALUES('${ownerId}',now()),('${otherId}',now());
-        CREATE TABLE public.user_roles(user_id uuid, role text);
+        CREATE TABLE public.user_roles(user_id uuid, role public.app_role);
         INSERT INTO public.user_roles VALUES('${ownerId}','owner');
-        CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
-          SELECT NULLIF(pg_catalog.current_setting('request.jwt.claim.sub',true),'')::uuid
-        $$;
-        CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$
-          SELECT pg_catalog.jsonb_build_object('aal',
-            pg_catalog.current_setting('request.jwt.claim.aal',true))
-        $$;
-        CREATE FUNCTION public.has_role(_user uuid, _role text) RETURNS boolean
+        CREATE OR REPLACE FUNCTION public.has_role(_user uuid, _role public.app_role) RETURNS boolean
           LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
           SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user AND role=_role)
         $$;
@@ -817,7 +808,9 @@ test(
       );
       for (const name of ["is_razul_owner", "assert_razul_owner"]) {
         const definition = ownerSource.match(
-          new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\(\\)[\\s\\S]*?\\$\\$;`),
+          new RegExp(
+            `CREATE OR REPLACE FUNCTION public\\.${name}\\(\\)[\\s\\S]*?GRANT EXECUTE ON FUNCTION public\\.${name}\\(\\) TO authenticated;`,
+          ),
         );
         assert.ok(definition, name);
         sql(definition[0]);
@@ -831,8 +824,8 @@ test(
       sql(activation);
       const caller = (text, id = ownerId, aal = "aal2", allowed = true) =>
         sql(
-          `SET ROLE authenticated; SET "request.jwt.claim.sub"='${id}';
-         SET "request.jwt.claim.aal"='${aal}'; ${text}`,
+          `SET ROLE authenticated;
+         SET request.jwt.claims='${JSON.stringify({ sub: id, role: "authenticated", aal })}'; ${text}`,
           allowed,
         );
       const check = () => {
