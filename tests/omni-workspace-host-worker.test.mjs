@@ -25,14 +25,29 @@ test(
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
-    if (process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1") {
-      const foreignPid = Number(process.env.OMNI_FOREIGN_PID);
+    const foreignPid = Number(process.env.OMNI_FOREIGN_PID ?? "0");
+    // The first CI pass loads the profiles in complain mode, where even explicitly denied
+    // operations are logged as ALLOWED. Probes that exercise a denial therefore run only in
+    // the enforcing pass, where explicit deny rules are silent.
+    const enforcing = process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1";
+    if (enforcing) {
       assert.ok(Number.isSafeInteger(foreignPid) && foreignPid > 1);
+      // The worker sees a full procfs (no ProtectProc=invisible), so the foreign process is
+      // visible and AppArmor's explicit deny, not hiding, must refuse its command and environment.
+      assert.ok(fs.existsSync(`/proc/${foreignPid}`));
       for (const leaf of ["cmdline", "environ"])
         assert.throws(
           () => fs.readFileSync(`/proc/${foreignPid}/${leaf}`),
-          (error) => error?.code === "EACCES" || error?.code === "ENOENT",
+          (error) => error?.code === "EACCES",
         );
+      for (const tunable of ["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"])
+        assert.throws(
+          () => fs.writeFileSync(`/proc/sys/${tunable}`, "1"),
+          (error) => ["EACCES", "EPERM", "EROFS"].includes(error?.code),
+        );
+      // Without ProtectHostname=, the worker shares the host UTS namespace; it still cannot
+      // change the host's hostname (the kernel/hostname write above fails, and CI compares the
+      // runner's hostname before and after).
     }
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
     fs.mkdirSync(`${parent}/manager`);
@@ -83,8 +98,45 @@ test(
           "echo LOOPBACK_READY",
           "echo NOOP_PAYLOAD_EXECUTED",
           `test ! -e /proc/${process.pid}`,
+          ...(foreignPid > 1 ? [`test ! -e /proc/${foreignPid}`] : []),
           'test "$(readlink /proc/1/ns/pid)" = "$(readlink /proc/self/ns/pid)"',
           "echo PID_NAMESPACE_PROC_ISOLATED",
+          // A real procfs for the job's own PID namespace: every visible PID belongs to the job.
+          'job_pid_ns="$(readlink /proc/self/ns/pid)"',
+          'for entry in /proc/[0-9]*; do ns="$(readlink "$entry/ns/pid" 2>/dev/null || true)"; if [ -n "$ns" ] && [ "$ns" != "$job_pid_ns" ]; then exit 82; fi; done',
+          'test "$(ls -d /proc/[0-9]* | wc -l)" -lt 16',
+          "echo JOB_SEES_ONLY_OWN_PIDS",
+          // /proc/self is each process's own entry, as uutils coreutils requires.
+          "[[ /proc/self -ef /proc/$$ ]]",
+          "[[ /proc/self/exe -ef /usr/bin/bash ]]",
+          'test "$(readlink /proc/self/exe)" = "$(readlink -f /usr/bin/readlink)"',
+          'case "$(ls -l /proc/self/exe)" in *" -> $(readlink -f /usr/bin/ls)") ;; *) exit 81 ;; esac',
+          "mkfifo /tmp/full-pipe",
+          "exec 3<>/tmp/full-pipe",
+          "timeout 1 cat /dev/zero >&3 || true",
+          ...[
+            ["id", "/usr/bin/id -u"],
+            ["ls", "/usr/bin/ls /work"],
+            ["bash", "/usr/bin/bash --noprofile --norc -c 'echo blocked'"],
+          ].map(
+            ([util, launch]) =>
+              `want="$(readlink -f /usr/bin/${util})"; ${launch} >&3 & child=$!; seen=""; ` +
+              `for attempt in $(seq 1 250); do seen="$(readlink /proc/$child/exe 2>/dev/null || true)"; ` +
+              `if [ "$seen" = "$want" ]; then break; fi; sleep 0.02; done; ` +
+              `kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; ` +
+              `test "$seen" = "$want"; echo "RUNNING_EXE_MATCHES ${util}"`,
+          ),
+          "exec 3>&-",
+          "echo PROC_SELF_EXE_MATCHES",
+          ...(enforcing
+            ? [
+                ...["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"].map(
+                  (tunable) => `if (printf 1 > /proc/sys/${tunable}) 2>/dev/null; then exit 83; fi`,
+                ),
+                "if (printf h > /proc/sysrq-trigger) 2>/dev/null; then exit 84; fi",
+                "echo PROC_SYS_WRITE_REFUSED",
+              ]
+            : []),
           "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status",
           "grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/self/status",
           "echo PAYLOAD_CAPABILITIES_DROPPED",
@@ -95,10 +147,13 @@ test(
           'echo "net=$(readlink /proc/self/ns/net)"',
           'echo "mnt=$(readlink /proc/self/ns/mnt)"',
           "env",
-          ...["127.0.0.1/18801", "169.254.169.254/80", "10.0.0.1/80", "1.1.1.1/443"].map(
-            (address) =>
-              `if timeout 1 bash -c 'exec 3<>/dev/tcp/${address}' 2>/dev/null; then exit 77; else echo NETWORK_BLOCKED; fi`,
-          ),
+          // The job's network namespace has only loopback and no routes except via loopback. (Socket probes are not
+          // used: AppArmor audits its explicit inet/inet6 deny, and the job must log no events.)
+          'test "$(ip -o link show | wc -l)" = 1',
+          "ip -o link show | grep -q ': lo:'",
+          'test -z "$(ip -4 route show | grep -vE "dev lo( |$)")"',
+          'test -z "$(ip -6 route show | grep -vE "dev lo( |$)")"',
+          "echo NETWORK_BLOCKED",
           "printf WORKER_ISOLATED",
         ].join("; "),
       });
@@ -114,7 +169,17 @@ test(
       control.child.stderr.on("data", (chunk) => {
         stderr += chunk;
       });
-      assert.equal((await completed).code, 0, stderr);
+      // Any mount over part of the worker's /proc makes the kernel refuse the job's fresh
+      // procfs as "too revealing"; name them if that happens.
+      const procOvermounts = fs
+        .readFileSync("/proc/self/mountinfo", "utf8")
+        .split("\n")
+        .filter((line) => /^\S+ \S+ \S+ \S+ \/proc(\/|\s)/.test(line));
+      assert.equal(
+        (await completed).code,
+        0,
+        `${stderr}\nworker /proc mounts:\n${procOvermounts.join("\n")}`,
+      );
       const lines = stdout.trim().split("\n");
       assert.equal(Number(lines[0]), uid);
       assert.equal(Number(lines[1]), gid);
@@ -127,6 +192,11 @@ test(
       assert.ok(lines.includes("LOOPBACK_READY"));
       assert.ok(lines.includes("NOOP_PAYLOAD_EXECUTED"));
       assert.ok(lines.includes("PID_NAMESPACE_PROC_ISOLATED"));
+      assert.ok(lines.includes("JOB_SEES_ONLY_OWN_PIDS"));
+      for (const util of ["id", "ls", "bash"])
+        assert.ok(lines.includes(`RUNNING_EXE_MATCHES ${util}`), util);
+      assert.ok(lines.includes("PROC_SELF_EXE_MATCHES"));
+      if (enforcing) assert.ok(lines.includes("PROC_SYS_WRITE_REFUSED"));
       assert.ok(lines.includes("PAYLOAD_CAPABILITIES_DROPPED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
@@ -139,7 +209,7 @@ test(
         .filter((name) => !["pid", "net", "mnt"].includes(name));
       for (const name of environment)
         assert.ok(["PATH", "HOME", "LANG", "TERM", "PWD", "SHLVL", "_"].includes(name), name);
-      assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, 4);
+      assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, 1);
       assert.equal(lines.at(-1), "WORKER_ISOLATED");
       assert.equal(fs.statSync(path.join(work, "identity-proof")).uid, uid);
       assert.equal(fs.statSync(path.join(work, "identity-proof")).gid, gid);

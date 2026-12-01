@@ -65,8 +65,23 @@ startup.
 `ProcSubset=pid` is deliberately not set. The disposable host test showed that Node starts
 with it, but Bubblewrap 0.6.1 must read `/proc/sys/kernel/overflowuid` before creating the job
 namespace; the pid-only proc mount hides that file and prevents every job from launching.
-`ProtectProc=invisible` remains enabled, and CI launches the real worker and Bubblewrap job
-under the packaged unit.
+Each job gets a real procfs for its own PID namespace (`bwrap --unshare-pid --proc /proc`), so
+`/proc/self` is always the calling process. The former subset layout bound one process's entry as
+`/proc/1` with `/proc/self -> 1`, which made every other process in the job see the wrong
+`/proc/self/exe`. Ubuntu's uutils coreutils refuses to run in that case ("Requested utility `id`
+does not match executable name: /usr/bin/bash").
+
+The kernel refuses a fresh procfs mount as "too revealing" when the worker's own `/proc` is
+clipped or overmounted, so the unit no longer sets `ProtectProc=invisible`,
+`ProtectKernelTunables=yes`, `ProtectKernelLogs=yes` or `ProtectHostname=yes`. The last one
+bind-mounts `/proc/sys/kernel/{hostname,domainname}` read-only, which alone blocks the mount.
+The worker has an empty capability bounding set, so it still cannot change the host's
+hostname; CI checks this. AppArmor compensates for the rest. The host profile keeps owner-only `/proc/<pid>`
+reads and explicitly denies every process's `cmdline` and `environ`. Both profiles deny writes to
+`/proc/sys/**`, `/proc/sysrq-trigger` and `/sys/kernel/**`, and deny `/proc/{kcore,kmsg,keys}`.
+The only procfs mount allowed is a fresh `proc` at `/newroot/proc/`. CI launches the real
+worker and Bubblewrap job under the packaged unit on Ubuntu 24.04 (GNU coreutils) and Ubuntu 26.04
+(Ubuntu's uutils coreutils, including a negative control that reproduces the old failure).
 
 No `SystemCallFilter` is applied to the parent service in this step. Bubblewrap requires a
 carefully versioned set of namespace and filesystem syscalls including `clone`/`clone3`,

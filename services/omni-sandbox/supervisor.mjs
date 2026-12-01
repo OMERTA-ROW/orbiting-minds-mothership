@@ -62,33 +62,6 @@ export async function startWorkspaceCommand({
     maxProcesses: limits.maxProcesses,
   });
   const dropPrivileges = process.getuid?.() === 0 ? workerPrivilegeDrop({ uid, gid }) : [];
-  const procMount = fs
-    .readFileSync("/proc/self/mountinfo", "utf8")
-    .split("\n")
-    .find((line) => line.split(" ")[4] === "/proc");
-  if (!procMount) throw new Error("Could not resolve the worker procfs mount flags.");
-  const procFields = procMount.split(" ");
-  const separator = procFields.indexOf("-");
-  const procSuperOptions = new Set(procFields[separator + 3].split(","));
-  const needsSubsetProc =
-    procSuperOptions.has("hidepid=invisible") || procSuperOptions.has("hidepid=2");
-  const procArguments = needsSubsetProc
-    ? [
-        "--dir",
-        "/proc",
-        "--ro-bind",
-        "/proc/self",
-        "/proc/1",
-        "--symlink",
-        "1",
-        "/proc/self",
-        ...["cpuinfo", "filesystems", "meminfo", "stat", "uptime", "version"].flatMap((leaf) => [
-          "--ro-bind",
-          `/proc/${leaf}`,
-          `/proc/${leaf}`,
-        ]),
-      ]
-    : ["--proc", "/proc"];
   const payloadArguments = ["/bin/bash", "--noprofile", "--norc", "-c", command];
   const argv = [
     ...dropPrivileges,
@@ -102,7 +75,6 @@ export async function startWorkspaceCommand({
     "ALL",
     "--die-with-parent",
     "--new-session",
-    ...(needsSubsetProc ? ["--as-pid-1"] : []),
     "--ro-bind",
     "/usr",
     "/usr",
@@ -118,7 +90,9 @@ export async function startWorkspaceCommand({
     "--symlink",
     "usr/lib64",
     "/lib64",
-    ...procArguments,
+    // A real procfs for the job's own PID namespace: /proc/self is each process's own entry.
+    "--proc",
+    "/proc",
     "--dev",
     "/dev",
     "--tmpfs",
