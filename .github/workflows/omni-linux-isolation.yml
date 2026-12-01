@@ -698,7 +698,7 @@ jobs:
           # Cleanup always runs: no drop-in, control dir or root work dir remains.
           test ! -e /run/systemd/system/omni-workspace@1.service.d/zz-omni-step2-gate.conf
           test -z "$(sudo find /var/lib/omni-workspace-1 -maxdepth 1 -name '.gate4-control-*')"
-          test -z "$(sudo find /run -maxdepth 1 -name 'omni-step2-gate.*')"
+          test -z "$(sudo find /opt -maxdepth 1 -name 'omni-step2-gate.*')"
           if systemctl show omni-workspace@1.service -p DropInPaths --value | grep -q zz-omni-step2-gate; then
             echo 'The gate drop-in is still loaded' >&2
             exit 1
@@ -979,6 +979,22 @@ jobs:
           sudo install -m 644 tests/fixtures/omni-leased-{service,coordinator}.mjs /opt/omni-watchdog-fixture/tests/fixtures/
           sudo env PATH="$PATH" OMNI_WORKSPACE_LIFECYCLE_TEST=1 \
             node ./node_modules/vitest/vitest.mjs run tests/omni-workspace-lifecycle-linux.test.mjs
+  controls-snapshot-sql:
+    if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Verify snapshot privileges and worker contract on disposable PostgreSQL only
+        env:
+          OMNI_SNAPSHOT_SQL_TEST: "1"
+        run: node --test tests/omni-staging-snapshot-sql.test.mjs
   activation-sql:
     if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
     runs-on: ubuntu-22.04
