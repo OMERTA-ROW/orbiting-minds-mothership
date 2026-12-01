@@ -86,16 +86,21 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     "PrivateDevices=yes",
     "ProtectKernelModules=yes",
     "ProtectClock=yes",
-    "ProtectHostname=yes",
     "ProtectSystem=strict",
     "NoNewPrivileges=yes",
     "CapabilityBoundingSet=",
     "AppArmorProfile=omni-workspace-host",
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
-  // These make the kernel refuse the job's fresh procfs mount ("mount too revealing");
-  // AppArmor compensates below.
-  for (const setting of ["ProtectProc", "ProtectKernelTunables", "ProtectKernelLogs"])
+  // These clip or overmount the worker's /proc (ProtectHostname=yes bind-mounts
+  // /proc/sys/kernel/{hostname,domainname}), so the kernel refuses the job's fresh procfs
+  // mount as "too revealing". AppArmor and the empty capability set compensate below.
+  for (const setting of [
+    "ProtectProc",
+    "ProtectKernelTunables",
+    "ProtectKernelLogs",
+    "ProtectHostname",
+  ])
     assert.doesNotMatch(unit, new RegExp(`^${setting}=`, "m"));
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
@@ -173,6 +178,7 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   assert.match(workersJob, /- os: ubuntu-26\.04\n\s+coreutils: uutils/);
   assert.match(workersJob, /does not match executable name/);
   assert.match(workersJob, /require_no_worker_apparmor_events/);
+  assert.match(workersJob, /HOST_HOSTNAME/);
   assert.match(workersJob, /CapEff:\[\[:space:\]\]\+0\+\$/);
   assert.match(workflow, /worker_uid="\$\(\(21000 \+ \${slot#ci}\)\)"/);
   assert.match(workflow, /worker_gid="\$\(\(20900 \+ \${slot#ci}\)\)"/);

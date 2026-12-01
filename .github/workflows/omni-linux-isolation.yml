@@ -464,6 +464,7 @@ jobs:
             services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
             services/omni-sandbox/apparmor/omni-workspace-host
           sudo systemctl daemon-reload
+          HOST_HOSTNAME="$(hostname)"
           CLEAN_AUDIT_CURSOR="$(
             sudo journalctl -k -n 0 --show-cursor --no-pager |
               sed -n 's/^-- cursor: //p'
@@ -560,6 +561,9 @@ jobs:
             sudo systemctl stop omni-workspace@ci1.service
           done
           require_no_worker_apparmor_events
+          # The unit no longer sets ProtectHostname=; workers must still not change the host name.
+          test "$(hostname)" = "$HOST_HOSTNAME"
+          test "$(cat /proc/sys/kernel/hostname)" = "$HOST_HOSTNAME"
   workspace-host-gate:
     if: always() && (github.event_name != 'workflow_dispatch' || !inputs.namespace_trace)
     needs:

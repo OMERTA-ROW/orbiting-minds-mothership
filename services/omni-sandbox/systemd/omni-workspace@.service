@@ -26,7 +26,6 @@ PrivateTmp=yes
 PrivateDevices=yes
 ProtectKernelModules=yes
 ProtectClock=yes
-ProtectHostname=yes
 # The service must administer only its delegated cgroup subtree. The job
 # Bubblewrap view does not mount the host cgroup filesystem.
 ProtectControlGroups=no

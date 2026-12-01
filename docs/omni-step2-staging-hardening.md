@@ -72,8 +72,11 @@ Each job gets a real procfs for its own PID namespace (`bwrap --unshare-pid --pr
 does not match executable name: /usr/bin/bash").
 
 The kernel refuses a fresh procfs mount as "too revealing" when the worker's own `/proc` is
-clipped, so the unit no longer sets `ProtectProc=invisible`, `ProtectKernelTunables=yes` or
-`ProtectKernelLogs=yes`. AppArmor compensates. The host profile keeps owner-only `/proc/<pid>`
+clipped or overmounted, so the unit no longer sets `ProtectProc=invisible`,
+`ProtectKernelTunables=yes`, `ProtectKernelLogs=yes` or `ProtectHostname=yes`. The last one
+bind-mounts `/proc/sys/kernel/{hostname,domainname}` read-only, which alone blocks the mount.
+The worker has an empty capability bounding set, so it still cannot change the host's
+hostname; CI checks this. AppArmor compensates for the rest. The host profile keeps owner-only `/proc/<pid>`
 reads and explicitly denies every process's `cmdline` and `environ`. Both profiles deny writes to
 `/proc/sys/**`, `/proc/sysrq-trigger` and `/sys/kernel/**`, and deny `/proc/{kcore,kmsg,keys}`.
 The only procfs mount allowed is a fresh `proc` at `/newroot/proc/`. CI launches the real

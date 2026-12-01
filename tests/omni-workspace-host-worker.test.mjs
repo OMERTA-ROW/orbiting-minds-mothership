@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -41,6 +42,14 @@ test(
           () => fs.writeFileSync(`/proc/sys/${tunable}`, "1"),
           (error) => ["EACCES", "EPERM", "EROFS"].includes(error?.code),
         );
+      // Without ProtectHostname=, the worker shares the host UTS namespace; with no
+      // capabilities it still cannot change the host's hostname.
+      const hostname = os.hostname();
+      const attempt = spawnSync("/usr/bin/hostname", ["omni-worker-hostname-probe"], {
+        encoding: "utf8",
+      });
+      assert.notEqual(attempt.status, 0, attempt.stdout);
+      assert.equal(os.hostname(), hostname);
     }
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
     fs.mkdirSync(`${parent}/manager`);
