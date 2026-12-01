@@ -334,8 +334,8 @@ export function createSandbox(c, opts = {}) {
   fs.mkdirSync(path.join(c.root, ".mirrors"), { recursive: true, mode: 0o700 });
   if (fs.lstatSync(path.join(c.root, ".mirrors")).isSymbolicLink())
     throw new Error("Sandbox mirror root must not be a symlink.");
-  let staleSession =
-    singleIdentityWorker && fs.readdirSync(c.root).some((entry) => UUID.test(entry));
+  const sessionDirectories = () => fs.readdirSync(c.root).filter((entry) => UUID.test(entry));
+  let staleSession;
   const stateDir = path.join(c.root, ".state");
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const stateInfo = fs.lstatSync(stateDir);
@@ -362,11 +362,36 @@ export function createSandbox(c, opts = {}) {
         session_id TEXT NOT NULL
       )
     `);
-    staleSession ||= Boolean(nonceStore.prepare("SELECT 1 FROM host_active_session").get());
-    if (staleSession && !c.cgroupParent) {
+    staleSession = nonceStore
+      .prepare("SELECT session_id FROM host_active_session")
+      .get()?.session_id;
+    if ((staleSession !== undefined || sessionDirectories().length) && !c.cgroupParent) {
       nonceStore.close();
       throw new Error("A previous session requires verified cleanup.");
     }
+  }
+  function wipeSession(sessionId) {
+    if (typeof sessionId !== "string" || !UUID.test(sessionId))
+      throw new Error("Invalid session workspace identity.");
+    if (fs.lstatSync(c.root).isSymbolicLink() || fs.realpathSync(c.root) !== rootPath)
+      throw new Error("Sandbox root changed during cleanup.");
+    const dir = path.join(c.root, sessionId);
+    const info = fs.lstatSync(dir);
+    if (!info.isDirectory() || info.isSymbolicLink())
+      throw new Error("Session workspace is not a real directory.");
+    const mirrors = fs.lstatSync(path.join(c.root, ".mirrors"));
+    if (!mirrors.isDirectory() || mirrors.isSymbolicLink())
+      throw new Error("Sandbox mirror root is not a real directory.");
+    fs.rmSync(dir, { recursive: true });
+    fs.rmSync(path.join(c.root, ".mirrors", sessionId), { recursive: true, force: true });
+  }
+  function clearHostSession(sessionId) {
+    if (
+      nonceStore
+        .prepare("DELETE FROM host_active_session WHERE singleton = 1 AND session_id = ?")
+        .run(sessionId).changes !== 1
+    )
+      throw new Error("Session cleanup could not be durably recorded.");
   }
   const replayHealth = trackReplayEvidence(nonceStore, path.join(stateDir, "nonces.sqlite"));
   const claimDecision = createDecisionClaims(nonceStore);
@@ -397,7 +422,14 @@ export function createSandbox(c, opts = {}) {
   const ready = c.cgroupParent
     ? recoverWorkspaceJobs(nonceStore, c.cgroupParent, c.projectId)
         .then(() => {
-          if (staleSession) throw new Error("A previous session requires verified cleanup.");
+          if (singleIdentityWorker) {
+            if (sessionDirectories().some((sessionId) => sessionId !== staleSession))
+              throw new Error("Unrecognized session workspace requires investigation.");
+            if (staleSession !== undefined) {
+              wipeSession(staleSession);
+              clearHostSession(staleSession);
+            }
+          }
           recoveryState = "ready";
         })
         .catch((error) => {
@@ -430,23 +462,8 @@ export function createSandbox(c, opts = {}) {
     return (s.ending ??= (async () => {
       try {
         for (const j of s.jobs.values()) await killJob(j, reason);
-        if (fs.lstatSync(c.root).isSymbolicLink() || fs.realpathSync(c.root) !== rootPath)
-          throw new Error("Sandbox root changed during cleanup.");
-        const info = fs.lstatSync(s.dir);
-        if (!info.isDirectory() || info.isSymbolicLink())
-          throw new Error("Session workspace is not a real directory.");
-        const mirrors = fs.lstatSync(path.join(c.root, ".mirrors"));
-        if (!mirrors.isDirectory() || mirrors.isSymbolicLink())
-          throw new Error("Sandbox mirror root is not a real directory.");
-        fs.rmSync(s.dir, { recursive: true });
-        fs.rmSync(s.mirror, { recursive: true, force: true });
-        if (
-          singleIdentityWorker &&
-          nonceStore
-            .prepare("DELETE FROM host_active_session WHERE singleton = 1 AND session_id = ?")
-            .run(s.id).changes !== 1
-        )
-          throw new Error("Session cleanup could not be durably recorded.");
+        wipeSession(s.id);
+        if (singleIdentityWorker) clearHostSession(s.id);
         sessions.delete(s.id);
       } catch (error) {
         console.error("Session cleanup failed; session remains unusable:", error.message);

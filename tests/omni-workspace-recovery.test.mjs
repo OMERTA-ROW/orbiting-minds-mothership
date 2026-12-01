@@ -25,11 +25,11 @@ const limits = {
   maxProcesses: 8,
 };
 
-function service(root, configured = true) {
+function service(root, configured = true, singleIdentityWorker = false) {
   const moduleUrl = new URL("../services/omni-sandbox/server.mjs", import.meta.url).href;
   const script = `
     import { createSandbox, loadConfig } from ${JSON.stringify(moduleUrl)};
-    const sb = createSandbox(loadConfig(), { network: "isolated" });
+    const sb = createSandbox(loadConfig(), { network: "isolated", singleIdentityWorker: ${singleIdentityWorker} });
     await sb.ready;
     sb.server.listen(0, "127.0.0.1", () => console.log("ready"));
     process.on("SIGTERM", () => { sb.close(); process.exit(0); });
@@ -46,6 +46,128 @@ function service(root, configured = true) {
     stdio: ["ignore", "pipe", "pipe"],
   });
 }
+
+function markHostSession(state, job) {
+  const db = new DatabaseSync(path.join(state, "nonces.sqlite"));
+  db.exec(
+    "CREATE TABLE host_active_session (singleton INTEGER PRIMARY KEY CHECK (singleton = 1), session_id TEXT NOT NULL)",
+  );
+  db.prepare("INSERT INTO host_active_session VALUES (1, ?)").run(job.sessionId);
+  createWorkspaceJournal(db).claim(job);
+  db.close();
+}
+
+function activeHostSession(state) {
+  const db = new DatabaseSync(path.join(state, "nonces.sqlite"));
+  try {
+    return db.prepare("SELECT session_id FROM host_active_session").get()?.session_id;
+  } finally {
+    db.close();
+  }
+}
+
+test(
+  "single-identity startup kills orphan before wiping and clearing its session",
+  { skip: !runLinux, timeout: 15000 },
+  async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omni-host-recovery-"));
+    const root = path.join(dir, "root");
+    const state = path.join(root, ".state");
+    fs.mkdirSync(state, { recursive: true, mode: 0o700 });
+    const job = identity();
+    const workspace = path.join(root, job.sessionId);
+    fs.mkdirSync(workspace);
+    const outside = path.join(dir, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "keep"), "sentinel");
+    fs.symlinkSync(outside, path.join(workspace, "link"));
+    markHostSession(state, job);
+    const group = createJobCgroup(parent, job.jobId, limits);
+    const child = spawn("/bin/sleep", ["60"], { stdio: "ignore" });
+    const exited = once(child, "close");
+    let worker;
+    try {
+      group.attach(child.pid);
+      worker = service(root, true, true);
+      await waitReady(worker);
+      await exited;
+      assert.equal(fs.existsSync(group.path), false);
+      assert.equal(fs.existsSync(workspace), false);
+      assert.equal(fs.readFileSync(path.join(outside, "keep"), "utf8"), "sentinel");
+      assert.equal(activeHostSession(state), undefined);
+      const read = new DatabaseSync(path.join(state, "nonces.sqlite"));
+      assert.equal(
+        read.prepare("SELECT state FROM workspace_job_journal WHERE job_id = ?").get(job.jobId)
+          .state,
+        "terminated",
+      );
+      read.close();
+    } finally {
+      if (worker && worker.exitCode === null && worker.signalCode === null) {
+        const stopped = once(worker, "exit");
+        worker.kill("SIGTERM");
+        await stopped;
+      }
+      if (fs.existsSync(group.path)) {
+        const recovered = openJobCgroupForRecovery(parent, job.jobId);
+        await recovered.stop();
+        recovered.remove();
+      }
+      await exited;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+
+test(
+  "single-identity recovery failures preserve the stale marker and refuse startup",
+  { skip: !runLinux, timeout: 15000 },
+  async () => {
+    for (const fault of ["cgroup", "session-symlink", "marker-delete"]) {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omni-host-recovery-failure-"));
+      const root = path.join(dir, "root");
+      const state = path.join(root, ".state");
+      fs.mkdirSync(state, { recursive: true, mode: 0o700 });
+      const job = identity();
+      const workspace = path.join(root, job.sessionId);
+      const outside = path.join(dir, "outside");
+      fs.mkdirSync(outside);
+      fs.writeFileSync(path.join(outside, "keep"), "sentinel");
+      if (fault === "session-symlink") fs.symlinkSync(outside, workspace);
+      else fs.mkdirSync(workspace);
+      markHostSession(state, job);
+      const group = createJobCgroup(parent, job.jobId, limits);
+      const nested = path.join(group.path, "leftover");
+      if (fault === "cgroup") fs.mkdirSync(nested);
+      if (fault === "marker-delete") {
+        const db = new DatabaseSync(path.join(state, "nonces.sqlite"));
+        db.exec(
+          "CREATE TRIGGER refuse_host_delete BEFORE DELETE ON host_active_session BEGIN SELECT RAISE(FAIL, 'fixture delete failure'); END",
+        );
+        db.close();
+      }
+      try {
+        const worker = service(root, true, true);
+        let errors = "";
+        worker.stderr.on("data", (chunk) => (errors += chunk));
+        const [code] = await once(worker, "close");
+        assert.notEqual(code, 0, fault);
+        assert.match(errors, /Workspace startup recovery failed/, fault);
+        assert.equal(activeHostSession(state), job.sessionId, fault);
+        assert.equal(fs.readFileSync(path.join(outside, "keep"), "utf8"), "sentinel", fault);
+        if (fault !== "marker-delete") assert.equal(fs.existsSync(workspace), true, fault);
+      } finally {
+        if (fs.existsSync(nested)) fs.rmdirSync(nested);
+        if (fs.existsSync(group.path)) {
+          const recovered = openJobCgroupForRecovery(parent, job.jobId);
+          await recovered.stop();
+          recovered.remove();
+        }
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+  },
+);
 
 function waitReady(child) {
   return new Promise((resolve, reject) => {
