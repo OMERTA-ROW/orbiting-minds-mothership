@@ -14,8 +14,14 @@ Mothership remains the owner control plane. The separate OMNI interface receives
 - API tools: no-op job enqueue and manual Jackboy Queue/Run self-test replaced by external tasks links. Worker identity/revoke, handshake/status/cancel and quarantine-grant approval/revoke/status callback remain. Fixed activation-check diagnostics remain intact under the owner's explicit instruction to keep the checklist and controls wired.
 
 ## One interface address
-`OMNI_INTERFACE_URL` in `src/lib/omni-interface.ts`:
-`https://omni-orbit-command-companion.lovable.app/`
+`src/lib/omni-interface.ts` reads only `VITE_OMNI_INTERFACE_URL` (a public build-time
+HTTP(S) interface URL, never a secret or backend origin). For example:
+`VITE_OMNI_INTERFACE_URL=https://omni.example.test/`.
+There is no hardcoded address or fallback environment alias. Unset, blank, malformed,
+non-HTTP(S) or credential-bearing values render **OMNI interface not configured**, with
+no external link or redirect. Rebuild the frontend after changing this value.
+All legacy routes and workload links share this setting. Mixed control pages remain local
+and usable when it is missing; explicit workload views show the same not-configured status.
 
 Views verified from the separate OMNI app's `workspace.shared.ts`: chat, code, tasks, operations. This project does not invent per-agent deep links; Rio/Razul/Dread/Draco entry opens chat, not a claimed automatically selected agent. Backend connection URLs remain separate and unchanged.
 

@@ -1,6 +1,7 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { omniWorkloadDestination } from "@/lib/omni-interface";
 import { seo } from "@/lib/seo";
+import { OmniInterfaceNotConfigured } from "@/components/OmniInterfaceNotConfigured";
 
 export const Route = createFileRoute("/rio")({
   head: () =>
@@ -9,9 +10,8 @@ export const Route = createFileRoute("/rio")({
       "Private conversations and workload entry open in OMNI. Mothership owner controls remain separate.",
     ),
   beforeLoad: ({ location }) => {
-    throw redirect({
-      href: omniWorkloadDestination("chat", location.searchStr, location.hash),
-      replace: true,
-    });
+    const href = omniWorkloadDestination("chat", location.searchStr, location.hash);
+    if (href) throw redirect({ href, replace: true });
   },
+  component: OmniInterfaceNotConfigured,
 });
