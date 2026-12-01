@@ -2,12 +2,11 @@
  * Signed protocol regression against the quarantined reference service.
  * This does not claim Linux containment.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { workspaceRequest } from "@/lib/omni-workspace-link.server";
 
@@ -166,16 +165,24 @@ describe("quarantined workspace reference", () => {
     });
     expect(response.status).toBe(401);
     expect(fs.existsSync(path.join(dir, "root", sessionId))).toBe(false);
-    const db = new DatabaseSync(path.join(dir, "root", ".state", "nonces.sqlite"), {
-      readOnly: true,
-    });
-    try {
-      expect(
-        db.prepare("SELECT job_id FROM workspace_job_journal WHERE job_id = ?").get(jobId),
-      ).toBeUndefined();
-    } finally {
-      db.close();
-    }
+    const jobCount = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+          import { DatabaseSync } from "node:sqlite";
+          const db = new DatabaseSync(process.argv[1], { readOnly: true });
+          const row = db.prepare("SELECT COUNT(*) AS count FROM workspace_job_journal WHERE job_id = ?").get(process.argv[2]);
+          process.stdout.write(String(row.count));
+          db.close();
+        `,
+        path.join(dir, "root", ".state", "nonces.sqlite"),
+        jobId,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(jobCount).toBe("0");
   });
 
   it("refuses work even when network isolation is reported or bypass enabled", async () => {
