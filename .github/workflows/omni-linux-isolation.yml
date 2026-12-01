@@ -979,6 +979,22 @@ jobs:
           sudo install -m 644 tests/fixtures/omni-leased-{service,coordinator}.mjs /opt/omni-watchdog-fixture/tests/fixtures/
           sudo env PATH="$PATH" OMNI_WORKSPACE_LIFECYCLE_TEST=1 \
             node ./node_modules/vitest/vitest.mjs run tests/omni-workspace-lifecycle-linux.test.mjs
+  controls-snapshot-sql:
+    if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
+      - name: Verify snapshot privileges and worker contract on disposable PostgreSQL only
+        env:
+          OMNI_SNAPSHOT_SQL_TEST: "1"
+        run: node --test tests/omni-staging-snapshot-sql.test.mjs
   activation-sql:
     if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
     runs-on: ubuntu-22.04

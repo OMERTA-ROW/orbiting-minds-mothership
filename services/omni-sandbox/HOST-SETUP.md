@@ -44,8 +44,51 @@ Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, whi
 - **Leased coordinator.** `coordinatorGateDeps` supplies the same verified Stop record as the
   coordinator's `isStopped`.
 
-The relay's Mothership read (`omni_staging_controls_snapshot`) needs a separate migration that
-adds a read-only role. Until it lands, the relay serves nothing and the worker stays Stopped.
+### Step A snapshot migration (review only, no deployment)
+
+`drizzle/migrations/0083_omni_staging_controls_snapshot.sql` defines the read-only
+`public.omni_staging_controls_snapshot()` RPC. It uses an empty search path and qualified
+names, reads the Stop singleton and the actual cents ledger, and always returns empty
+approvals, leases and repository allowlist. Missing/duplicate Stop is engaged; unreadable
+tables raise an error instead of returning invented zero spend. Day totals use UTC, and
+the total includes the entire ledger. This migration alone authorizes **no jobs**.
+
+The migration creates `omni_controls_reader` as a NOLOGIN, non-inheriting, non-bypass role
+with schema USAGE and one explicit EXECUTE grant, no table grants. `anon`, `authenticated`
+and PUBLIC cannot execute the snapshot RPC. `authenticator` may select this role for the
+relay's independently issued JWT. An existing role name or inherited PUBLIC table/schema
+write privileges causes migration refusal; review those privileges separately, never
+broaden grants to make the relay work.
+
+After review and an explicitly authorized migration deployment, have the project's trusted
+JWT signer mint a short-lived backend-only key with claims such as
+`{"role":"omni_controls_reader","iss":"supabase","iat":<issued-at>,"exp":<expiry>}`.
+Use that project's approved JWT signing process, not a new account password or an
+`anon`/`authenticated`/`service_role` key. No signing material, real JWT or hosted credential
+belongs in this repository. Store the resulting value only in the relay's root-owned 0400
+`/etc/omni-workspace/credentials/controls-read-only-key` systemd credential file; plan its
+rotation before expiry. The worker must never receive it.
+
+Generate a **different**, relay-only Ed25519 signing key on the authorized provisioning
+host, using placeholders here:
+
+```sh
+umask 077
+openssl genpkey -algorithm ED25519 -out <private-provisioning-dir>/controls-signing-key
+openssl pkey -in <private-provisioning-dir>/controls-signing-key -pubout -outform DER \
+  | tail -c 32 | openssl base64 -A
+```
+
+Install the PKCS#8 private PEM as root:root 0400 at
+`/etc/omni-workspace/credentials/controls-signing-key`. Only the raw 32-byte public key's
+base64 output goes in the worker's `OMNI_STAGING_CONTROLS_PUBLIC_KEY`; never share the
+private key or the Mothership JWT with a worker. `OMNI_STAGING_CONTROLS_URL` stays the
+loopback relay address. Use the reviewed full SHA for `OMNI_AUTONOMY_REVIEWED_RELEASE`.
+No keys are generated or installed by this document or migration.
+
+Until the snapshot migration and separate key provisioning are explicitly deployed, the
+relay serves nothing and the worker stays Stopped. Step B's owner-managed admission
+records are separate work; do not populate permissive lists in this Step A function.
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every
 release directory with an explicit 0755 (never `mktemp -d`), verifies modes and swaps the
 link atomically.
