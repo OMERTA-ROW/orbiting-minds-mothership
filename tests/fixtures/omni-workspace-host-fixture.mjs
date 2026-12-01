@@ -49,18 +49,16 @@ replaceOnce(
   'from "./health-evidence.mjs";',
   `from ${JSON.stringify(pathToFileURL(path.join(serviceDir, "health-evidence.mjs")).href)};`,
 );
-replaceOnce(
-  '!["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)',
-  'false && !["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)',
+// The historical fixture exercises the legacy command path in a temporary copy.
+replaceSection(
+  "  const gatedActions =",
+  "    switch (action) {",
+  "  async function handle(action, b) {\n",
 );
-// The historical fixture has no staging admission gate; skip the quarantine refusal as before.
+replaceOnce("        admitStart(b);\n", "");
 replaceOnce(
-  '        if (b.approve && job.pending.kind === "command") {\n' +
-    "          if (!gated)\n" +
-    '            throw new Refusal("The isolated workspace command supervisor is unavailable.");\n',
-  "        if (false) {\n" +
-    "          if (!gated)\n" +
-    '            throw new Refusal("unreachable");\n',
+  '        if (b.approve && job.pending.kind === "command") {\n          admitted = admitStart({',
+  "        if (false) {\n          admitted = admitStart({",
 );
 if (imageFixture) {
   replaceOnce("          const uid = c.uidBase + slot;", "          const uid = process.getuid();");

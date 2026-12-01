@@ -37,7 +37,9 @@ const response = await fetch(`http://127.0.0.1:18801${route}`, {
 assert.equal(response.status, phase === "claim" ? 409 : 401);
 if (phase === "claim") {
   const text = await response.text();
-  assert.match(JSON.parse(text).error, /Workspace execution is disabled/);
+  const { refused, reasons } = JSON.parse(text);
+  assert.equal(refused, true);
+  assert.ok(reasons.includes("execution_disabled"));
   assert.equal(
     response.headers.get("x-omni-proof"),
     createHmac("sha256", secret)

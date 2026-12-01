@@ -760,9 +760,9 @@ jobs:
           printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
             | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
           worker_starts
-          # No relay key is configured: Emergency Stop is treated as engaged and execution stays off.
+          # No relay key is configured: verify quarantine without claiming a signed Stop.
           sudo /usr/bin/node scripts/omni-sandbox/step2-gate-smoke.mjs 18801 mothership-test \
-            /etc/omni-workspace/credentials/workspace-route-hmac
+            /etc/omni-workspace/credentials/workspace-route-hmac --quarantine-only
           sudo systemctl stop omni-workspace@1.service
           sudo systemctl reset-failed omni-workspace@1.service 2>/dev/null || true
 

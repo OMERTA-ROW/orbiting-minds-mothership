@@ -2,7 +2,7 @@
  * Signed protocol regression against the quarantined reference service.
  * This does not claim Linux containment.
  */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -70,8 +70,13 @@ async function stopService(child: ChildProcess, signal: NodeJS.Signals = "SIGTER
   await exit;
 }
 
-function signedRequest(nonce: string, action = "agent.stop", projectId = "omni") {
-  const body = JSON.stringify({ action, projectId });
+function signedRequest(
+  nonce: string,
+  action = "agent.stop",
+  projectId = "omni",
+  fields: Record<string, string> = {},
+) {
+  const body = JSON.stringify({ ...fields, action, projectId });
   const ts = String(Math.floor(Date.now() / 1000));
   const hash = createHash("sha256").update(body).digest("hex");
   const message = `omni.workspace/v1\nPOST\n/api/public/omni/workspace\n${ts}\n${nonce}\n${hash}`;
@@ -99,9 +104,90 @@ describe("quarantined workspace reference", () => {
     if (dir) fs.rmSync(dir, { recursive: true, force: true });
   });
 
-  it("refuses sessions and work even when network isolation is reported or bypass enabled", async () => {
+  async function expectSignedRefusal(response: Response, nonce: string) {
+    const body = await response.text();
+    expect(response.status).toBe(409);
+    expect(response.headers.get("x-omni-proof")).toBe(
+      createHmac("sha256", secret)
+        .update(`omni.workspace/v1\nresponse\n${nonce}\n409\n${body}`)
+        .digest("hex"),
+    );
+    const reply = JSON.parse(body);
+    expect(reply).not.toHaveProperty("session");
+    expect(reply).not.toHaveProperty("job");
+    return reply;
+  }
+
+  it("returns a signed structured quarantine refusal and rejects its replay", async () => {
+    const nonce = randomUUID().replaceAll("-", "");
     const sessionId = randomUUID();
-    for (const action of ["session.start", "command.run", "step.decide", "chat.send"] as const) {
+    const request = signedRequest(nonce, "session.start", "omni", {
+      sessionId,
+      ownerId: randomUUID(),
+      jobId: randomUUID(),
+    });
+    const url = `${cfg.origin}/api/public/omni/workspace`;
+    const reply = await expectSignedRefusal(await fetch(url, request), nonce);
+    expect(reply).toMatchObject({
+      refused: true,
+      reasons: expect.arrayContaining(["execution_disabled"]),
+    });
+    expect((await fetch(url, request)).status).toBe(401);
+    expect(fs.existsSync(path.join(dir, "root", sessionId))).toBe(false);
+  });
+
+  it("rejects malformed and unauthenticated starts before creating workspace or job state", async () => {
+    const url = `${cfg.origin}/api/public/omni/workspace`;
+    const sessionId = randomUUID();
+    const nonce = randomUUID().replaceAll("-", "");
+    const jobId = randomUUID();
+    const malformed = signedRequest(nonce, "session.start", "omni", {
+      sessionId,
+      jobId,
+      ownerId: "invalid",
+    });
+    const reply = await expectSignedRefusal(await fetch(url, malformed), nonce);
+    expect(reply.error).toBe("Invalid session or owner ID.");
+
+    const unauthenticated = signedRequest(
+      randomUUID().replaceAll("-", ""),
+      "session.start",
+      "omni",
+      {
+        sessionId,
+        jobId,
+        ownerId: randomUUID(),
+      },
+    );
+    const response = await fetch(url, {
+      ...unauthenticated,
+      headers: { ...unauthenticated.headers, "x-omni-signature": "0".repeat(64) },
+    });
+    expect(response.status).toBe(401);
+    expect(fs.existsSync(path.join(dir, "root", sessionId))).toBe(false);
+    const jobCount = execFileSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "-e",
+        `
+          import { DatabaseSync } from "node:sqlite";
+          const db = new DatabaseSync(process.argv[1], { readOnly: true });
+          const row = db.prepare("SELECT COUNT(*) AS count FROM workspace_job_journal WHERE job_id = ?").get(process.argv[2]);
+          process.stdout.write(String(row.count));
+          db.close();
+        `,
+        path.join(dir, "root", ".state", "nonces.sqlite"),
+        jobId,
+      ],
+      { encoding: "utf8" },
+    );
+    expect(jobCount).toBe("0");
+  });
+
+  it("refuses work even when network isolation is reported or bypass enabled", async () => {
+    const sessionId = randomUUID();
+    for (const action of ["command.run", "step.decide", "chat.send"] as const) {
       await expect(
         workspaceRequest(cfg, action, {
           sessionId,
@@ -175,8 +261,23 @@ describe("quarantined workspace reference", () => {
 
   it("does not allow payload fields to override the signed action or configured project", async () => {
     await expect(
-      workspaceRequest(cfg, "session.start", { action: "health.check" }),
-    ).rejects.toThrow(/execution is disabled/i);
+      workspaceRequest(
+        cfg,
+        "session.start",
+        { action: "health.check", sessionId: randomUUID(), ownerId: randomUUID() },
+        {
+          fetch: async (url, init) => {
+            const response = await fetch(url, init);
+            expect(response.status).toBe(409);
+            expect(await response.clone().json()).toMatchObject({
+              refused: true,
+              reasons: expect.arrayContaining(["execution_disabled"]),
+            });
+            return response;
+          },
+        },
+      ),
+    ).rejects.toThrow(/OMNI refused:/);
     await expect(
       workspaceRequest(cfg, "agent.stop", { projectId: "other" }),
     ).resolves.toMatchObject({ contract: "omni.workspace/v1" });

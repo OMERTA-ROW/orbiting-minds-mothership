@@ -314,7 +314,7 @@ for _ in $(seq 1 $((SMOKE_TIMEOUT * 4))); do
   sleep 0.25
 done
 [[ "$ready" == true ]] || fail "packaged ExecStart did not become healthy on port $port"
-/usr/bin/node "$WORK_DIR/step2-gate-smoke.mjs" "$port" "$client_id" "$SECRET_FILE" ||
+/usr/bin/node "$WORK_DIR/step2-gate-smoke.mjs" "$port" "$client_id" "$SECRET_FILE" --quarantine-only ||
   fail "signed smoke request failed"
 systemctl stop "$UNIT"
 set +e

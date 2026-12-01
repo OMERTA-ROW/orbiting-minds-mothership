@@ -216,7 +216,7 @@ test("Emergency Stop fails closed: no key, unreadable, forged, replayed or expir
 // ------------------------------------------------------------------ admission refusals
 
 test("admission refuses: stop engaged, stop unreadable, no lease, no approval, over cap, repo, flag", async () => {
-  const refusal = async (prepare, expected, detail) => {
+  const refusal = async (prepare, expected) => {
     const m = mothership();
     const request = job();
     authorize(m.state, request);
@@ -225,11 +225,11 @@ test("admission refuses: stop engaged, stop unreadable, no lease, no approval, o
     const result = admission.admit(request);
     assert.equal(result.ok, false, expected);
     assert.equal(result.reason, expected);
-    if (detail) assert.equal(result.detail, detail);
+    assert.equal(result.reasons[0], expected);
   };
-  await refusal((m) => void (m.state.engaged = true), "stopped", "engaged");
-  await refusal((m) => void (m.state.readable = false), "stopped", "unverified");
-  await refusal((m) => void (m.state.signer = otherKey), "stopped", "unverified");
+  await refusal((m) => void (m.state.engaged = true), "stopped");
+  await refusal((m) => void (m.state.readable = false), "controls_unavailable");
+  await refusal((m) => void (m.state.signer = otherKey), "controls_unavailable");
   await refusal((m) => void (m.state.leases = []), "no_lease");
   await refusal((m) => void (m.state.leases[0].active = false), "no_lease");
   await refusal((m) => void (m.state.leases[0].workerId = "omni-worker-other"), "no_lease");
@@ -401,7 +401,7 @@ test("the loopback relay serves verifiable snapshots and withdraws them when rea
 
 // ------------------------------------------------------------------ real request path
 
-async function sandboxHarness({ executionEnabled = true, network = "isolated" } = {}) {
+async function sandboxHarness({ executionEnabled = true, network = "isolated", now } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-staging-server-"));
   const secret = randomBytes(24).toString("hex");
   const config = loadConfig({
@@ -416,6 +416,7 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated" } 
     publicKey,
     fetchSnapshot: m.fetchSnapshot,
     pollMs: 100,
+    now,
   });
   await controls.start();
   const admission = createStagingAdmission({
@@ -423,6 +424,7 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated" } 
     workerId: WORKER,
     repoAllowlist: config.repoAllowlist,
     executionEnabled,
+    now,
   });
   const launches = [];
   const startCommand = async (options) => {
@@ -519,6 +521,7 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated" } 
     launches,
     ownerId,
     sessionId,
+    hasWorkspace: () => fs.existsSync(path.join(config.root, sessionId)),
     start,
     authorizeStart,
     controls,
@@ -530,26 +533,61 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated" } 
   };
 }
 
-test("without the execution flag the real path stays quarantined", async () => {
-  const h = await sandboxHarness({ executionEnabled: false });
-  try {
-    const refused = await h.post({
-      action: "session.start",
-      ownerId: h.ownerId,
-      sessionId: h.sessionId,
-      provider: "none",
+test("session.start reports signed Stop before execution disabled", async (t) => {
+  for (const engaged of [true, false]) {
+    await t.test(engaged ? "Stop engaged" : "Stop released", async () => {
+      const h = await sandboxHarness({ executionEnabled: false });
+      try {
+        h.m.state.engaged = engaged;
+        await h.authorizeStart();
+        const refused = await h.start();
+        assert.equal(refused.status, 409);
+        assert.equal(refused.body.refused, true);
+        assert.deepEqual(
+          refused.body.reasons,
+          engaged ? ["stopped", "execution_disabled"] : ["execution_disabled"],
+        );
+        assert.equal(h.hasWorkspace(), false);
+        assert.equal(h.launches.length, 0);
+      } finally {
+        await h.close();
+      }
     });
-    assert.equal(refused.status, 409);
-    assert.match(refused.body.error, /Workspace execution is disabled/);
-  } finally {
-    await h.close();
+  }
+});
+
+test("session.start fails closed for missing, forged, or expired controls", async (t) => {
+  for (const fault of ["missing", "forged", "expired"]) {
+    await t.test(fault, async () => {
+      let clockOffset = 0;
+      const h = await sandboxHarness({ now: () => Date.now() + clockOffset });
+      try {
+        h.controls.stop();
+        await h.authorizeStart();
+        if (fault === "expired") {
+          clockOffset = 3000;
+        } else {
+          if (fault === "forged") h.m.state.signer = otherKey;
+          if (fault === "missing") h.m.state.readable = false;
+          await h.controls.refresh();
+        }
+        const refused = await h.start();
+        assert.equal(refused.status, 409);
+        assert.equal(refused.body.refused, true);
+        assert.deepEqual(refused.body.reasons, ["controls_unavailable"]);
+        assert.equal(h.hasWorkspace(), false);
+        assert.equal(h.launches.length, 0);
+      } finally {
+        await h.close();
+      }
+    });
   }
 });
 
 test("isolated session.start admits only when every signed control allows it", async () => {
   const cases = [
     ["stopped", (m) => void (m.state.engaged = true)],
-    ["stopped", (m) => void (m.state.readable = false)],
+    ["controls_unavailable", (m) => void (m.state.readable = false)],
     ["no_lease", (m) => void (m.state.leases = [])],
     ["no_lease", (m) => void (m.state.leases[0].active = false)],
     ["not_approved", (m) => void (m.state.approvals = [])],
@@ -566,10 +604,8 @@ test("isolated session.start admits only when every signed control allows it", a
       await h.controls.refresh();
       const refused = await h.start();
       assert.equal(refused.status, 409);
-      assert.equal(
-        refused.body.error,
-        `Staging admission refused: ${reason}. Nothing was started.`,
-      );
+      assert.equal(refused.body.refused, true);
+      assert.equal(refused.body.reasons[0], reason);
       assert.equal(h.launches.length, 0);
     } finally {
       await h.close();
@@ -618,7 +654,11 @@ test("each refusal through step.decide starts nothing and leaves the decision un
           authorize(m.state, request);
         },
       ],
-      ["stopped", (m) => void (m.state.readable = false), (m) => void (m.state.readable = true)],
+      [
+        "controls_unavailable",
+        (m) => void (m.state.readable = false),
+        (m) => void (m.state.readable = true),
+      ],
       ["no_lease", (m) => void (m.state.leases = []), null],
       ["not_approved", (m) => void (m.state.approvals = []), null],
       [
@@ -639,10 +679,8 @@ test("each refusal through step.decide starts nothing and leaves the decision un
       await delay(250);
       const refused = await h.decide(request);
       assert.equal(refused.status, 409, reason);
-      assert.equal(
-        refused.body.error,
-        `Staging admission refused: ${reason}. Nothing was started.`,
-      );
+      assert.equal(refused.body.refused, true);
+      assert.equal(refused.body.reasons[0], reason);
       assert.equal(h.launches.length, 0, `${reason}: nothing launched`);
       if (restore) {
         restore(h.m, request);
