@@ -84,23 +84,55 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
     "IPAddressDeny=any",
     "IPAddressAllow=localhost",
     "PrivateDevices=yes",
-    "ProtectProc=invisible",
+    "ProtectKernelModules=yes",
+    "ProtectClock=yes",
+    "ProtectHostname=yes",
+    "ProtectSystem=strict",
+    "NoNewPrivileges=yes",
+    "CapabilityBoundingSet=",
     "AppArmorProfile=omni-workspace-host",
   ])
     assert.match(unit, new RegExp(`^${setting}$`, "m"));
+  // These make the kernel refuse the job's fresh procfs mount ("mount too revealing");
+  // AppArmor compensates below.
+  for (const setting of ["ProtectProc", "ProtectKernelTunables", "ProtectKernelLogs"])
+    assert.doesNotMatch(unit, new RegExp(`^${setting}=`, "m"));
   assert.match(host, /^profile omni-workspace-host/m);
   assert.match(host, /\/usr\/bin\/bwrap px -> omni-workspace-host\/\/&omni-workspace-bubblewrap/);
   assert.match(job, /^profile omni-workspace-bubblewrap flags=/m);
   assert.doesNotMatch(job, /^profile omni-workspace-bubblewrap \/usr\/bin\/bwrap/m);
   assert.match(host, /^  userns,$/m);
   assert.match(job, /^  userns,$/m);
-  assert.match(job, /deny \/proc\/sys\/\*\* w/);
+  for (const profile of [host, job]) {
+    for (const rule of [
+      "deny /proc/sys/** w,",
+      "deny /proc/sysrq-trigger w,",
+      "deny /proc/{kcore,kmsg,keys} rw,",
+      "deny /sys/kernel/** w,",
+      "mount fstype=proc options=(rw,nosuid,nodev,noexec) proc -> /newroot/proc/,",
+    ])
+      assert.ok(profile.split("\n").includes(`  ${rule}`), rule);
+    // The subset /proc bind mounts are gone; only the fresh procfs mount remains.
+    assert.doesNotMatch(profile, /\/oldroot\/proc/);
+    assert.doesNotMatch(profile, /\/newroot\/proc\/1\//);
+    assert.doesNotMatch(profile, /-> \/newroot\/proc\/\*\*/);
+    assert.equal(profile.match(/^  mount [^\n]*\/newroot\/proc/gm)?.length, 1);
+  }
+  assert.match(job, /^  deny network inet,$/m);
+  assert.match(job, /^  deny network inet6,$/m);
   assert.match(workflow, /apparmor_parser -r -C/);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-host\//);
   assert.match(workerTest, /assert\.match\(appArmorLabel, \/omni-workspace-bubblewrap\//);
   assert.match(workerTest, /LOOPBACK_READY/);
   assert.match(workerTest, /NOOP_PAYLOAD_EXECUTED/);
   assert.match(workerTest, /PID_NAMESPACE_PROC_ISOLATED/);
+  for (const marker of [
+    "JOB_SEES_ONLY_OWN_PIDS",
+    "RUNNING_EXE_MATCHES",
+    "PROC_SELF_EXE_MATCHES",
+    "PROC_SYS_WRITE_REFUSED",
+  ])
+    assert.match(workerTest, new RegExp(marker));
   assert.match(workerTest, /PAYLOAD_CAPABILITIES_DROPPED/);
   assert.match(workerTest, /\^CapEff:\[\[:space:\]\]\+0\+\$/);
   assert.match(workerTest, /\^CapBnd:\[\[:space:\]\]\+0\+\$/);
@@ -122,17 +154,26 @@ test("parent network, devices, proc and stacked AppArmor fail closed", () => {
   }
   assert.doesNotMatch(host, /mount fstype=proc proc -> \/proc\//);
   assert.doesNotMatch(job, /mount fstype=proc proc -> \/proc\//);
-  assert.match(supervisor, /readFileSync\("\/proc\/self\/mountinfo"/);
-  assert.match(supervisor, /procSuperOptions\.has\("hidepid=invisible"\)/);
-  assert.match(supervisor, /"--as-pid-1"/);
-  assert.match(supervisor, /"\/proc\/self"/);
-  assert.match(supervisor, /"\/proc\/1"/);
+  // Every job gets a real procfs for its own PID namespace.
+  assert.match(supervisor, /"--unshare-pid"/);
+  assert.match(supervisor, /"--proc",\s*"\/proc"/);
+  for (const subset of [/mountinfo/, /hidepid/, /"--as-pid-1"/, /"\/proc\/1"/, /"\/proc\/self"/])
+    assert.doesNotMatch(supervisor, subset);
   assert.match(supervisor, /"--cap-drop",\s*"ALL"/);
   assert.match(supervisor, /--bounding-set=-all/);
   assert.doesNotMatch(supervisor, /--bounding-set=-all,\+/);
   assert.doesNotMatch(supervisor, /chmod\s+[0-7]*[4-7][0-7]{2}/);
   assert.match(workflow, /sysctl -w kernel\.apparmor_restrict_unprivileged_userns=1/);
-  assert.match(workflow, /workspace-host-workers:[\s\S]*?runs-on: ubuntu-24\.04/);
+  const workersJob = workflow.slice(
+    workflow.indexOf("  workspace-host-workers:"),
+    workflow.indexOf("  workspace-host-gate:"),
+  );
+  assert.match(workersJob, /runs-on: \$\{\{ matrix\.os \}\}/);
+  assert.match(workersJob, /- os: ubuntu-24\.04\n\s+coreutils: gnu/);
+  assert.match(workersJob, /- os: ubuntu-26\.04\n\s+coreutils: uutils/);
+  assert.match(workersJob, /does not match executable name/);
+  assert.match(workersJob, /require_no_worker_apparmor_events/);
+  assert.match(workersJob, /CapEff:\[\[:space:\]\]\+0\+\$/);
   assert.match(workflow, /worker_uid="\$\(\(21000 \+ \${slot#ci}\)\)"/);
   assert.match(workflow, /worker_gid="\$\(\(20900 \+ \${slot#ci}\)\)"/);
   assert.match(workflow, /groupadd --gid "\$worker_gid"/);

@@ -335,7 +335,19 @@ jobs:
             }
   workspace-host-workers:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GNU coreutils.
+          - os: ubuntu-24.04
+            coreutils: gnu
+          # Ubuntu's rust-coreutils (uutils), whose utilities refuse to run unless
+          # /proc/self/exe names the invoked utility (as on Omni-Staging).
+          - os: ubuntu-26.04
+            coreutils: uutils
+    name: workspace-host-workers (${{ matrix.os }}, ${{ matrix.coreutils }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -345,12 +357,47 @@ jobs:
         with:
           node-version: "22"
       - name: Test two pre-provisioned workers under the packaged hardened unit
+        env:
+          COREUTILS: ${{ matrix.coreutils }}
         run: |
           set -euo pipefail
           git rev-parse HEAD
           uname -a
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
+          if [ "$COREUTILS" = uutils ]; then
+            if ! grep -q uutils <<<"$(/usr/bin/id --version)"; then
+              sudo apt-get install -y --no-install-recommends coreutils-from-uutils
+            fi
+            for util in id ls; do
+              version="$("/usr/bin/$util" --version)"
+              printf '%s: %s\n' "$util" "${version%%$'\n'*}"
+              grep -q uutils <<<"$version"
+              readlink -f "/usr/bin/$util"
+            done
+            # Ubuntu's require-utility-to-be-invoked-at-matching-path patch must be present.
+            grep -aq 'does not match executable name' "$(readlink -f /usr/bin/id)"
+            # Negative control: the former subset /proc layout (one entry bound as /proc/1,
+            # /proc/self -> 1) reproduces the staging failure for every child utility.
+            set +e
+            control="$(sudo /usr/bin/bwrap --unshare-pid --as-pid-1 --die-with-parent \
+              --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib \
+              --symlink usr/lib64 /lib64 --dir /proc --ro-bind /proc/self /proc/1 \
+              --symlink 1 /proc/self --dev /dev --tmpfs /tmp \
+              -- /usr/bin/bash --noprofile --norc -c 'id -u' 2>&1)"
+            control_status=$?
+            set -e
+            printf 'subset-proc control exit=%s: %s\n' "$control_status" "$control"
+            test "$control_status" -ne 0
+            grep -q 'Requested utility `id` does not match executable name' <<<"$control"
+            # The fresh-procfs layout used by the supervisor passes the same check.
+            sudo /usr/bin/bwrap --unshare-pid --die-with-parent \
+              --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib \
+              --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
+              -- /usr/bin/bash --noprofile --norc -c 'id -u && ls /proc/self/exe'
+          else
+            grep -q 'GNU coreutils' <<<"$(/usr/bin/id --version)"
+          fi
           node --test tests/omni-step2-job-verifier.test.mjs
           test ! -u /usr/bin/bwrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
@@ -472,6 +519,20 @@ jobs:
             echo 'Bubblewrap still has conflicting AppArmor attachments' >&2
             exit 1
           fi
+          require_no_worker_apparmor_events() {
+            worker_events="$(
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
+                grep -E 'apparmor="(ALLOWED|DENIED)"' |
+                grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
+            )"
+            if [ -n "$worker_events" ]; then
+              printf '%s\n' "$worker_events"
+              echo 'The worker job produced AppArmor ALLOWED/DENIED events' >&2
+              exit 1
+            fi
+            echo 'AppArmor: 0 ALLOWED/DENIED events in the worker job'
+          }
+          require_no_worker_apparmor_events
           printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
           printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
@@ -489,9 +550,15 @@ jobs:
               sleep 0.2
             done
             test "$ready" = true
+            worker_pid="$(systemctl show -p MainPID --value omni-workspace@ci1.service)"
+            test "$worker_pid" -gt 1
+            sudo grep -E '^(Uid|Gid|NoNewPrivs|CapEff|CapBnd):' "/proc/$worker_pid/status"
+            sudo grep -Eq '^CapEff:[[:space:]]+0+$' "/proc/$worker_pid/status"
+            sudo grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$worker_pid/status"
             node tests/fixtures/omni-workspace-host-smoke.mjs "$phase"
             sudo systemctl stop omni-workspace@ci1.service
           done
+          require_no_worker_apparmor_events
   workspace-host-gate:
     if: always() && (github.event_name != 'workflow_dispatch' || !inputs.namespace_trace)
     needs:

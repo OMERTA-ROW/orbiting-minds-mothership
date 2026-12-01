@@ -25,13 +25,21 @@ test(
     const status = fs.readFileSync("/proc/self/status", "utf8");
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
+    const foreignPid = Number(process.env.OMNI_FOREIGN_PID ?? "0");
     if (process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1") {
-      const foreignPid = Number(process.env.OMNI_FOREIGN_PID);
       assert.ok(Number.isSafeInteger(foreignPid) && foreignPid > 1);
+      // The worker sees a full procfs (no ProtectProc=invisible), so the foreign process is
+      // visible and AppArmor's explicit deny, not hiding, must refuse its command and environment.
+      assert.ok(fs.existsSync(`/proc/${foreignPid}`));
       for (const leaf of ["cmdline", "environ"])
         assert.throws(
           () => fs.readFileSync(`/proc/${foreignPid}/${leaf}`),
-          (error) => error?.code === "EACCES" || error?.code === "ENOENT",
+          (error) => error?.code === "EACCES",
+        );
+      for (const tunable of ["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"])
+        assert.throws(
+          () => fs.writeFileSync(`/proc/sys/${tunable}`, "1"),
+          (error) => ["EACCES", "EPERM", "EROFS"].includes(error?.code),
         );
     }
     const parent = `/sys/fs/cgroup${/^0::(\/[^\n]+)$/m.exec(fs.readFileSync("/proc/self/cgroup", "utf8"))[1]}`;
@@ -83,8 +91,41 @@ test(
           "echo LOOPBACK_READY",
           "echo NOOP_PAYLOAD_EXECUTED",
           `test ! -e /proc/${process.pid}`,
+          ...(foreignPid > 1 ? [`test ! -e /proc/${foreignPid}`] : []),
           'test "$(readlink /proc/1/ns/pid)" = "$(readlink /proc/self/ns/pid)"',
           "echo PID_NAMESPACE_PROC_ISOLATED",
+          // A real procfs for the job's own PID namespace: every visible PID belongs to the job.
+          'job_pid_ns="$(readlink /proc/self/ns/pid)"',
+          'for entry in /proc/[0-9]*; do ns="$(readlink "$entry/ns/pid" 2>/dev/null || true)"; if [ -n "$ns" ] && [ "$ns" != "$job_pid_ns" ]; then exit 82; fi; done',
+          'test "$(ls -d /proc/[0-9]* | wc -l)" -lt 16',
+          "echo JOB_SEES_ONLY_OWN_PIDS",
+          // /proc/self is each process's own entry, as uutils coreutils requires.
+          "[[ /proc/self -ef /proc/$$ ]]",
+          "[[ /proc/self/exe -ef /usr/bin/bash ]]",
+          'test "$(readlink /proc/self/exe)" = "$(readlink -f /usr/bin/readlink)"',
+          'case "$(ls -l /proc/self/exe)" in *" -> $(readlink -f /usr/bin/ls)") ;; *) exit 81 ;; esac',
+          "mkfifo /tmp/full-pipe",
+          "exec 3<>/tmp/full-pipe",
+          "timeout 1 cat /dev/zero >&3 || true",
+          ...[
+            ["id", "/usr/bin/id"],
+            ["ls", "/usr/bin/ls /usr"],
+            ["bash", "/usr/bin/bash --noprofile --norc -c 'echo blocked'"],
+          ].map(
+            ([util, launch]) =>
+              `want="$(readlink -f /usr/bin/${util})"; ${launch} >&3 & child=$!; seen=""; ` +
+              `for attempt in $(seq 1 250); do seen="$(readlink /proc/$child/exe 2>/dev/null || true)"; ` +
+              `if [ "$seen" = "$want" ]; then break; fi; sleep 0.02; done; ` +
+              `kill "$child" 2>/dev/null || true; wait "$child" 2>/dev/null || true; ` +
+              `test "$seen" = "$want"; echo "RUNNING_EXE_MATCHES ${util}"`,
+          ),
+          "exec 3>&-",
+          "echo PROC_SELF_EXE_MATCHES",
+          ...["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"].map(
+            (tunable) => `if (printf 1 > /proc/sys/${tunable}) 2>/dev/null; then exit 83; fi`,
+          ),
+          "if (printf h > /proc/sysrq-trigger) 2>/dev/null; then exit 84; fi",
+          "echo PROC_SYS_WRITE_REFUSED",
           "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status",
           "grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/self/status",
           "echo PAYLOAD_CAPABILITIES_DROPPED",
@@ -127,6 +168,11 @@ test(
       assert.ok(lines.includes("LOOPBACK_READY"));
       assert.ok(lines.includes("NOOP_PAYLOAD_EXECUTED"));
       assert.ok(lines.includes("PID_NAMESPACE_PROC_ISOLATED"));
+      assert.ok(lines.includes("JOB_SEES_ONLY_OWN_PIDS"));
+      for (const util of ["id", "ls", "bash"])
+        assert.ok(lines.includes(`RUNNING_EXE_MATCHES ${util}`), util);
+      assert.ok(lines.includes("PROC_SELF_EXE_MATCHES"));
+      assert.ok(lines.includes("PROC_SYS_WRITE_REFUSED"));
       assert.ok(lines.includes("PAYLOAD_CAPABILITIES_DROPPED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
