@@ -47,18 +47,37 @@ Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, whi
 ### Step A snapshot migration (review only, no deployment)
 
 `drizzle/migrations/0083_omni_staging_controls_snapshot.sql` defines the read-only
-`public.omni_staging_controls_snapshot()` RPC. It uses an empty search path and qualified
+`omni_controls.omni_staging_controls_snapshot()` RPC. It uses an empty search path and qualified
 names, reads the Stop singleton and the actual cents ledger, and always returns empty
 approvals, leases and repository allowlist. Missing/duplicate Stop is engaged; unreadable
 tables raise an error instead of returning invented zero spend. Day totals use UTC, and
 the total includes the entire ledger. This migration alone authorizes **no jobs**.
 
 The migration creates `omni_controls_reader` as a NOLOGIN, non-inheriting, non-bypass role
-with schema USAGE and one explicit EXECUTE grant, no table grants. `anon`, `authenticated`
-and PUBLIC cannot execute the snapshot RPC. `authenticator` may select this role for the
-relay's independently issued JWT. An existing role name or inherited PUBLIC table/schema
-write privileges causes migration refusal; review those privileges separately, never
-broaden grants to make the relay work.
+with USAGE on the new `omni_controls` schema and one explicit EXECUTE grant, no public-schema
+USAGE or table grants. `anon`, `authenticated`, `service_role` and PUBLIC cannot execute
+the snapshot RPC. `authenticator` may select the reader role for the relay's independently
+issued JWT. Existing role/schema names cause refusal rather than trusting their contents.
+
+**Privilege prerequisite:** the reader must already lack effective USAGE on `public`.
+PostgreSQL inherits PUBLIC's schema privileges even with NOINHERIT, and a per-role REVOKE
+cannot deny them. A database with default PUBLIC USAGE therefore **refuses installation**.
+The migration does not revoke or re-grant any existing public-schema or public-function
+privileges: changing those could break internal roles. Have the database owner separately
+review that prerequisite; do not broaden reader grants to make installation pass.
+Installation also refuses application-table privileges, application-schema CREATE or
+effective access (schema USAGE **and** function EXECUTE) to any other application routine.
+Standard PostgreSQL built-ins are excluded; their EXECUTE privileges are not a claim of
+application access. PUBLIC EXECUTE on a public function may remain true, but the missing
+public-schema USAGE must prevent invocation, including SECURITY DEFINER functions.
+Review any later privilege/schema changes against the same boundary, including newly
+created routines in `omni_controls`; this install-time guard is not a continuous monitor.
+
+After an explicitly authorized deployment, add `omni_controls` to the API's **exposed
+schemas** (PostgREST `db-schemas` / the project's API settings) and refresh its schema cache.
+The relay sends `Content-Profile: omni_controls` on
+`POST /rest/v1/rpc/omni_staging_controls_snapshot`; it has no public-schema fallback.
+An unexposed schema or any failed RPC withdraws the snapshot and leaves the worker Stopped.
 
 After review and an explicitly authorized migration deployment, have the project's trusted
 JWT signer mint a short-lived backend-only key with claims such as

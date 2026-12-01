@@ -3,10 +3,12 @@
 CREATE ROLE omni_controls_reader
   NOLOGIN NOSUPERUSER NOINHERIT NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 
-GRANT USAGE ON SCHEMA public TO omni_controls_reader;
+CREATE SCHEMA omni_controls;
+REVOKE ALL ON SCHEMA omni_controls FROM PUBLIC, anon, authenticated, service_role;
+GRANT USAGE ON SCHEMA omni_controls TO omni_controls_reader;
 GRANT omni_controls_reader TO authenticator;
 
-CREATE FUNCTION public.omni_staging_controls_snapshot()
+CREATE FUNCTION omni_controls.omni_staging_controls_snapshot()
 RETURNS pg_catalog.jsonb
 LANGUAGE plpgsql
 STABLE
@@ -53,24 +55,41 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.omni_staging_controls_snapshot() FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.omni_staging_controls_snapshot() TO omni_controls_reader;
+REVOKE ALL ON FUNCTION omni_controls.omni_staging_controls_snapshot()
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION omni_controls.omni_staging_controls_snapshot() TO omni_controls_reader;
 
--- PostgreSQL's PUBLIC privileges are inherited by every role. Refuse an installation that
--- would accidentally grant this reader application-table access or public-schema writes.
+-- PUBLIC privileges cannot be denied per role. Leave existing ACLs untouched and refuse
+-- inherited public USAGE, application-table access, schema writes or other callable routines.
+-- EXECUTE alone is insufficient to call a routine without USAGE on its containing schema.
+-- Standard PostgreSQL built-ins are outside this application-routine boundary.
 DO $$
 BEGIN
-  IF pg_catalog.has_schema_privilege('omni_controls_reader', 'public', 'CREATE')
+  IF pg_catalog.has_schema_privilege('omni_controls_reader', 'public', 'USAGE')
+     OR EXISTS (
+       SELECT 1 FROM pg_catalog.pg_namespace AS n
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'CREATE')
+     )
      OR EXISTS (
        SELECT 1 FROM pg_catalog.pg_class AS c
        JOIN pg_catalog.pg_namespace AS n ON n.oid = c.relnamespace
-       WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND c.relkind IN ('r', 'p', 'v', 'm', 'f')
          AND pg_catalog.has_table_privilege(
            'omni_controls_reader', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER'
          )
      )
+     OR EXISTS (
+       SELECT 1 FROM pg_catalog.pg_proc AS p
+       JOIN pg_catalog.pg_namespace AS n ON n.oid = p.pronamespace
+       WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
+         AND p.oid <> 'omni_controls.omni_staging_controls_snapshot()'::pg_catalog.regprocedure
+         AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
+         AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE')
+     )
   THEN
-    RAISE EXCEPTION 'Controls reader would inherit table access or schema writes; review PUBLIC privileges first';
+    RAISE EXCEPTION 'Controls reader would inherit public USAGE, table access, schema writes or other callable application routines; review existing privileges first';
   END IF;
 END;
 $$;
