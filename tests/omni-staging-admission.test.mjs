@@ -297,23 +297,24 @@ test("the leased coordinator's isStopped is the verified Mothership Emergency St
     ...coordinatorGateDeps({ controls, executionEnabled: true }),
   });
   try {
+    const approvals = m.state.approvals;
+    m.state.approvals = [];
     m.state.engaged = true;
     await controls.refresh();
     assert.deepEqual(await coordinator.execute(request.jobId, "true", {}), {
       ok: false,
       reason: "stopped",
     });
-    // Unreadable relay: the shared gate checks approval first, and the approval comes from the
-    // same unreadable snapshot, so the job is refused (fail closed) before any lease is claimed.
+    // An unreadable snapshot must report Stop, not missing approval.
     m.state.engaged = false;
     m.state.readable = false;
     await controls.refresh();
     assert.equal(controls.isStopped(), true);
     const unreadable = await coordinator.execute(request.jobId, "true", {});
-    assert.equal(unreadable.ok, false);
-    assert.ok(["stopped", "not_approved"].includes(unreadable.reason), unreadable.reason);
+    assert.deepEqual(unreadable, { ok: false, reason: "stopped" });
     assert.equal(claims, 0);
     m.state.readable = true;
+    m.state.approvals = approvals;
     await controls.refresh();
     await assert.rejects(coordinator.execute(request.jobId, "true", {}), /admission reached/);
     assert.equal(claims, 1);
@@ -547,7 +548,17 @@ test("each refusal through step.decide starts nothing and leaves the decision un
     });
     assert.equal(started.status, 200, JSON.stringify(started.body));
     const cases = [
-      ["stopped", (m) => void (m.state.engaged = true), (m) => void (m.state.engaged = false)],
+      [
+        "stopped",
+        (m) => {
+          m.state.engaged = true;
+          m.state.approvals = [];
+        },
+        (m, request) => {
+          m.state.engaged = false;
+          authorize(m.state, request);
+        },
+      ],
       ["stopped", (m) => void (m.state.readable = false), (m) => void (m.state.readable = true)],
       ["no_lease", (m) => void (m.state.leases = []), null],
       ["not_approved", (m) => void (m.state.approvals = []), null],
@@ -575,7 +586,7 @@ test("each refusal through step.decide starts nothing and leaves the decision un
       );
       assert.equal(h.launches.length, 0, `${reason}: nothing launched`);
       if (restore) {
-        restore(h.m);
+        restore(h.m, request);
         await delay(250);
         // The owner's decision was not consumed by the refusal: it still admits once fixed.
         const allowed = await h.decide(request);

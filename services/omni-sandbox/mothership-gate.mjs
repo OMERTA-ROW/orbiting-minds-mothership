@@ -11,11 +11,11 @@ function refused(job, reason, deps) {
 }
 
 export function checkSandboxJob(job, deps) {
+  if (deps.isStopped()) return refused(job, "stopped", deps);
+
   const approval = deps.getApproval(job?.id);
   if (!approval || (approval.approved !== true && approval.status !== "approved"))
     return refused(job, "not_approved", deps);
-
-  if (deps.isStopped()) return refused(job, "stopped", deps);
 
   const spend = deps.spend();
   if (
