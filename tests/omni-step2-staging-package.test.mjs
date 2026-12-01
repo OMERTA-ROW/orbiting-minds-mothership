@@ -277,6 +277,7 @@ test("Step 2 gate is one reviewed command with the required refusals, phases and
   // Root-side files are verified against the checked-out commit.
   assert.match(gateRunner, /rev-parse "HEAD:\$source"/);
   assert.match(gateRunner, /hash-object/);
+  assert.match(gateRunner, /mktemp -d \/opt\/omni-step2-gate\.XXXXXXXX/);
   // Profiles, control dir, drop-in.
   assert.match(gateRunner, /apparmor_parser -r "\$\{flag\[@\]\}"/);
   assert.match(gateRunner, /\/sys\/kernel\/security\/apparmor\/profiles/);

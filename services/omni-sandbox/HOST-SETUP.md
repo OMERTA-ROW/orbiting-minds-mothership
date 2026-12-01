@@ -28,6 +28,8 @@ by AppArmor. CI observes both properties under the enforcing profiles with diffe
 `command` alongside `ownerId`/`sessionId`, matching a current lease and approval. Stop,
 allowlists, caps and the execution flag must all allow it; starting a session does not
 authorize a later command, which is independently rechecked at `step.decide`.
+The Step 2 gate's blob-verified root-only executable helpers use a temporary directory
+under `/opt`, cleaned by the existing trap, so `/run` can remain mounted `noexec`.
 
 - **Release pin.** The worker refuses to start unless `/opt/omni-workspace-current` resolves to
   `/opt/omni-releases/$OMNI_AUTONOMY_REVIEWED_RELEASE` and its own code is loaded from there.
