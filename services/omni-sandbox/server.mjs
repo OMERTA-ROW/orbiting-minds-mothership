@@ -1104,7 +1104,7 @@ export function createSandbox(c, opts = {}) {
         else {
           const { command } = job.pending;
           job.pending = null;
-          job.supervise = admitted.supervise;
+          job.supervise = admitted?.supervise;
           run(s, job, command);
         }
         return jobReply(job);
