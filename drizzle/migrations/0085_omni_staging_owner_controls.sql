@@ -167,11 +167,16 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.omni_staging_set_repo(_repo text, _enabled boolean)
+CREATE FUNCTION public.omni_staging_set_repo(
+  _repo text, _enabled boolean, _passkey_check_id uuid DEFAULT NULL
+)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
   PERFORM public.assert_razul_owner();
   IF _enabled IS NULL THEN RAISE EXCEPTION 'Explicit repository decision required'; END IF;
+  IF _enabled THEN
+    PERFORM public.omni_staging_consume_approval_check(_passkey_check_id);
+  END IF;
   INSERT INTO public.omni_staging_repo_allowlist(repo, enabled, created_by)
     VALUES (_repo, _enabled, auth.uid())
     ON CONFLICT (repo) DO UPDATE SET enabled = EXCLUDED.enabled;
@@ -207,11 +212,11 @@ REVOKE ALL ON FUNCTION public.omni_staging_approval_immutable(),
   public.omni_staging_consume_approval_check(uuid),
   public.omni_staging_approve_job(uuid,text,text,numeric,timestamptz,uuid),
   public.omni_staging_revoke_approval(uuid,uuid), public.omni_staging_revoke_lease(uuid),
-  public.omni_staging_set_repo(text,boolean), public.omni_staging_controls_list()
+  public.omni_staging_set_repo(text,boolean,uuid), public.omni_staging_controls_list()
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.omni_staging_approve_job(uuid,text,text,numeric,timestamptz,uuid),
   public.omni_staging_revoke_approval(uuid,uuid), public.omni_staging_revoke_lease(uuid),
-  public.omni_staging_set_repo(text,boolean), public.omni_staging_controls_list()
+  public.omni_staging_set_repo(text,boolean,uuid), public.omni_staging_controls_list()
   TO authenticated;
 
 -- Preserve the private-schema reader ACL and manual activation boundary from Step A.

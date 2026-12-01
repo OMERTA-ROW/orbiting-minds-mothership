@@ -210,6 +210,11 @@ Approval bindings cannot be edited or revived. Budgets are positive whole cents 
 $1.00, approvals expire within 15 minutes, and command digests must match the exact command
 bytes. These controls are not moved to the separate OMNI interface.
 
+Adding or enabling a repository also consumes a fresh single-use `approval` passkey check
+in the same transaction. Missing, stale or reused checks refuse the change. Disabling a
+repository still requires owner/MFA access but no passkey, so reducing access never needs
+a new granting approval.
+
 Only the trusted service-role lease issuer can insert/renew leases; the UI can view/revoke,
 never issue them. This migration adds **no issuer or dispatch path**. Each job has one
 immutable lease/session/worker binding. Active leases expire within two seconds, renewal

@@ -31,7 +31,7 @@ export function StagingControlsPanel() {
 
   useEffect(() => {
     void refresh().catch(() =>
-      setError("Staging controls unavailable. Verify owner access and migration 0084."),
+      setError("Staging controls unavailable. Verify owner access and migration 0085."),
     );
   }, [refresh]);
 
@@ -92,7 +92,7 @@ export function StagingControlsPanel() {
           setNotice(null);
           void refresh()
             .catch(() =>
-              setError("Staging controls unavailable. Verify owner access and migration 0084."),
+              setError("Staging controls unavailable. Verify owner access and migration 0085."),
             )
             .finally(() => setBusy(false));
         }}
@@ -235,7 +235,11 @@ export function StagingControlsPanel() {
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault();
-              void act(() => mutate({ action: "setRepo", repo: allowRepo, enabled: true }));
+              void act(() =>
+                confirmApproval((checkId) =>
+                  mutate({ action: "setRepo", repo: allowRepo, enabled: true, checkId }),
+                ),
+              );
             }}
           >
             <h3 className="font-medium">Repository allowlist</h3>
@@ -244,7 +248,7 @@ export function StagingControlsPanel() {
               <Input required value={allowRepo} onChange={(e) => setAllowRepo(e.target.value)} />
             </label>
             <Button type="submit" disabled={busy}>
-              Add or enable repository
+              Add or enable repository with passkey
             </Button>
           </form>
           {!records.repos.length && (

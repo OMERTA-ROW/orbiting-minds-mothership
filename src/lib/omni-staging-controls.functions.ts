@@ -25,7 +25,7 @@ export const readStagingControls = createServerFn({ method: "POST" })
     if (error) {
       console.error("Staging controls read refused", { code: error.code });
       throw new Error(
-        "Staging controls are unavailable. Migration 0084 and owner access are required.",
+        "Staging controls are unavailable. Migration 0085 and owner access are required.",
       );
     }
     return stagingRecordsSchema.parse(data);
@@ -55,7 +55,11 @@ export const changeStagingControl = createServerFn({ method: "POST" })
         case "revokeLease":
           return db.rpc("omni_staging_revoke_lease", { _job: data.jobId });
         case "setRepo":
-          return db.rpc("omni_staging_set_repo", { _repo: data.repo, _enabled: data.enabled });
+          return db.rpc("omni_staging_set_repo", {
+            _repo: data.repo,
+            _enabled: data.enabled,
+            _passkey_check_id: data.checkId ?? null,
+          });
       }
     };
     const { error } = await request();

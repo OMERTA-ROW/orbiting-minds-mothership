@@ -17,7 +17,18 @@ export const stagingActionSchema = z.discriminatedUnion("action", [
     .strict(),
   job.extend({ action: z.literal("revokeApproval"), checkId: z.string().uuid() }).strict(),
   job.extend({ action: z.literal("revokeLease") }).strict(),
-  z.object({ action: z.literal("setRepo"), repo, enabled: z.boolean() }).strict(),
+  z
+    .object({
+      action: z.literal("setRepo"),
+      repo,
+      enabled: z.boolean(),
+      checkId: z.string().uuid().optional(),
+    })
+    .strict()
+    .refine((value) => !value.enabled || value.checkId !== undefined, {
+      message: "A fresh approval passkey is required to enable a repository.",
+      path: ["checkId"],
+    }),
 ]);
 
 export const stagingRecordsSchema = z.object({

@@ -880,7 +880,7 @@ test(
             /single-use approval passkey/,
           );
           caller(
-            "SELECT public.omni_staging_set_repo('Example/NotCanonical',true);",
+            `SELECT public.omni_staging_set_repo('Example/NotCanonical',true,'${check()}');`,
             ownerId,
             "aal2",
             /check constraint/,
@@ -908,9 +908,55 @@ test(
       );
 
       await t.test(
+        "Step B enabling repos consumes a fresh passkey; disabling needs no passkey",
+        () => {
+          caller(
+            "SELECT public.omni_staging_set_repo('example/allowed',true);",
+            ownerId,
+            "aal2",
+            /single-use approval passkey/,
+          );
+          assert.equal(sql("SELECT count(*) FROM public.omni_staging_repo_allowlist;"), "0");
+          const key = check();
+          caller(`SELECT public.omni_staging_set_repo('example/allowed',true,'${key}');`);
+          assert.equal(
+            sql(`SELECT used_at IS NOT NULL FROM public.omni_passkey_checks WHERE id='${key}';`),
+            "t",
+          );
+          assert.deepEqual(read().repoAllowlist, ["example/allowed"]);
+          caller("SELECT public.omni_staging_set_repo('example/allowed',false);");
+          assert.deepEqual(read().repoAllowlist, []);
+          caller(
+            `SELECT public.omni_staging_set_repo('example/allowed',true,'${key}');`,
+            ownerId,
+            "aal2",
+            /single-use approval passkey/,
+          );
+          for (const invalid of [
+            "expires_at=now()-interval '1 second'",
+            "confirmed_at=now()-interval '6 minutes'",
+          ]) {
+            const stale = check();
+            sql(`UPDATE public.omni_passkey_checks SET ${invalid} WHERE id='${stale}';`);
+            caller(
+              `SELECT public.omni_staging_set_repo('example/allowed',true,'${stale}');`,
+              ownerId,
+              "aal2",
+              /single-use approval passkey/,
+            );
+            assert.equal(
+              sql(`SELECT used_at IS NULL FROM public.omni_passkey_checks WHERE id='${stale}';`),
+              "t",
+            );
+          }
+          assert.deepEqual(read().repoAllowlist, []);
+        },
+      );
+
+      await t.test(
         "Step B RLS and RPC guards block non-owner and weak-MFA reads and writes",
         () => {
-          caller("SELECT public.omni_staging_set_repo('example/allowed',true);");
+          caller(`SELECT public.omni_staging_set_repo('example/allowed',true,'${check()}');`);
           const id = randomUUID();
           approve(id);
           lease(id);
@@ -1008,7 +1054,7 @@ test(
             await relay.refresh();
             await controls.refresh();
             assert.equal(admission.admit(request).reason, "repo_not_allowlisted");
-            caller("SELECT public.omni_staging_set_repo('example/allowed',true);");
+            caller(`SELECT public.omni_staging_set_repo('example/allowed',true,'${check()}');`);
             caller(
               `SELECT public.omni_staging_revoke_approval('${id}','${randomUUID()}');`,
               ownerId,

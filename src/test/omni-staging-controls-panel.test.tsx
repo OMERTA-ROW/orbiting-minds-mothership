@@ -19,6 +19,7 @@ vi.mock("@/lib/omni-workspace.functions", () => ({
 }));
 vi.mock("@simplewebauthn/browser", () => ({ startAuthentication: fns.authenticate }));
 import { StagingControlsPanel } from "@/components/omnibridge/StagingControlsPanel";
+import { stagingActionSchema } from "@/lib/omni-staging-controls";
 
 const job = "11111111-1111-4111-8111-111111111111";
 const owner = "22222222-2222-4222-8222-222222222222";
@@ -115,5 +116,74 @@ describe("Mothership staging controls", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Passkey cancelled");
     expect(fns.verify).not.toHaveBeenCalled();
     expect(fns.change).not.toHaveBeenCalled();
+  });
+
+  it("requires a check ID only when enabling a repository", () => {
+    const request = { action: "setRepo", repo: "example/allowed" };
+    expect(stagingActionSchema.safeParse({ ...request, enabled: true }).success).toBe(false);
+    expect(stagingActionSchema.safeParse({ ...request, enabled: true, checkId: key }).success).toBe(
+      true,
+    );
+    expect(stagingActionSchema.safeParse({ ...request, enabled: false }).success).toBe(true);
+  });
+
+  it("waits for a verified passkey before enabling a repository", async () => {
+    let confirm!: (value: { ok: true }) => void;
+    fns.verify.mockReturnValue(
+      new Promise((resolve) => {
+        confirm = resolve;
+      }),
+    );
+    render(<StagingControlsPanel />);
+    await screen.findByRole("button", { name: "Add or enable repository with passkey" });
+    fireEvent.change(screen.getByLabelText("Allowlisted repository (canonical owner/repo)"), {
+      target: { value: "example/allowed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add or enable repository with passkey" }));
+    await waitFor(() => expect(fns.verify).toHaveBeenCalled());
+    expect(fns.change).not.toHaveBeenCalled();
+    confirm({ ok: true });
+    await waitFor(() =>
+      expect(fns.change).toHaveBeenCalledWith({
+        data: { action: "setRepo", repo: "example/allowed", enabled: true, checkId: key },
+      }),
+    );
+    expect(fns.options).toHaveBeenCalledWith({ data: { purpose: "approval" } });
+  });
+
+  it("does not enable a repository when passkey verification refuses", async () => {
+    fns.verify.mockResolvedValue({ ok: false, message: "Passkey not confirmed." });
+    render(<StagingControlsPanel />);
+    await screen.findByRole("button", { name: "Add or enable repository with passkey" });
+    fireEvent.change(screen.getByLabelText("Allowlisted repository (canonical owner/repo)"), {
+      target: { value: "example/allowed" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add or enable repository with passkey" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Passkey not confirmed");
+    expect(fns.change).not.toHaveBeenCalled();
+  });
+
+  it("disables a repository without requesting a passkey", async () => {
+    fns.read.mockResolvedValue({
+      ...records,
+      repos: [
+        {
+          repo: "example/allowed",
+          enabled: true,
+          created_at: "2026-12-01T11:55:00Z",
+          created_by: owner,
+        },
+      ],
+    });
+    render(<StagingControlsPanel />);
+    fireEvent.click(await screen.findByRole("button", { name: "Disable example/allowed" }));
+    await waitFor(() =>
+      expect(fns.change).toHaveBeenCalledWith({
+        data: { action: "setRepo", repo: "example/allowed", enabled: false },
+      }),
+    );
+    expect(fns.options).not.toHaveBeenCalled();
+    expect(fns.authenticate).not.toHaveBeenCalled();
+    expect(fns.verify).not.toHaveBeenCalled();
   });
 });

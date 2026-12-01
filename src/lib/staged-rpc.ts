@@ -27,7 +27,7 @@ type StagedFunctions = {
   };
   omni_staging_revoke_lease: { Args: { _job: string }; Returns: undefined };
   omni_staging_set_repo: {
-    Args: { _repo: string; _enabled: boolean };
+    Args: { _repo: string; _enabled: boolean; _passkey_check_id: string | null };
     Returns: undefined;
   };
   activation_attempt_outcome: {
