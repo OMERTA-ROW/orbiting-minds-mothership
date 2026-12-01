@@ -883,6 +883,7 @@ jobs:
           node --version
           node --test tests/omni-workspace-decision.test.mjs
           node --test tests/omni-workspace-worker-leases.test.mjs
+          node --test tests/omni-workspace-session-leases.test.mjs
           node --test tests/omni-leased-watchdog-session.test.mjs
           # Steps 3–5: every staging refusal, one allowed no-op, running-job stops, release script.
           node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs

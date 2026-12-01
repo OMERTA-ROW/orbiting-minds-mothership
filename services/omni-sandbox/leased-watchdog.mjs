@@ -1,8 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
-import { verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
 import { renewableSessionAuthority } from "./worker-authority.mjs";
-import { signWorkerRecord } from "./worker-leases.mjs";
+import { signWorkerRecord, verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
 import { workerSocketServer } from "./worker-socket.mjs";
 import { watchSystemdWorker } from "./systemd-worker.mjs";
 
@@ -19,18 +18,6 @@ export function verifyWorkspaceRemoved(workspacePath, inspect = fs.lstatSync) {
     throw new Error("Workspace removal could not be independently confirmed.", { cause: error });
   }
   throw new Error("Workspace remains after worker cleanup.");
-}
-
-export async function watchSessionAuthority({ binding, secret, authorityFile, onLapse }) {
-  const check = renewableSessionAuthority(secret, binding);
-  while (true) {
-    try {
-      check(JSON.parse(fs.readFileSync(authorityFile, "utf8")));
-    } catch (error) {
-      return onLapse(error);
-    }
-    await sleep(50);
-  }
 }
 
 export function verifyWatchRequest(secret, envelope, workerId, expectedBinding) {
@@ -54,6 +41,18 @@ export function verifyWatchRequest(secret, envelope, workerId, expectedBinding) 
   )
     throw new Error("Watchdog route is busy or its authenticated request is invalid.");
   return { record, session };
+}
+
+export async function watchSessionAuthority({ binding, secret, authorityFile, onLapse }) {
+  const check = renewableSessionAuthority(secret, binding);
+  while (true) {
+    try {
+      check(JSON.parse(fs.readFileSync(authorityFile, "utf8")));
+    } catch (error) {
+      return onLapse(error);
+    }
+    await sleep(50);
+  }
 }
 
 export function createLeasedWatchHandler(
