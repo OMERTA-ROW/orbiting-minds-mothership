@@ -633,6 +633,9 @@ jobs:
           # Staging runs node from /usr/bin/node; the unit and the Gate 4 entry exec that path.
           sudo install -m 0755 "$(command -v node)" /usr/bin/node
           gate=scripts/omni-sandbox/run-step2-gate.sh
+          # Preserve the manager's exec failure detail before the gate cleans its temp paths.
+          sudo systemd-analyze log-level debug
+          trap 'status=$?; if [ "$status" -ne 0 ]; then sudo journalctl -b --no-pager -n 400; sudo systemctl cat omni-workspace@1.service; findmnt /run || true; fi; exit "$status"' EXIT
           test "$(git ls-files -s -- "$gate" | cut -d' ' -f1)" = 100755
           expect_refusal() {
             local pattern="$1" output status
