@@ -46,6 +46,36 @@ Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, whi
 
 The relay's Mothership read (`omni_staging_controls_snapshot`) needs a separate migration that
 adds a read-only role. Until it lands, the relay serves nothing and the worker stays Stopped.
+
+### Controls relay installation (separate from activation)
+
+`scripts/omni-sandbox/install-controls-relay.sh` refuses every hostname except `Omni-Staging`.
+With no arguments it prints a plan; `--apply` installs only the relay unit and a root-owned
+0600 `/etc/omni-workspace/controls-relay.env` template. It never starts or enables a unit,
+replaces an active relay, or overwrites existing configuration. It does not install or change
+worker units, AppArmor profiles or capability sets.
+
+After review, provision these **separate root-owned 0400 systemd credential files**:
+`/etc/omni-workspace/credentials/controls-signing-key` (Ed25519 PKCS#8 private PEM) and
+`/etc/omni-workspace/credentials/controls-read-only-key` (a key restricted to the snapshot RPC,
+not a service-role key). No real keys belong in source or environment templates. Set the
+reviewed HTTPS `OMNI_MOTHERSHIP_URL` in the relay env only once C1/C2's snapshot reader and
+permissions exist; this installer does not implement those deferred migrations.
+
+The matching `worker.env.example` declares `OMNI_STAGING_CONTROLS_PUBLIC_KEY` (raw 32-byte
+public key, base64), `OMNI_STAGING_CONTROLS_URL` (loopback only), and the reviewed full-SHA
+`OMNI_AUTONOMY_REVIEWED_RELEASE`; empty key/pin values refuse work. Execution stays disabled
+and empty allowlists deny everything. The private signing key and read-only credential are
+never given to a worker.
+
+After separately starting the reviewed relay, run the installer with `--verify` as root.
+It refuses an inactive/unreadable unit, missing PID, absent/multiple IP listeners or any
+listener other than `127.0.0.1`. CI installs the actual unit on a disposable GitHub-hosted
+runner with generated keys and a local HTTPS snapshot fixture, verifies the worker's real
+controls client accepts its signature, then stops the relay and measures Stopped in <3 s.
+`OMNI_CONTROLS_RELAY_TEST_HOSTNAME` is accepted only with `CI=true`, `GITHUB_ACTIONS=true`
+and `RUNNER_ENVIRONMENT=github-hosted`; never use this test override on an operator host.
+
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every
 release directory with an explicit 0755 (never `mktemp -d`), verifies modes and swaps the
 link atomically.
