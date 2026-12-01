@@ -68,7 +68,7 @@ test(
       privateKey.export({ type: "pkcs8", format: "pem" }),
       { mode: 0o400 },
     );
-    fs.writeFileSync(`${root}/credentials/controls-read-only-key`, "ci-only-read-key-".repeat(4), {
+    fs.writeFileSync(`${root}/credentials/controls-relay-token`, "ci-only-read-key-".repeat(4), {
       mode: 0o400,
     });
     run("openssl", [
@@ -96,8 +96,8 @@ test(
       },
       (req, res) => {
         assert.equal(req.method, "POST");
-        assert.equal(req.url, "/rest/v1/rpc/omni_staging_controls_snapshot");
-        assert.equal(req.headers.apikey, "ci-only-read-key-".repeat(4));
+        assert.equal(req.url, "/functions/v1/omni-controls-snapshot");
+        assert.equal(req.headers.authorization, `Bearer ${"ci-only-read-key-".repeat(4)}`);
         reads++;
         res.writeHead(200, { "content-type": "application/json" }).end(
           JSON.stringify({

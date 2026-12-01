@@ -19,7 +19,7 @@ const relay = createControlsRelay({
   privateKey: createPrivateKey(credential("omni_controls_signing_key")),
   readControls: mothershipControlsReader({
     baseUrl: process.env.OMNI_MOTHERSHIP_URL,
-    readOnlyKey: credential("omni_controls_read_only_key"),
+    relayToken: credential("omni_controls_relay_token"),
   }),
 });
 await relay.start();

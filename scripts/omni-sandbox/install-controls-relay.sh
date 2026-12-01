@@ -66,5 +66,5 @@ fi
 systemctl daemon-reload
 echo 'Installed, not started or enabled. The env template contains no credentials.'
 echo 'Provision /etc/omni-workspace/credentials/controls-signing-key (Ed25519 PKCS#8 PEM)'
-echo 'and /etc/omni-workspace/credentials/controls-read-only-key (snapshot-only key), root:root 0400.'
+echo 'and /etc/omni-workspace/credentials/controls-relay-token (snapshot endpoint token), root:root 0400.'
 echo 'Configure the reviewed HTTPS snapshot source, start explicitly, then run this script --verify.'
