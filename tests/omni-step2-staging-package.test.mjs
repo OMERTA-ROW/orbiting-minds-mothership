@@ -288,6 +288,17 @@ test("Step 2 gate is one reviewed command with the required refusals, phases and
   );
   assert.match(gateRunner, /unit_prop LoadState\)" == loaded/);
   assert.match(gateRunner, /unit_prop DropInPaths/);
+  // Exec preflight runs before the unit starts, so a 203/EXEC names the missing link.
+  const execPreflight = gateRunner.indexOf("STAGE=exec-preflight");
+  assert.ok(execPreflight > 0, "exec preflight stage exists");
+  assert.ok(execPreflight < gateRunner.indexOf('systemctl start --no-block "$UNIT"'));
+  assert.match(gateRunner, /fail "ExecStart binary \$exec_bin is not executable"/);
+  assert.match(gateRunner, /is on a noexec mount/);
+  assert.match(
+    gateRunner,
+    /fail "ExecStart harness \$exec_harness is missing or not a regular file"/,
+  );
+  assert.match(gateRunner, /\/usr\/bin\/setpriv \/usr\/bin\/aa-exec \/usr\/bin\/node; do/);
   // Harness, live verification, smoke.
   assert.match(gateRunner, /systemctl start --no-block "\$UNIT"/);
   assert.match(gateRunner, /GATE_READY job_pid=/);
