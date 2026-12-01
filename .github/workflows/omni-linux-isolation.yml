@@ -535,6 +535,30 @@ jobs:
             echo 'AppArmor: 0 ALLOWED/DENIED events in the worker job'
           }
           require_no_worker_apparmor_events
+          # Intentional IP socket denials are a separate phase, never part of the clean-audit
+          # proof above or the pinned smoke phase below. No policy is weakened for this probe.
+          SOCKET_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$SOCKET_AUDIT_CURSOR"
+          for slot in ci1 ci2; do
+            printf '\nEnvironment=OMNI_WORKER_IP_SOCKET_PROBE=1\n' \
+              | sudo tee -a "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
+          done
+          sudo systemctl daemon-reload
+          run_workers
+          socket_events="$(
+            sudo journalctl -k --after-cursor="$SOCKET_AUDIT_CURSOR" --no-pager |
+              grep -E 'apparmor="(ALLOWED|DENIED)"' || true
+          )"
+          printf '%s\n' "$socket_events"
+          expected_socket='apparmor="DENIED" operation="create" class="net" profile="omni-workspace-(bubblewrap|host)" pid=[0-9]+ comm="python3" family="inet6?" sock_type="(stream|dgram)" protocol=0 requested="create" denied="create"'
+          test -n "$socket_events"
+          if grep -Ev "$expected_socket" <<<"$socket_events"; then
+            echo 'Unexpected audit event in intentional IP socket denial phase' >&2
+            exit 1
+          fi
           printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
           printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
@@ -609,6 +633,9 @@ jobs:
           # Staging runs node from /usr/bin/node; the unit and the Gate 4 entry exec that path.
           sudo install -m 0755 "$(command -v node)" /usr/bin/node
           gate=scripts/omni-sandbox/run-step2-gate.sh
+          # New runner images mount /run noexec. The gate uses root-only application-side
+          # helpers, never a remount or weakened worker hardening.
+          findmnt /run
           test "$(git ls-files -s -- "$gate" | cut -d' ' -f1)" = 100755
           expect_refusal() {
             local pattern="$1" output status

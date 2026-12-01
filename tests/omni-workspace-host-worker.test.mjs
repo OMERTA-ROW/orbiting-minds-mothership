@@ -22,6 +22,8 @@ test(
     const foreignPid = Number(process.env.OMNI_FOREIGN_PID ?? "0");
     // The first CI pass loads the profiles in complain mode; the second enforces them.
     const enforcing = process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1";
+    const probeIpSockets = process.env.OMNI_WORKER_IP_SOCKET_PROBE === "1";
+    if (probeIpSockets) assert.equal(enforcing, true);
     const { uid, gid } = assertWorkerIdentity({ enforcing, foreignPid });
     const parent = delegateWorkerCgroup();
     const stateRoot = process.env.OMNI_SANDBOX_ROOT;
@@ -57,7 +59,11 @@ test(
         uid,
         gid,
         limits: { memoryMb: 128, maxProcesses: 32 },
-        command: isolationProofCommand({ enforcing, hiddenPids: [process.pid, foreignPid] }),
+        command: isolationProofCommand({
+          enforcing,
+          hiddenPids: [process.pid, foreignPid],
+          probeIpSockets,
+        }),
       });
       await ready;
       assert.equal(path.dirname(path.dirname(work)), stateRoot);
@@ -76,7 +82,7 @@ test(
         0,
         `${stderr}\nworker /proc mounts:\n${procOvermounts().join("\n")}`,
       );
-      assertIsolationProof({ stdout, uid, gid, enforcing, work });
+      assertIsolationProof({ stdout, uid, gid, enforcing, work, probeIpSockets });
       await assert.rejects(
         startWorkspaceCommand({
           parent,
