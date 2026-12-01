@@ -92,9 +92,8 @@ describe("OMNI terminal controls after chat separation", () => {
 
   it("shows the real terminal as not connected, with the recorded blockers", async () => {
     render(<OmniWorkspace />);
-    expect(await screen.findByLabelText("Terminal command")).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Check health connectivity" })).toBeDisabled();
+    expect(await screen.findByRole("button", { name: "Check health connectivity" })).toBeDisabled();
+    expect(screen.getByLabelText("Existing session")).toHaveValue("");
   });
 
   it("keeps owner agent selection available without admitting a disconnected session", async () => {
@@ -102,6 +101,6 @@ describe("OMNI terminal controls after chat separation", () => {
     await waitFor(() => expect(screen.getByLabelText("Agent")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "jackboy" } });
     expect(screen.getByLabelText("Agent")).toHaveValue("jackboy");
-    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+    expect(screen.getByLabelText("Existing session")).toHaveValue("");
   });
 });

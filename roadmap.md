@@ -1,3 +1,8 @@
+## OMNI control/workload separation clarification (2026-12-01, preview only)
+
+- [x] Replace Rio/Razul/Fusion conversation entry, workspace session/command/PR/stop-drill entry, held-task/handoff forms, bounded plan, no-op enqueue and manual Jackboy Queue/Run with external OMNI links. Supported destination views: chat/code/tasks/operations; compatibility aliases plus mixed-page tab/view/hash redirects.
+- [x] Preserve existing owner control handlers, Stop/cancel/End session, approvals/activation checks, identity/permissions/budgets, health and history. Twelve HTTP redirects, hash bookmark, Rio click and desktop/mobile navigation verified; no Mothership page errors. Unlocked terminal live acceptance remains MFA-gated; external OMNI emitted its own React errors. No backend/settings/secret changes, live work or publication. Evidence: `docs/OMNI-CONTROL-WORKLOAD-SEPARATION-2026-12-01.md`; 1,766 automated tests passed / 23 environment-specific skips / 0 failures; preview build and focused lint passed (one existing warning).
+
 ## Separate OMNI chat interface (2026-12-01, preview only)
 
 - [x] Replace hosted `/beta-omni` conversation and embedded terminal chat composer/orb with external OMNI links; retain session steps, diffs, approvals and terminal. Public redirects: `/beta-omni`, `/omni-chat`, `/omni`, `/omnibridge`, `/voice` → `OMNI_INTERFACE_URL` in `src/lib/omni-interface.ts` (separate OMNI production root), preserving query/hash except authentication/delegation credentials.

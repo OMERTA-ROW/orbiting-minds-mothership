@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { Button } from "@/components/ui/button";
 import {
   createNoopWorker,
-  enqueueNoopJob,
   listNoopJobs,
   listNoopWorkers,
   revokeNoopWorker,
@@ -17,7 +17,6 @@ export function OmniNoopWorker() {
   const listJobs = useServerFn(listNoopJobs);
   const create = useServerFn(createNoopWorker);
   const revoke = useServerFn(revokeNoopWorker);
-  const enqueue = useServerFn(enqueueNoopJob);
   const [workers, setWorkers] = useState<Worker[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [secret, setSecret] = useState<string | null>(null);
@@ -124,22 +123,8 @@ export function OmniNoopWorker() {
           </div>
         ))}
       </div>
-      <Button
-        variant="outline"
-        disabled={busy}
-        onClick={() => {
-          if (
-            !window.confirm(
-              "Queue one 10-second synthetic no-op? It will not start until all gates pass.",
-            )
-          )
-            return;
-          void run(async () => {
-            await enqueue({ data: { durationMs: 10000, confirm: true } });
-          }, "No-op queued; no execution is implied.");
-        }}
-      >
-        Queue 10-second no-op
+      <Button asChild variant="outline">
+        <OmniInterfaceLink destination="tasks" label="Open in OMNI" />
       </Button>{" "}
       <Button
         variant="ghost"

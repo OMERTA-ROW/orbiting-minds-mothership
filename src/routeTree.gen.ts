@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as ActivationApprovalsRouteImport } from './routes/activation-approvals'
+import { Route as AgentChatRouteImport } from './routes/agent-chat'
 import { Route as AgentDebriefRouteImport } from './routes/agent-debrief'
 import { Route as AgentLoungeRouteImport } from './routes/agent-lounge'
 import { Route as AgentsRouteImport } from './routes/agents'
@@ -52,6 +53,7 @@ import { Route as OmniAgentsRouteImport } from './routes/omni-agents'
 import { Route as OmniApiKeysRouteImport } from './routes/omni-api-keys'
 import { Route as OmniAuthorizeRouteImport } from './routes/omni-authorize'
 import { Route as OmniChatRouteImport } from './routes/omni-chat'
+import { Route as OmniCodeRouteImport } from './routes/omni-code'
 import { Route as OmniDockRouteImport } from './routes/omni-dock'
 import { Route as OmniGatewayRouteImport } from './routes/omni-gateway'
 import { Route as OmniLegalRouteImport } from './routes/omni-legal'
@@ -60,7 +62,10 @@ import { Route as OmniModelsRouteImport } from './routes/omni-models'
 import { Route as OmniNativeAuthorizeRouteImport } from './routes/omni-native-authorize'
 import { Route as OmniRazulRouteImport } from './routes/omni-razul'
 import { Route as OmniRightsRouteImport } from './routes/omni-rights'
+import { Route as OmniSessionsRouteImport } from './routes/omni-sessions'
+import { Route as OmniTasksRouteImport } from './routes/omni-tasks'
 import { Route as OmniTerminalRouteImport } from './routes/omni-terminal'
+import { Route as OmniWorkspaceRouteImport } from './routes/omni-workspace'
 import { Route as OmnibridgeRouteImport } from './routes/omnibridge'
 import { Route as OpenCallRouteImport } from './routes/open-call'
 import { Route as PartnershipsRouteImport } from './routes/partnerships'
@@ -72,6 +77,8 @@ import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as ReleasesRouteImport } from './routes/releases'
 import { Route as ReportIncidentRouteImport } from './routes/report-incident'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RioRouteImport } from './routes/rio'
+import { Route as RioChatRouteImport } from './routes/rio-chat'
 import { Route as RoadmapRouteImport } from './routes/roadmap'
 import { Route as RoboticsRouteImport } from './routes/robotics'
 import { Route as SandboxRouteImport } from './routes/sandbox'
@@ -173,6 +180,11 @@ const AuthenticatedRouteRoute = AuthenticatedRouteRouteImport.update({
 const ActivationApprovalsRoute = ActivationApprovalsRouteImport.update({
   id: '/activation-approvals',
   path: '/activation-approvals',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AgentChatRoute = AgentChatRouteImport.update({
+  id: '/agent-chat',
+  path: '/agent-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AgentDebriefRoute = AgentDebriefRouteImport.update({
@@ -375,6 +387,11 @@ const OmniChatRoute = OmniChatRouteImport.update({
   path: '/omni-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OmniCodeRoute = OmniCodeRouteImport.update({
+  id: '/omni-code',
+  path: '/omni-code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OmniDockRoute = OmniDockRouteImport.update({
   id: '/omni-dock',
   path: '/omni-dock',
@@ -415,9 +432,24 @@ const OmniRightsRoute = OmniRightsRouteImport.update({
   path: '/omni-rights',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OmniSessionsRoute = OmniSessionsRouteImport.update({
+  id: '/omni-sessions',
+  path: '/omni-sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniTasksRoute = OmniTasksRouteImport.update({
+  id: '/omni-tasks',
+  path: '/omni-tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OmniTerminalRoute = OmniTerminalRouteImport.update({
   id: '/omni-terminal',
   path: '/omni-terminal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniWorkspaceRoute = OmniWorkspaceRouteImport.update({
+  id: '/omni-workspace',
+  path: '/omni-workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OmnibridgeRoute = OmnibridgeRouteImport.update({
@@ -473,6 +505,16 @@ const ReportIncidentRoute = ReportIncidentRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RioRoute = RioRouteImport.update({
+  id: '/rio',
+  path: '/rio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RioChatRoute = RioChatRouteImport.update({
+  id: '/rio-chat',
+  path: '/rio-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RoadmapRoute = RoadmapRouteImport.update({
@@ -947,6 +989,7 @@ const ApiPublicOmniNativeTokenRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -987,6 +1030,7 @@ export interface FileRoutesByFullPath {
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
   '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -995,7 +1039,10 @@ export interface FileRoutesByFullPath {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -1007,6 +1054,8 @@ export interface FileRoutesByFullPath {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -1099,6 +1148,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -1139,6 +1189,7 @@ export interface FileRoutesByTo {
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
   '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1147,7 +1198,10 @@ export interface FileRoutesByTo {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -1159,6 +1213,8 @@ export interface FileRoutesByTo {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -1249,6 +1305,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -1289,6 +1346,7 @@ export interface FileRoutesById {
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
   '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1297,7 +1355,10 @@ export interface FileRoutesById {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -1309,6 +1370,8 @@ export interface FileRoutesById {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -1403,6 +1466,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1443,6 +1507,7 @@ export interface FileRouteTypes {
     | '/omni-api-keys'
     | '/omni-authorize'
     | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1451,7 +1516,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1463,6 +1531,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1555,6 +1625,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1595,6 +1666,7 @@ export interface FileRouteTypes {
     | '/omni-api-keys'
     | '/omni-authorize'
     | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1603,7 +1675,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1615,6 +1690,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1704,6 +1781,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1744,6 +1822,7 @@ export interface FileRouteTypes {
     | '/omni-api-keys'
     | '/omni-authorize'
     | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1752,7 +1831,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1764,6 +1846,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1858,6 +1942,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   ActivationApprovalsRoute: typeof ActivationApprovalsRoute
+  AgentChatRoute: typeof AgentChatRoute
   AgentDebriefRoute: typeof AgentDebriefRoute
   AgentLoungeRoute: typeof AgentLoungeRoute
   AgentsRoute: typeof AgentsRoute
@@ -1898,6 +1983,7 @@ export interface RootRouteChildren {
   OmniApiKeysRoute: typeof OmniApiKeysRoute
   OmniAuthorizeRoute: typeof OmniAuthorizeRoute
   OmniChatRoute: typeof OmniChatRoute
+  OmniCodeRoute: typeof OmniCodeRoute
   OmniDockRoute: typeof OmniDockRoute
   OmniGatewayRoute: typeof OmniGatewayRoute
   OmniLegalRoute: typeof OmniLegalRoute
@@ -1906,7 +1992,10 @@ export interface RootRouteChildren {
   OmniNativeAuthorizeRoute: typeof OmniNativeAuthorizeRoute
   OmniRazulRoute: typeof OmniRazulRoute
   OmniRightsRoute: typeof OmniRightsRoute
+  OmniSessionsRoute: typeof OmniSessionsRoute
+  OmniTasksRoute: typeof OmniTasksRoute
   OmniTerminalRoute: typeof OmniTerminalRoute
+  OmniWorkspaceRoute: typeof OmniWorkspaceRoute
   OmnibridgeRoute: typeof OmnibridgeRoute
   OpenCallRoute: typeof OpenCallRoute
   PartnershipsRoute: typeof PartnershipsRoute
@@ -1918,6 +2007,8 @@ export interface RootRouteChildren {
   ReleasesRoute: typeof ReleasesRoute
   ReportIncidentRoute: typeof ReportIncidentRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  RioRoute: typeof RioRoute
+  RioChatRoute: typeof RioChatRoute
   RoadmapRoute: typeof RoadmapRoute
   RoboticsRoute: typeof RoboticsRoute
   SandboxRoute: typeof SandboxRoute
@@ -1987,6 +2078,13 @@ declare module '@tanstack/react-router' {
       path: '/activation-approvals'
       fullPath: '/activation-approvals'
       preLoaderRoute: typeof ActivationApprovalsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/agent-chat': {
+      id: '/agent-chat'
+      path: '/agent-chat'
+      fullPath: '/agent-chat'
+      preLoaderRoute: typeof AgentChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/agent-debrief': {
@@ -2269,6 +2367,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OmniChatRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/omni-code': {
+      id: '/omni-code'
+      path: '/omni-code'
+      fullPath: '/omni-code'
+      preLoaderRoute: typeof OmniCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/omni-dock': {
       id: '/omni-dock'
       path: '/omni-dock'
@@ -2325,11 +2430,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OmniRightsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/omni-sessions': {
+      id: '/omni-sessions'
+      path: '/omni-sessions'
+      fullPath: '/omni-sessions'
+      preLoaderRoute: typeof OmniSessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-tasks': {
+      id: '/omni-tasks'
+      path: '/omni-tasks'
+      fullPath: '/omni-tasks'
+      preLoaderRoute: typeof OmniTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/omni-terminal': {
       id: '/omni-terminal'
       path: '/omni-terminal'
       fullPath: '/omni-terminal'
       preLoaderRoute: typeof OmniTerminalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-workspace': {
+      id: '/omni-workspace'
+      path: '/omni-workspace'
+      fullPath: '/omni-workspace'
+      preLoaderRoute: typeof OmniWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/omnibridge': {
@@ -2407,6 +2533,20 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rio': {
+      id: '/rio'
+      path: '/rio'
+      fullPath: '/rio'
+      preLoaderRoute: typeof RioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rio-chat': {
+      id: '/rio-chat'
+      path: '/rio-chat'
+      fullPath: '/rio-chat'
+      preLoaderRoute: typeof RioChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/roadmap': {
@@ -3180,6 +3320,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   ActivationApprovalsRoute: ActivationApprovalsRoute,
+  AgentChatRoute: AgentChatRoute,
   AgentDebriefRoute: AgentDebriefRoute,
   AgentLoungeRoute: AgentLoungeRoute,
   AgentsRoute: AgentsRoute,
@@ -3220,6 +3361,7 @@ const rootRouteChildren: RootRouteChildren = {
   OmniApiKeysRoute: OmniApiKeysRoute,
   OmniAuthorizeRoute: OmniAuthorizeRoute,
   OmniChatRoute: OmniChatRoute,
+  OmniCodeRoute: OmniCodeRoute,
   OmniDockRoute: OmniDockRoute,
   OmniGatewayRoute: OmniGatewayRoute,
   OmniLegalRoute: OmniLegalRoute,
@@ -3228,7 +3370,10 @@ const rootRouteChildren: RootRouteChildren = {
   OmniNativeAuthorizeRoute: OmniNativeAuthorizeRoute,
   OmniRazulRoute: OmniRazulRoute,
   OmniRightsRoute: OmniRightsRoute,
+  OmniSessionsRoute: OmniSessionsRoute,
+  OmniTasksRoute: OmniTasksRoute,
   OmniTerminalRoute: OmniTerminalRoute,
+  OmniWorkspaceRoute: OmniWorkspaceRoute,
   OmnibridgeRoute: OmnibridgeRoute,
   OpenCallRoute: OpenCallRoute,
   PartnershipsRoute: PartnershipsRoute,
@@ -3240,6 +3385,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReleasesRoute: ReleasesRoute,
   ReportIncidentRoute: ReportIncidentRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  RioRoute: RioRoute,
+  RioChatRoute: RioChatRoute,
   RoadmapRoute: RoadmapRoute,
   RoboticsRoute: RoboticsRoute,
   SandboxRoute: SandboxRoute,

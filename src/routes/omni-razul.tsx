@@ -1,5 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { legacyWorkloadView, omniWorkloadDestination } from "@/lib/omni-interface";
+import { createFileRoute, redirect } from "@tanstack/react-router";
 import { RasulChat } from "@/components/omnibridge/RasulChat";
+import { OmniWorkloadBoundary } from "@/components/OmniWorkloadBoundary";
 import { seo } from "@/lib/seo";
 import { AllSeeingEye } from "@/components/razul/AllSeeingEye";
 import { RazulProvisioning } from "@/components/razul/RazulProvisioning";
@@ -7,25 +9,32 @@ import { LiveObservatory } from "@/components/razul/LiveObservatory";
 
 function RazulPage() {
   return (
-    <div className="mx-auto max-w-[1440px] px-5 pb-12 md:px-10">
-      <AllSeeingEye />
-      <details className="omni-support">
-        <summary>Intelligence provisioning · owner</summary>
-        <RazulProvisioning />
-      </details>
-      <details className="omni-support">
-        <summary>Conversation</summary>
-        <RasulChat />
-      </details>
-      <details className="omni-support">
-        <summary>Live observatory findings</summary>
-        <LiveObservatory />
-      </details>
-    </div>
+    <OmniWorkloadBoundary path="/omni-razul">
+      <div className="mx-auto max-w-[1440px] px-5 pb-12 md:px-10">
+        <AllSeeingEye />
+        <details className="omni-support">
+          <summary>Intelligence provisioning · owner</summary>
+          <RazulProvisioning />
+        </details>
+        <details className="omni-support">
+          <summary>Conversation</summary>
+          <RasulChat />
+        </details>
+        <details className="omni-support">
+          <summary>Live observatory findings</summary>
+          <LiveObservatory />
+        </details>
+      </div>
+    </OmniWorkloadBoundary>
   );
 }
 
 export const Route = createFileRoute("/omni-razul")({
+  beforeLoad: ({ location }) => {
+    const view = legacyWorkloadView("/omni-razul", location.searchStr, location.hash);
+    if (view)
+      throw redirect({ href: omniWorkloadDestination(view, location.searchStr), replace: true });
+  },
   head: () =>
     seo(
       "Razul Central Intelligence · All-Seeing Eye",

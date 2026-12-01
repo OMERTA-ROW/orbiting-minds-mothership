@@ -1,12 +1,23 @@
 import { ExternalLink } from "lucide-react";
 import type { ComponentProps } from "react";
-import { OMNI_INTERFACE_URL } from "@/lib/omni-interface";
+import {
+  OMNI_INTERFACE_URL,
+  omniWorkloadDestination,
+  type OmniWorkloadView,
+} from "@/lib/omni-interface";
 
-export function OmniInterfaceLink(props: Omit<ComponentProps<"a">, "href" | "children">) {
+export function OmniInterfaceLink({
+  destination,
+  label = "Open OMNI",
+  ...props
+}: Omit<ComponentProps<"a">, "href" | "children"> & {
+  destination?: OmniWorkloadView;
+  label?: string;
+}) {
   return (
-    <a {...props} href={OMNI_INTERFACE_URL}>
+    <a {...props} href={destination ? omniWorkloadDestination(destination) : OMNI_INTERFACE_URL}>
       <ExternalLink size={15} aria-hidden />
-      <span>Open OMNI</span>
+      <span>{label}</span>
     </a>
   );
 }

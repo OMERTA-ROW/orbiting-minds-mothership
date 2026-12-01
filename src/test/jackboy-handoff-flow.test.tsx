@@ -234,108 +234,95 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const sendButton = () => screen.findByRole("button", { name: "Send to Jackboy" });
+/** The backend contract remains available to approved callers; Mothership UI no longer submits it. */
+const sendHeld = async () => {
+  const { sendTaskToJackboy } = await import("@/lib/jackboy-handoff.functions");
+  return (
+    sendTaskToJackboy as unknown as (a: unknown) => Promise<{ ok: boolean; message?: string }>
+  )({ data: { taskId: TASK, kind: "test", jackboyProjectId: PROJECT } });
+};
 
-describe("signed-in owner handoff to a mocked Jackboy", () => {
-  it("queues the held task, then shows Jackboy's signed status, without exposing the secret", async () => {
+describe("unchanged handoff backend and read-only Mothership panel", () => {
+  it("rendering held-task entry never creates or sends a job", async () => {
     configure();
-    const jb = mockJackboy("ok");
-    const { container } = render(<Harness />);
-    const send = await sendButton();
-    expect((screen.getByLabelText("Jackboy project id") as HTMLInputElement).value).toBe(PROJECT);
-    expect(send).toBeEnabled();
-    fireEvent.click(send);
-    expect(
-      await screen.findByText("Sent. Approve it with your passkey in Jackboy."),
-    ).toBeInTheDocument();
-    expect(await screen.findByText(/Queued in Jackboy · needs your passkey/)).toBeInTheDocument();
-    expect(screen.getByText(/job jb_fixture_1/)).toBeInTheDocument();
+    const jb = mockJackboy();
+    render(<Harness />);
+    await waitFor(() => expect(screen.queryByText("Loading…")).toBeNull());
+    expect(jb.fetchMock).not.toHaveBeenCalled();
+    expect(s.begin).not.toHaveBeenCalled();
+  });
+
+  it("retains signed backend handoff and read-only signed status refresh", async () => {
+    configure();
+    const jb = mockJackboy();
+    expect(await sendHeld()).toMatchObject({ ok: true });
+    render(<Harness />);
+    await screen.findByRole("button", { name: "Refresh status" });
     expect(s.begin).toHaveBeenCalledTimes(1);
     expect(s.recordCalls.at(-1)).toMatchObject({
       _status: "queued",
       _detail: "jackboy:queued",
       _job: "jb_fixture_1",
     });
-
     fireEvent.click(screen.getByRole("button", { name: "Refresh status" }));
-    expect(await screen.findByText(/Quarantined by OMNI/)).toBeInTheDocument();
-    expect(jb.fetchMock).toHaveBeenCalledTimes(2);
-
-    // The secret never reaches the page, the request, or the saved record.
-    expect(container.innerHTML).not.toContain(SECRET);
+    await waitFor(() => expect(jb.fetchMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(s.recordCalls.at(-1)).toMatchObject({ _status: "quarantined" }));
     expect(JSON.stringify(jb.requests)).not.toContain(SECRET);
     expect(JSON.stringify(s.recordCalls)).not.toContain(SECRET);
   });
 
-  it("discards a reply with a wrong proof as Not confirmed", async () => {
+  it("discards a reply with a wrong proof", async () => {
     configure();
     mockJackboy("bad_proof");
-    render(<Harness />);
-    fireEvent.click(await sendButton());
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(
-        "Not confirmed · retry. Jackboy's reply was not signed correctly, so it was not trusted.",
-      ),
-    );
+    expect(await sendHeld()).toMatchObject({ ok: false });
     expect(s.recordCalls.at(-1)).toMatchObject({
       _status: "error",
       _detail: "reply_unsigned",
       _job: null,
     });
-    expect(screen.queryByText(/Queued in Jackboy/)).toBeNull();
   });
 
-  it("treats an unsigned 503 as not confirmed", async () => {
+  it("treats an unsigned 503 as unconfirmed", async () => {
     configure();
     mockJackboy("unsigned_503");
-    render(<Harness />);
-    fireEvent.click(await sendButton());
-    await waitFor(() =>
-      expect(screen.getByRole("status")).toHaveTextContent(/^Not confirmed · retry\./),
-    );
+    expect(await sendHeld()).toMatchObject({ ok: false });
     expect(s.recordCalls.at(-1)).toMatchObject({ _status: "error", _detail: "reply_unsigned" });
   });
 
-  it("shows Jackboy's signed refusal in plain words", async () => {
+  it("preserves the signed refusal", async () => {
     configure();
     mockJackboy("signed_refusal");
-    render(<Harness />);
-    fireEvent.click(await sendButton());
-    expect(
-      await screen.findByText(
-        "That Jackboy project id is not authorized for this repository in Jackboy.",
-      ),
-    ).toBeInTheDocument();
+    expect(await sendHeld()).toMatchObject({ ok: false });
+    expect(s.recordCalls.at(-1)).toMatchObject({
+      _status: "error",
+      _detail: "project_not_authorized",
+    });
   });
 
-  it("sends nothing when the signed-in user is not the verified owner", async () => {
+  it("sends nothing without verified owner access", async () => {
     configure();
-    const jb = mockJackboy("ok");
-    render(<Harness />);
-    const send = await sendButton();
+    const jb = mockJackboy();
     s.ownerOk = false;
-    fireEvent.click(send);
-    expect(
-      await screen.findByText(/Not confirmed. Check your sign-in and two-factor/),
-    ).toBeInTheDocument();
+    await expect(sendHeld()).rejects.toThrow("Verified owner identity is required.");
     expect(jb.fetchMock).not.toHaveBeenCalled();
   });
 
   it("sends nothing while Emergency Stop is engaged", async () => {
     configure();
-    const jb = mockJackboy("ok");
+    const jb = mockJackboy();
     s.stopEngaged = true;
-    render(<Harness />);
-    expect(await sendButton()).toBeDisabled();
-    expect(screen.getByText("Emergency Stop is engaged.")).toBeInTheDocument();
+    expect(await sendHeld()).toEqual({
+      ok: false,
+      message: "Emergency Stop is engaged; nothing was sent.",
+    });
     expect(jb.fetchMock).not.toHaveBeenCalled();
   });
 });
 
-describe("missing or invalid settings keep sending disabled", () => {
+describe("missing or invalid settings still refuse backend sending", () => {
   const cases: [string, Partial<Record<string, string>>][] = [
     [
-      "no settings at all",
+      "no settings",
       {
         JACKBOY_HANDOFF_ENABLED: "",
         JACKBOY_HANDOFF_ORIGIN: "",
@@ -343,50 +330,34 @@ describe("missing or invalid settings keep sending disabled", () => {
         JACKBOY_HANDOFF_HMAC_SECRET: "",
       },
     ],
-    ["switch not set to true", { JACKBOY_HANDOFF_ENABLED: "" }],
-    ["switch is 'yes'", { JACKBOY_HANDOFF_ENABLED: "yes" }],
+    ["switch missing", { JACKBOY_HANDOFF_ENABLED: "" }],
+    ["switch yes", { JACKBOY_HANDOFF_ENABLED: "yes" }],
     ["address missing", { JACKBOY_HANDOFF_ORIGIN: "" }],
-    ["address not HTTPS", { JACKBOY_HANDOFF_ORIGIN: "http://jackboy-mock.example.com" }],
-    ["address is local", { JACKBOY_HANDOFF_ORIGIN: "https://localhost" }],
-    ["client id missing", { JACKBOY_HANDOFF_CLIENT_ID: "" }],
-    ["client id malformed", { JACKBOY_HANDOFF_CLIENT_ID: "bad id!" }],
-    ["shared secret missing", { JACKBOY_HANDOFF_HMAC_SECRET: "" }],
-    ["shared secret too short", { JACKBOY_HANDOFF_HMAC_SECRET: "short-fixture-value" }],
+    ["not HTTPS", { JACKBOY_HANDOFF_ORIGIN: "http://jackboy-mock.example.com" }],
+    ["local address", { JACKBOY_HANDOFF_ORIGIN: "https://localhost" }],
+    ["client missing", { JACKBOY_HANDOFF_CLIENT_ID: "" }],
+    ["client malformed", { JACKBOY_HANDOFF_CLIENT_ID: "bad id!" }],
+    ["secret missing", { JACKBOY_HANDOFF_HMAC_SECRET: "" }],
+    ["secret too short", { JACKBOY_HANDOFF_HMAC_SECRET: "short-fixture-value" }],
   ];
   it.each(cases)("%s", async (_label, over) => {
     configure(over);
-    const jb = mockJackboy("ok");
-    const { container } = render(<Harness />);
-    const send = await sendButton();
-    expect(send).toBeDisabled();
-    expect(screen.getByText("Jackboy handoff is not set up yet.")).toBeInTheDocument();
-
-    // Even a forged direct call to the server function sends nothing.
-    const r = await (
-      (
-        await import("@/lib/jackboy-handoff.functions")
-      ).sendTaskToJackboy as unknown as (a: unknown) => Promise<unknown>
-    )({ data: { taskId: TASK, kind: "test", jackboyProjectId: PROJECT } });
-    expect(r).toEqual({
+    const jb = mockJackboy();
+    expect(await sendHeld()).toEqual({
       ok: false,
       message: "The Jackboy handoff is not configured or is turned off.",
     });
     expect(jb.fetchMock).not.toHaveBeenCalled();
     expect(s.begin).not.toHaveBeenCalled();
-
-    // The settings report carries names and presence only, never values.
-    const read = (await (
-      readTaskHandoffs as unknown as () => Promise<Record<string, unknown>>
-    )()) as {
-      settings: unknown;
-      configured: boolean;
-    };
-    expect(read.configured).toBe(false);
-    const report = JSON.stringify(read);
-    expect(report).not.toContain(SECRET);
-    expect(report).not.toContain("short-fixture-value");
-    expect(report).not.toContain(CLIENT);
-    expect(report).not.toContain("jackboy-mock.example.com");
-    expect(container.innerHTML).not.toContain(SECRET);
+    const report = await (readTaskHandoffs as unknown as () => Promise<{ configured: boolean }>)();
+    expect(report.configured).toBe(false);
+    for (const privateValue of [
+      SECRET,
+      "short-fixture-value",
+      CLIENT,
+      "jackboy-mock.example.com",
+    ]) {
+      expect(JSON.stringify(report)).not.toContain(privateValue);
+    }
   });
 });
