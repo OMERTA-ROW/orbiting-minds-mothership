@@ -17,6 +17,39 @@ and `flagEnabled` controls from the Mothership, then test on the Vultr host with
 synthetic job, Stop and cleanup. Enable the flag only after those checks pass. Never
 enable it on production first.
 
+## Staging wiring, Steps 3–5 (`staging-controls.mjs`)
+
+The packaged worker (`host-service.mjs`) now wires these controls into the real request path.
+Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, which is off by default.
+
+- **Release pin.** The worker refuses to start unless `/opt/omni-workspace-current` resolves to
+  `/opt/omni-releases/$OMNI_AUTONOMY_REVIEWED_RELEASE` and its own code is loaded from there.
+  Set the full 40-character reviewed SHA in `/etc/omni-workspace/worker-<slot>.env`; without it,
+  the worker does not start.
+- **Emergency Stop (fail closed).** The worker can reach only loopback and cannot read
+  `/etc/omni-workspace`, so it never queries the Mothership. A separate relay
+  (`controls-relay.mjs`, `relay/omni-controls-relay.service`, not installed by
+  `install-staging.sh`) reads the controls with a read-only key. It serves an Ed25519-signed
+  snapshot that lives at most 3 s on `127.0.0.1:18890`. The worker holds only the public key
+  (`OMNI_STAGING_CONTROLS_PUBLIC_KEY`, base64 of the raw 32 bytes). All of these mean Stopped:
+  no key, no relay, a bad signature, a stale snapshot, a replayed sequence or `engaged`.
+  While Stopped, new jobs are refused and running jobs are stopped within about 3.5 s.
+- **Leases.** Each job needs an active lease for this worker in the snapshot. A lease lives at
+  most 2 s and must be renewed with a higher sequence (`renewableAuthority`), or the job is
+  refused or stopped.
+- **Approval, spend, allowlist.** Each job needs an unexpired owner approval bound to its job,
+  owner, session, repository and command digest. It must also stay within $0.50 per call,
+  $1 per job and $5 per day from the snapshot's ledger (plus the existing $10 total), and target
+  a repository in both `OMNI_REPO_ALLOWLIST` and the snapshot's allowlist.
+- **Leased coordinator.** `coordinatorGateDeps` supplies the same verified Stop record as the
+  coordinator's `isStopped`.
+
+The relay's Mothership read (`omni_staging_controls_snapshot`) needs a separate migration that
+adds a read-only role. Until it lands, the relay serves nothing and the worker stays Stopped.
+Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every
+release directory with an explicit 0755 (never `mktemp -d`), verifies modes and swaps the
+link atomically.
+
 ## Non-root staging test user
 
 As the host administrator, create a dedicated account with an unused UID of 1000 or higher (for example, `useradd --create-home --uid 1000 --shell /bin/bash omni-stage`, substituting an available UID). Log in directly as this user through SSH or the console; do not switch to it with `su`, so systemd creates a user session and delegated cgroups are available. No sudo grant or AppArmor changes are needed for this setup.

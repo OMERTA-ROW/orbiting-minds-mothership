@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import {
   getUnifiedExecutionState,
   controlUnifiedExecution,
-  runAuthorizedPlan,
 } from "@/lib/unified-activation.functions";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
+import { useDemandPolling } from "@/hooks/use-demand-polling";
+import { executionPollDelay } from "@/lib/demand-polling";
 
 type Status = Awaited<ReturnType<typeof getUnifiedExecutionState>>;
 
@@ -38,37 +39,25 @@ export function UnifiedExecutionStatus({
 } = {}) {
   const read = useServerFn(getUnifiedExecutionState);
   const control = useServerFn(controlUnifiedExecution);
-  const runPlan = useServerFn(runAuthorizedPlan);
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [planText, setPlanText] = useState("");
   const [outcome, setOutcome] = useState("");
-  useEffect(() => {
-    let alive = true;
-    let pending = false;
-    const refresh = async () => {
-      if (pending) return;
-      pending = true;
+  const refreshStatus = useDemandPolling(
+    async () => {
       try {
         const value = await read();
-        if (alive) setStatus(value);
+        setStatus(value);
+        setError("");
+        return executionPollDelay(value.state);
       } catch {
-        if (alive) {
-          setStatus(null);
-          setError("Fresh safety information is unavailable; execution is blocked.");
-        }
-      } finally {
-        pending = false;
+        setStatus(null);
+        setError("Fresh safety information is unavailable; execution is blocked.");
+        return false;
       }
-    };
-    void refresh();
-    const timer = setInterval(() => void refresh(), 5000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [read]);
+    },
+    { allowHidden: true },
+  ); // Armed/running/cancelling work retains its existing observation cadence.
   async function act(operation: "verify" | "arm" | "disarm" | "reconcile") {
     if (
       !window.confirm(
@@ -101,7 +90,7 @@ export function UnifiedExecutionStatus({
         setOutcome(
           "Reconciled: the earlier activation was rolled back and closed. Nothing was granted.",
         );
-      setStatus(await read());
+      await refreshStatus();
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Execution control failed");
       setStatus(null);
@@ -112,40 +101,6 @@ export function UnifiedExecutionStatus({
     }
   }
   const blockers = armBlockers(status);
-  async function submitPlan() {
-    if (
-      !window.confirm(
-        "Authorize this exact bounded plan to run once in the isolated executor? Fresh owner authentication and Jackboy permission are still required.",
-      )
-    )
-      return;
-    setBusy(true);
-    setError("");
-    setOutcome("");
-    try {
-      const result = await runPlan({
-        data: {
-          jobId: crypto.randomUUID(),
-          expiresAt: new Date(Date.now() + 60_000).toISOString(),
-          commands: JSON.parse(planText),
-          confirm: true,
-        },
-      });
-      setOutcome(
-        `Job ${result.jobId}: ${result.outcome}. Paid-provider cost: $${result.providerCostUsd}. Infrastructure cost is not measured.`,
-      );
-      setStatus(await read());
-    } catch (failure) {
-      setError(
-        failure instanceof Error
-          ? failure.message
-          : "Plan outcome is unverified; do not replay it.",
-      );
-      setStatus(null);
-    } finally {
-      setBusy(false);
-    }
-  }
   return (
     <section
       id="backend-execution"
@@ -184,6 +139,9 @@ export function UnifiedExecutionStatus({
           : ""}
       </p>
       <div className="flex flex-wrap gap-2">
+        <Button disabled={busy} variant="outline" onClick={() => void refreshStatus()}>
+          Refresh execution state
+        </Button>
         <Button disabled={busy} variant="outline" onClick={() => void act("verify")}>
           Verify executor
         </Button>
@@ -212,20 +170,8 @@ export function UnifiedExecutionStatus({
           </ul>
         </div>
       )}
-      <label htmlFor="bounded-omni-plan" className="block text-sm">
-        Explicit bounded plan (JSON command array; no shell, network or provider calls)
-      </label>
-      <Textarea
-        id="bounded-omni-plan"
-        value={planText}
-        onChange={(event) => setPlanText(event.target.value)}
-        placeholder={'[{"argv":["/usr/bin/true"],"timeoutMs":1000}]'}
-      />
-      <Button
-        disabled={busy || !status?.state?.executionReady || !planText.trim()}
-        onClick={() => void submitPlan()}
-      >
-        Authorize and run this plan once
+      <Button asChild variant="outline">
+        <OmniInterfaceLink destination="code" label="Open in OMNI" />
       </Button>
       {outcome && (
         <p role="status" className="text-sm">

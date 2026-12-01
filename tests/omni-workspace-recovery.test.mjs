@@ -40,6 +40,7 @@ function service(root, configured = true) {
       OMNI_SANDBOX_ROOT: root,
       OMNI_SANDBOX_CLIENT_ID: "recovery-test",
       OMNI_SANDBOX_HMAC_SECRET: "t".repeat(48),
+      OMNI_SANDBOX_GID_BASE: "19000",
       ...(configured ? { OMNI_SANDBOX_CGROUP_PARENT: parent } : {}),
     },
     stdio: ["ignore", "pipe", "pipe"],

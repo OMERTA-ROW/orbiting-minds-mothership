@@ -11,11 +11,10 @@ beforeEach(() => {
 });
 
 describe("Jackboy scoped protocol panel", () => {
-  it("requires explicit confirmation before queueing or running the test", async () => {
-    request.mockResolvedValue({ id: "job", status: "queued" });
+  it("retains read-only status checks without submitting or running work", async () => {
+    request.mockResolvedValue({ id: "job", status: "quarantined" });
     render(<JackboyLinkPanel />);
-    expect(screen.getByRole("button", { name: "Queue self-test" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Run self-test" })).toBeDisabled();
+    expect(request).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("Jackboy project UUID"), {
       target: { value: "project" },
     });
@@ -25,23 +24,18 @@ describe("Jackboy scoped protocol panel", () => {
     fireEvent.change(screen.getByLabelText("Job UUID (not needed for handshake)"), {
       target: { value: "job" },
     });
-    fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: "Queue self-test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Check status" }));
     await waitFor(() =>
       expect(request).toHaveBeenCalledWith({
         data: {
-          action: "submit",
+          action: "status",
           projectId: "project",
           approvalId: "approval",
           jobId: "job",
-          confirm: true,
         },
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Job: queued");
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Run self-test" })).toBeDisabled(),
-    );
+    expect(await screen.findByRole("status")).toHaveTextContent("Job: quarantined");
   });
   it("reports uncertainty without claiming success when an operation fails", async () => {
     request.mockRejectedValue(new Error("audit unavailable"));

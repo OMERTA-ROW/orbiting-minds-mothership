@@ -2,6 +2,30 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import { createJobCgroup } from "./cgroup.mjs";
 
+function validWorkerId(id) {
+  return Number.isSafeInteger(id) && id >= 1;
+}
+
+/**
+ * setpriv argv that drops a root supervisor to the worker's real UID and primary GID.
+ * The GID is never derived from the UID: worker accounts may have distinct values.
+ */
+export function workerPrivilegeDrop({ uid, gid }) {
+  if (!validWorkerId(uid) || !validWorkerId(gid))
+    throw new Error("Invalid workspace worker identity.");
+  return [
+    "/usr/bin/setpriv",
+    `--reuid=${uid}`,
+    `--regid=${gid}`,
+    "--clear-groups",
+    "--inh-caps=-all",
+    "--ambient-caps=-all",
+    "--bounding-set=-all",
+    "--no-new-privs",
+    "--",
+  ];
+}
+
 /**
  * Experimental boundary. This does not implement renewable authority,
  * crash supervision, a disk quota, or production admission.
@@ -11,14 +35,16 @@ export async function startWorkspaceCommand({
   jobId,
   work,
   uid,
+  gid,
   limits,
   command,
   ephemeral = false,
+  beforeStart,
 }) {
   if (
     process.platform !== "linux" ||
-    !Number.isSafeInteger(uid) ||
-    uid < 1 ||
+    !validWorkerId(uid) ||
+    !validWorkerId(gid) ||
     typeof command !== "string" ||
     !command.trim()
   )
@@ -26,6 +52,8 @@ export async function startWorkspaceCommand({
   if (!fs.statSync(work).isDirectory()) throw new Error("Workspace must be a directory.");
   if (process.getuid?.() !== 0 && uid !== process.getuid?.())
     throw new Error("An unprivileged supervisor cannot select a different host UID.");
+  if (process.getuid?.() !== 0 && gid !== process.getgid?.())
+    throw new Error("An unprivileged supervisor cannot select a different host GID.");
 
   const group = createJobCgroup(parent, jobId, {
     cpuQuotaMicros: 50000,
@@ -33,20 +61,8 @@ export async function startWorkspaceCommand({
     memoryBytes: limits.memoryMb * 1024 * 1024,
     maxProcesses: limits.maxProcesses,
   });
-  const dropPrivileges =
-    process.getuid?.() === 0
-      ? [
-          "/usr/bin/setpriv",
-          `--reuid=${uid}`,
-          `--regid=${uid}`,
-          "--clear-groups",
-          "--inh-caps=-all",
-          "--ambient-caps=-all",
-          "--bounding-set=-all",
-          "--no-new-privs",
-          "--",
-        ]
-      : [];
+  const dropPrivileges = process.getuid?.() === 0 ? workerPrivilegeDrop({ uid, gid }) : [];
+  const payloadArguments = ["/bin/bash", "--noprofile", "--norc", "-c", command];
   const argv = [
     ...dropPrivileges,
     "/usr/bin/bwrap",
@@ -74,6 +90,7 @@ export async function startWorkspaceCommand({
     "--symlink",
     "usr/lib64",
     "/lib64",
+    // A real procfs for the job's own PID namespace: /proc/self is each process's own entry.
     "--proc",
     "/proc",
     "--dev",
@@ -97,11 +114,7 @@ export async function startWorkspaceCommand({
     "TERM",
     "dumb",
     "--",
-    "/bin/bash",
-    "--noprofile",
-    "--norc",
-    "-c",
-    command,
+    ...payloadArguments,
   ];
   const child = spawn(
     "/bin/sh",
@@ -137,6 +150,8 @@ export async function startWorkspaceCommand({
   try {
     if (!child.pid) throw new Error("Could not start the blocked workspace launcher.");
     group.attach(child.pid);
+    // Read-only observation hook: runs while the child is still blocked on its gate.
+    if (beforeStart) beforeStart(group.path);
     child.stdio[3].end("go\n");
   } catch (error) {
     child.stdio[3].destroy();

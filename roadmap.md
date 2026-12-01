@@ -1,3 +1,107 @@
+## OMNI control/workload separation clarification (2026-12-01, preview only)
+
+- [x] Replace Rio/Razul/Fusion conversation entry, workspace session/command/PR/stop-drill entry, held-task/handoff forms, bounded plan, no-op enqueue and manual Jackboy Queue/Run with external OMNI links. Supported destination views: chat/code/tasks/operations; compatibility aliases plus mixed-page tab/view/hash redirects.
+- [x] Preserve existing owner control handlers, Stop/cancel/End session, approvals/activation checks, identity/permissions/budgets, health and history. Twelve HTTP redirects, hash bookmark, Rio click and desktop/mobile navigation verified; no Mothership page errors. Unlocked terminal live acceptance remains MFA-gated; external OMNI emitted its own React errors. No backend/settings/secret changes, live work or publication. Evidence: `docs/OMNI-CONTROL-WORKLOAD-SEPARATION-2026-12-01.md`; 1,766 automated tests passed / 23 environment-specific skips / 0 failures; preview build and focused lint passed (one existing warning).
+
+## Separate OMNI chat interface (2026-12-01, preview only)
+
+- [x] Replace hosted `/beta-omni` conversation and embedded terminal chat composer/orb with external OMNI links; retain session steps, diffs, approvals and terminal. Public redirects: `/beta-omni`, `/omni-chat`, `/omni`, `/omnibridge`, `/voice` → `OMNI_INTERFACE_URL` in `src/lib/omni-interface.ts` (separate OMNI production root), preserving query/hash except authentication/delegation credentials.
+- [x] 51 focused tests passed, focused lint and preview build OK; five HTTP redirects plus browser bookmark navigation and desktop/mobile external-link menus verified with no page errors. Existing owner/MFA gate remained locked in the browser; positive unlocked terminal acceptance unverified. Backend handlers, secrets, Stop, passkeys, Jackboy, activation and execution settings untouched; not published.
+
+# Staged interface production-readiness overhaul (2026-11-27)
+
+## Complete Evolution platform revamp (2026-11-28, preview only)
+## OMNI health-check error classification (2026-11-29, preview only)
+
+- [x] Classify OMNI sandbox reply status/content type before reading the body; label size errors by service; 32 KB cap unchanged.
+
+
+- [x] Inventory and consolidate workspace navigation, duplicate approvals/reports and misleading or inert controls without removing working features or records.
+- [x] Preserve distinct Owner, Developer, Infrastructure, Development, Treasury, AI/Agent, OMNI Dock and API-key destinations on their existing backend contracts, with explicit setup blockers for missing providers.
+- [x] Implement an owner/MFA-gated internal Treasury ledger with recipient verification, amount confirmation, limits, durable audit and no real-money transfer claims; hold external financial providers for a separate owner choice.
+- [x] Apply compact true-black/metallic-gold workspace presentation, bounded scrolling records, contextual setup links and responsive/reduced-motion behavior while preserving the live CyberLink scene.
+- [x] Run focused security/backend tests, full regression tests and authenticated desktop/mobile acceptance checks; document verified, partial and blocked capabilities and owner actions.
+- [ ] Owner with a fresh verified session accepts the positive Treasury UI flow and real repository data; the available test session correctly received owner-access denials.
+- [ ] Later reviewed phases only: unverified infrastructure inventories, repository writes, execution and deployment contracts remain blocked. Real-money providers remain excluded.
+
+Evidence: `docs/EVOLUTION-PLATFORM-REVAMP-2026-11-28.md`; full suite 1,681 passed / 23 environment-specific skipped; 14 rolled-back real database checks; preview build OK. No publication or external/provider writes.
+
+## Expanded OMNI Block Forgejo gateway (2026-11-28, preview only)
+
+- [x] Activate owner-confirmed GET inventory, branches, commits, pulls, issues, releases and tags; obsolete feature setting no longer blocks the approved endpoints.
+- [x] Shared URL-bound repository/provider selection, automatic section reads, bounded pagination and scrollable results, loading/empty/error/refresh states; preserve integrity audit and all security gates.
+- [x] 1,670 regression tests passed / 23 skips; build/lint clean; 12 desktop routes and mobile navigation checked. Evidence: `docs/EXPANDED-FORGEJO-GATEWAY-2026-11-28.md`.
+- [ ] Independent real gateway endpoint/readback acceptance — blocked: available test session lacks confirmed owner/MFA; no active preview viewer. Owner reports 10 host gateway tests passed; no bypass or mock data.
+- [ ] Actions/environments/packages/code-search/wiki, writes and Phase 3 recovery remain blocked on separate reviewed endpoints/services/grants and real integrity/recovery evidence.
+
+## Developer feature navigation follow-up (preview only)
+
+- [x] Audit configured providers and expose bounded Forgejo/GitHub repository feature reads with owner/MFA and inventory checks.
+- [x] Connect every developer destination; precise unsupported/write-contract blockers without widening gateway authority.
+- [x] 39 new boundary tests; 1,656 full tests pass / 23 environment skips; preview build/lint and 13-page desktop/mobile navigation checks pass. Evidence: `docs/REPOSITORY-FEATURES-2026-11-28.md`.
+- [ ] Positive owner feature readback and repository mutations — blocked on fresh MFA for live reads and a separately reviewed mutation/grant/audit contract; gateway stays GET-only.
+
+## Application-wide Evolution redesign (2026-11-28, preview only)
+
+- [x] Extend the existing console shell and navigation to every signed-in non-landing page, with true-black/metallic-gold surfaces and unchanged live CyberLink scene.
+- [x] Preserve every route, account/API-key/project/Forgejo/Jackboy/sandbox control, all data and security; public-facing presentation unchanged.
+- [x] Desktop/mobile navigation and regression checks pass; preview build OK. Coverage, retained visuals and rollback: `docs/EVOLUTION-APPLICATION-REDESIGN-2026-11-28.md`; preview only.
+
+## Owner-approved Evolution console redesign (2026-11-28, preview only)
+
+- [x] Build responsive owner Home, Developer Center and Cloud Services workspaces with black/deep-space panels, restrained gold navigation and the existing live CyberLink scene.
+- [x] Reuse real owner/MFA repository, project, cloud, audit and account controls; unsupported metrics/actions say Not connected or Not verified and remain disabled.
+- [x] Preserve public landing, existing routes, Forgejo GET-only gateway, all safety controls and Phase 2C evidence; no backend, permissions, writes, agent activation, deployment or publishing.
+- [x] 88 focused and 1,617 full app tests pass / 23 environment-specific skips; build OK, changed-file lint 0 errors, desktop/mobile/reduced-motion/public browser checks pass. Evidence and rollback: `docs/EVOLUTION-CONSOLE-REDESIGN-2026-11-28.md`.
+- [ ] Positive display of 38 real repositories and saved cloud records in the redesigned workspaces — blocked on fresh owner two-step assurance; current session correctly refused protected reads and no mock rows were used.
+
+## Phase 2C integrity and recovery readiness (2026-11-28, preview only)
+
+- [x] Manual owner/MFA read-only Forgejo↔OMERTA-ROW audit with source mapping, heads, branches/tags, export and truthful discrepancies.
+- [x] Consolidated host diagnostics and separately approval-gated encrypted snapshot backup / isolated restore tooling; unsafe legacy backup entrypoint disabled in source only, no host execution/configuration changes.
+- [x] 69 app + 11 Python tests pass; actual upstream inventory probe HTTP 200; preview owner MFA refusal/live scene checked; local encrypted snapshot/SQLite/ref readback passes but Git fsck unavailable. Evidence/rollback/single owner action: `docs/PHASE-2C-INTEGRITY-RECOVERY-2026-11-28.md`.
+- [ ] Actual 38 source/head/ref comparisons, hourly timer/per-repo sync receipts, real consistent/off-host backup and isolated application recovery — blocked on owner MFA evidence review and existing authorized host operator. Phase 3 remains gated.
+
+## Phase 2B Forgejo gateway authentication (2026-11-28, preview only)
+
+- [x] Wire Bearer gateway key, Cloudflare Access headers and fixed HTTPS/GET allowlist; retain owner/MFA.
+- [x] 45 focused tests pass, changed-file lint/diff and preview build OK; real desktop/mobile verify MFA refusal and unchanged live space.
+- [ ] Actual 38 private rows through owner UI — blocked: restored owner session lacks required two-step verification. External HTTP 200/38 is owner-reported only; no auth bypass.
+- [x] Record evidence, changed files and rollback in `docs/PHASE-2B-FORGEJO-REVIEW-2026-11-28.md`; no writes, autonomy, purchases or publication.
+
+- [x] Inventory 129 route declarations (91 content, 37 endpoints, one protected layout), 859 source controls, 180 panels and agent/provider boundaries; static bindings never imply live acceptance. Reproducible inventories in `docs/INTERFACE-*`.
+- [x] Share actual CyberLink scene on all non-landing routes; public landing preserved, single canvas survives navigation, reduced motion and desktop/mobile checks pass. Active work/safety cadence unchanged.
+- [x] Repair project/cloud/import acknowledgements without confirmed affected rows; require real provider account evidence; bound reads and serialize UI actions. 12 new tests pass.
+- [x] 1,565 app tests pass / 23 skipped; 141 focused tests; 85 pages + 14 unsigned API probes; compiler OK. Implementation `ab89b80`; report/rollback/owner blockers: `docs/INTERFACE-READINESS-2026-11-27.md`. Unpublished, no production migrations.
+- [ ] Live developer interoperability and entire-interface positive acceptance — blocked on owner MFA/passkeys, reviewed isolated executor, scoped remote result/cancellation contracts and separately approved disposable acceptance targets.
+
+# Phase 2 resource optimization / Phase 3 OMNI compatibility (2026-11-27)
+
+- [x] Measure project costs, database load, schedules and browser polling; preserve safety renewals and live CyberLink scene. Evidence: `docs/PHASE-2-RESOURCE-REVIEW-2026-11-27.md`.
+- [x] Remove idle execution reads and overlapping safety/output polls; 1,553 app tests pass / 23 skip; 38 service tests pass / 3 skip; signed-in desktop/mobile private gates and live scene checked. Active safety cadence unchanged.
+- [ ] Verified Jackboy artifact reuse — blocked: signed handoff exposes status only, no scoped digest/provenance result retrieval contract.
+- [ ] Browser-closed business completion — blocked: 33 knowledge and 101 Razul scheduled failures; real autonomous executor/positive owner flow unverified. Schedules remain unchanged.
+- [ ] Verify automatic wake before hibernation; blocked until this backend supplies a supported automatic-wake contract and safe acceptance environment. Do not manually pause the shared backend.
+- [x] Report scoped conditional estimates, tests, implementation commit `c938b82` and rollback to `0662828`; keep unpublished.
+- [ ] Phase 3 compatibility audit — blocked on Phase 2 acceptance above; no changes to OMNI or Jackboy projects.
+
+# OMNI / Jackboy Mothership completion audit (2026-11-27)
+
+- [x] Inventory active contracts and read-only OMNI/Jackboy source snapshots; current stored activation/permit history distinguished from live connection evidence.
+- [x] Fixed failed-plan cancellation confirmation and future-dated spend evidence; additive discovery explicitly refuses CODE/integration readiness; execution quarantine preserved.
+- [x] Full app 1,545 passed / 23 skipped; real Jackboy local interoperability 21 passed on Node 26; services 66 passed / 11 skipped; 758 disposable SQL checks + 9 races; Go race/vet pass; owner/MFA denial desktop/mobile and unsigned API checks pass. No live coding or paid call.
+- [x] Changed files, feature inventory, tests, owner actions and missing setting names recorded in `docs/OMNI-JACKBOY-INTEGRATION-AUDIT-2026-11-27.md`.
+- [ ] Live developer execution acceptance — blocked pending owner MFA/passkey, reviewed executor isolation, selected disposable repository and matching remote services; no deployment, production migration or autonomy activation authorized.
+
+# Neuro Intelligence — private registry (2026-11-26)
+
+- [x] Owner-only persisted component registry and distinct ecosystem pathways implemented at `/neuro`; live space and independent permissions preserved (0079–0080 installed).
+- [x] Immutable profile proposals, integrity check, scoped owner review, approval and metadata rollback implemented; autonomy constrained off; 61 disposable SQL checks passed including real concurrent stale-approval refusal.
+- [x] 57 focused app tests and changed-file lint passed; signed-in desktop/mobile owner/MFA denial, retry, security link, live scene, reduced-motion and signed-out redirect passed without page errors; preview build OK. Details: `docs/NEURO-INTELLIGENCE.md`.
+- [ ] Positive owner UI register → propose → review → approve → reload → rollback — blocked: current owner session lacks aal2; no bypass or test records in working pages.
+- [ ] Foundation reconciliation — blocked: GitHub PR #1 returned 403 (organization OAuth restrictions).
+- [ ] Live agent/data integrations — blocked: no Neuro adapter or scoped grants reviewed; no new connections authorized by registry entries.
+
 # Evolution — reconciled blueprint roadmap
 
 ## Evolution infrastructure foundation — PR #44, 2026-11-26
@@ -543,6 +647,7 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
       Blockers: M2–M6 need the deployed Railway sandbox (cloud shell priority stays first); M5 also needs the Jackboy handoff settings; autonomy stays off.
 
 ## Go-live audit (2026-11-21) — see docs/OMNI-GO-LIVE-AUDIT-2026-11-21.md
+
 - [ ] Owner live checks: tasks:read, fusion:plan plan, one held task + cancel (owner two-step sign-in)
 - [ ] One paid chat reply via chat:write (owner approval)
 - [ ] Jackboy Step 8 self-test + Steps 9–10 refresh (owner MFA)
@@ -556,9 +661,30 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 - [ ] Workspace/CODE/automations/retry — locked pending PR #28 sandbox
 
 ## Claude engine (2026-11-23)
+
 - [x] Engine registry, server-only Anthropic call, cost ledger 0074 with reserve/settle and caps, owner Claude tab, tests.
 - [ ] Owner: confirm Claude prices in the Claude tab, turn on per agent, set an Anthropic console spending limit.
 - [ ] Jackboy signed PR report endpoint — blocked on Jackboy's report format.
 - [x] Claude for owner terminal agent and Fusion sessions — code, tests and proposed migration 0075 (`.lovable/pending/`); fails closed until installed.
 - [ ] Owner: approve installing 0075, then turn Claude on for OMNI (terminal agent) and Dread/Draco (Fusion); publish after review.
 - [ ] ElevenLabs voices (Jax) — later, hook only.
+
+## Phase 2A Evolution Git (read-only)
+
+- [x] Forgejo read-only list on /repositories
+- [x] Owner configured private gateway plus FORGEJO_BASE_URL / FORGEJO_API_TOKEN and Cloudflare Access settings; Phase 2B adapter added above.
+- [ ] 2B+: see docs/OMNI-BLOCK-OWNED-INFRASTRUCTURE-ROADMAP.md
+
+- [ ] Live OMNI health check still says "Jackboy response too large": diagnosed as the live site running pre-dd2a08c code; waiting on owner publish to verify.
+- [x] OMNI health-check results carry a server build label (omni-link-build.ts) to prove which live code ran.
+
+- [ ] OMNI staging isolation evidence (2026-11-29): the source now reports observed bubblewrap/non-root/network/cgroup facts (`services/omni-sandbox/bubblewrap-probe.mjs`). Blocked on the owner installing it on Omni-Staging and running one passkey health check (`services/omni-sandbox/STAGING-BUBBLEWRAP-HEALTH.md`). Execution stays off.
+
+## Evolution product areas (2026-11-30)
+- [x] Phase 1: area frames, switcher, Rio entry (setup required)
+- [x] Phase 2 (partial): Repos home + tabs on existing Forgejo reads; Code tab not connected (gateway lacks file reads)
+- [ ] Phase 3 repo writes/merge — blocked: gateway write contract approval
+- [ ] Phase 4/8 Rio — blocked: engine + price confirmation, history choice
+- [ ] Phase 5 Sites builder — blocked: hosting target choice
+- [ ] Phase 6 Servers — blocked: server-provider API key
+- [ ] Phase 7 GPU Pods — blocked: GPU-provider key + spend cap amount

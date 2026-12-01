@@ -1,4 +1,5 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { repositorySelectionSearch } from "@/lib/repository-features";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
   Outlet,
   Link,
@@ -8,6 +9,7 @@ import {
   HeadContent,
   Scripts,
   type ErrorComponentProps,
+  type SearchSchemaInput,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -17,9 +19,15 @@ import { SiteNav, SiteFooter } from "../components/SiteNav";
 import { navItems } from "../components/nav-groups";
 import { Starfield } from "../components/evo";
 import OrbitalBackground from "../components/OrbitalBackground";
+import EvolutionSpaceBackground from "../components/EvolutionSpaceBackground";
+import EvolutionInteriorBackground from "../components/EvolutionInteriorBackground";
+
 import { CommandPaletteProvider } from "@/components/CommandPalette";
-import { AccountProvider } from "@/hooks/use-account";
+import { AccountProvider, useAccount } from "@/hooks/use-account";
+import { evolutionAccessQuery } from "@/lib/evolution-query";
 import { OmniAreaHeader } from "@/components/omnibridge/OmniAreaHeader";
+import { OwnerConsoleShell } from "@/components/evolution/console/OwnerConsoleShell";
+import { isProductAreaPath } from "@/components/evolution/areas/areas";
 
 function NotFoundComponent() {
   return (
@@ -82,6 +90,13 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
 }
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  validateSearch: (
+    search: {
+      repoName?: string;
+      repoProvider?: "forgejo" | "github";
+      repoPage?: number;
+    } & SearchSchemaInput,
+  ) => repositorySelectionSearch(search),
   head: () => ({
     meta: [
       { charSet: "utf-8" },
@@ -125,31 +140,99 @@ function RootShell({ children }: { children: ReactNode }) {
   );
 }
 
+/** Owner's Evolution home ("/" once the owner check passes) is an interior page. */
+function SiteShell({ path, omniArea }: { path: string; omniArea: boolean }) {
+  const { user, ready } = useAccount();
+  const access = useQuery({
+    ...evolutionAccessQuery,
+    enabled: ready && Boolean(user) && path === "/",
+  });
+  const ownerHome = path === "/" && Boolean(user) && access.data?.owner === true;
+  // One persistent scene across every workspace, account, guide and retired-area route.
+  // Public landing retains its existing presentation; route changes never mount extra canvases.
+  const evolutionInterior = ownerHome || (path.replace(/\/+$/, "") || "/") !== "/";
+  const publicLanding = path === "/" && !ownerHome;
+  // Product areas (Repos/Sites/Servers/GPU Pods) render their own self-contained frame.
+  const productArea = isProductAreaPath(path);
+  const signedInInterior = evolutionInterior && ready && Boolean(user);
+  const sharedConsole = signedInInterior && !productArea;
+  const consoleArea = ownerHome || signedInInterior;
+  const developerArea = [
+    "/repositories",
+    "/pull-requests",
+    "/actions",
+    "/releases",
+    "/tags",
+    "/issues",
+    "/branches",
+    "/commits",
+    "/environments",
+    "/packages",
+    "/code-search",
+    "/wiki",
+  ].includes(path);
+  const developmentArea = ["/projects", "/migrations", "/deployments", "/settings"].includes(path);
+  const cloudArea = path === "/cloud-services";
+  const agentArea =
+    ["/neuro", "/omni-dock", "/omni-razul", "/omni-api-keys", "/beta-omni"].includes(path) ||
+    path === "/omni-terminal";
+  const consoleAreaName = developerArea
+    ? "developer"
+    : developmentArea
+      ? "development"
+      : cloudArea
+        ? "cloud"
+        : agentArea
+          ? "agents"
+          : "home";
+  const content = (
+    <>
+      {omniArea && <OmniAreaHeader />}
+      <Outlet />
+    </>
+  );
+
+  return (
+    <div
+      className={`site-shell flex min-h-screen flex-col${omniArea ? " omni-area" : ""}${publicLanding ? " evolution-dashboard" : ""}${evolutionInterior ? " evolution-interior" : ""}${consoleArea ? " evolution-console-theme" : ""}`}
+    >
+      {publicLanding && <EvolutionSpaceBackground />}
+      {evolutionInterior ? (
+        <EvolutionInteriorBackground />
+      ) : (
+        <>
+          <OrbitalBackground />
+          <div className="site-cosmos" aria-hidden>
+            <Starfield count={150} />
+          </div>
+        </>
+      )}
+      {!consoleArea && <SiteNav />}
+      <main className="flex-1">
+        {sharedConsole ? (
+          <OwnerConsoleShell area={consoleAreaName}>
+            <div className="evolution-workspace-content">{content}</div>
+          </OwnerConsoleShell>
+        ) : (
+          content
+        )}
+      </main>
+      {!consoleArea && <SiteFooter />}
+    </div>
+  );
+}
+
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
   const path = useRouterState({ select: (state) => state.location.pathname });
   const omniArea = path.startsWith("/omni") || path === "/beta-omni";
-  const calmArea = omniArea || path === "/dashboard";
 
   return (
     <QueryClientProvider client={queryClient}>
       <AccountProvider>
         <CommandPaletteProvider pages={navItems}>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
-          <div
-            className={`site-shell flex min-h-screen flex-col${calmArea ? " omni-theme omni-area" : ""}`}
-          >
-            <OrbitalBackground />
-            <div className="site-cosmos" aria-hidden>
-              <Starfield count={150} />
-            </div>
-            <SiteNav />
-            <main className="flex-1">
-              {omniArea && <OmniAreaHeader />}
-              <Outlet />
-            </main>
-            <SiteFooter />
-          </div>
+          <SiteShell path={path} omniArea={omniArea} />
         </CommandPaletteProvider>
       </AccountProvider>
     </QueryClientProvider>

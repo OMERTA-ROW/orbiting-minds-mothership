@@ -14,7 +14,6 @@ import {
   sandboxHealth,
   sessionEndReason,
   workspaceGate,
-  WORKSPACE_CONTAINMENT_BLOCKER,
   type RemoteReply,
   type Spend,
 } from "./omni-workspace";
@@ -49,14 +48,19 @@ export async function audit(
   if (error) throw new Error("Audit write failed; nothing was sent.");
 }
 
-/** Cloud sandbox link state. Only a proof-checked, passing self-test recorded here counts. */
+/** Cloud sandbox link state. Connectivity never counts as execution readiness. */
 export async function linkState(admin: Db) {
   const { sandboxSettings } = await import("./omni-sandbox-config.server");
   const { state, config } = sandboxSettings();
   const { data } = await admin
     .from("omni_workspace_audit")
     .select("at,event,detail")
-    .in("event", ["sandbox_self_test_passed", "sandbox_self_test_failed"])
+    .in("event", [
+      "sandbox_health_connected",
+      "sandbox_health_failed",
+      "sandbox_self_test_passed",
+      "sandbox_self_test_failed",
+    ])
     .order("at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -66,14 +70,19 @@ export async function linkState(admin: Db) {
     enabled: state.enabled,
     problem: state.problem,
     config,
+    healthConnectedAt:
+      data?.event === "sandbox_health_connected" || data?.event === "sandbox_self_test_passed"
+        ? Date.parse(data.at)
+        : null,
     selfTestPassedAt: null,
     lastCheck: data
       ? {
           at: data.at,
-          passed: false,
+          connected:
+            data.event === "sandbox_health_connected" || data.event === "sandbox_self_test_passed",
           failures:
-            data.event === "sandbox_self_test_passed"
-              ? [WORKSPACE_CONTAINMENT_BLOCKER]
+            data.event === "sandbox_health_connected" || data.event === "sandbox_self_test_passed"
+              ? []
               : (((data.detail as { failures?: unknown } | null)?.failures as
                   string[] | undefined) ?? []),
           health: parsed.success ? parsed.data : null,
@@ -347,7 +356,8 @@ export async function autonomyReadiness(
   passkeyFresh: boolean,
 ) {
   const drill = await stopDrillPassedAt(admin);
-  const health = link.lastCheck?.passed ? link.lastCheck.health : null;
+  // A connectivity observation is deliberately excluded from autonomy readiness.
+  const health = null;
   const now = Date.now();
   return Object.fromEntries(
     agents.map((a) => [

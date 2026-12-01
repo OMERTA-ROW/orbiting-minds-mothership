@@ -19,13 +19,15 @@ export function createLeasedSessionWorkspace({
     throw new Error("A reserved session workspace requires a directory and reservation signal.");
   if (reservationSignal.aborted) throw new Error("Session reservation is no longer active.");
 
-  const workspace = fs.mkdtempSync(`${parent}/omni-session-workspace-`);
+  const session = fs.mkdtempSync(`${parent}/omni-session-workspace-`);
+  const workspace = `${session}/work`;
+  fs.mkdirSync(workspace, { mode: 0o700 });
   let ended = false;
   let activeJob;
   let pendingStart;
   let cleanup;
   let running = false;
-  const wipe = () => fs.rmSync(workspace, { recursive: true, force: true });
+  const wipe = () => fs.rmSync(session, { recursive: true, force: true });
   const stopAndWipe = async (job) => {
     try {
       await job.stop?.();
@@ -92,12 +94,14 @@ export function createLeasedSessionWorkspace({
 
 export async function serveLeasedWorker({ parent, workerId, secret, socketPath, coordinatorGid }) {
   const uid = process.getuid?.();
+  const gid = process.getgid?.();
   const status = fs.readFileSync("/proc/self/status", "utf8");
   const socketInfo = fs.lstatSync(socketPath);
   const bubblewrap = fs.lstatSync("/usr/bin/bwrap");
   if (
     process.platform !== "linux" ||
     !uid ||
+    !gid ||
     !bubblewrap.isFile() ||
     bubblewrap.uid !== 0 ||
     (bubblewrap.mode & 0o6022) !== 0 ||
@@ -148,6 +152,7 @@ export async function serveLeasedWorker({ parent, workerId, secret, socketPath, 
       jobId: record.jobId,
       work: "/",
       uid,
+      gid,
       limits: record.limits,
       command: record.command,
       ephemeral: true,

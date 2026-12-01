@@ -1,3 +1,4 @@
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { ChevronDown, Menu, X } from "lucide-react";
@@ -54,6 +55,9 @@ export function SiteNav() {
           >
             Home
           </Link>
+          <Button asChild variant="ghost" className="nav-link h-auto px-0">
+            <OmniInterfaceLink className="gap-2" />
+          </Button>
           {owner
             ? EVOLUTION_NAV.slice(1).map((item) => (
                 <Button key={item.to} asChild variant="ghost" className="nav-link h-auto px-0">
@@ -116,6 +120,10 @@ export function SiteNav() {
             >
               Home
             </Link>
+            <OmniInterfaceLink
+              onClick={() => setOpen(false)}
+              className="flex items-center gap-2 border-b border-border py-3 text-sm text-foreground"
+            />
             {owner
               ? EVOLUTION_NAV.slice(1).map((item) => (
                   <Link

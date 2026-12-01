@@ -292,6 +292,8 @@ jobs:
             --setenv="OMNI_SANDBOX_ROOT=$workspace_root/root" \
             --setenv=OMNI_SANDBOX_CLIENT_ID=mothership-test \
             --setenv=OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+            --setenv=OMNI_SANDBOX_UID_BASE=20000 \
+            --setenv=OMNI_SANDBOX_GID_BASE=19000 \
             --setenv=OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
             --setenv=OMNI_REPO_ALLOWLIST=example/allowed \
             --setenv=OPENAI_API_KEY=sk-test-not-real-key-0000000000 \
@@ -323,6 +325,8 @@ jobs:
               exit 1
             }
           sudo env "PATH=$PATH" OMNI_WORKSPACE_HISTORICAL_TEST=1 \
+            OMNI_WORKSPACE_TEST_UID_BASE=20000 \
+            OMNI_WORKSPACE_TEST_GID_BASE=19000 \
             OMNI_WORKSPACE_TEST_ORIGIN=http://127.0.0.1:18791 \
             OMNI_WORKSPACE_TEST_ROOT="$workspace_root" \
             bun run test src/test/omni-sandbox-supervisor.test.ts || {
@@ -331,7 +335,19 @@ jobs:
             }
   workspace-host-workers:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
-    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # GNU coreutils.
+          - os: ubuntu-24.04
+            coreutils: gnu
+          # Ubuntu's rust-coreutils (uutils), whose utilities refuse to run unless
+          # /proc/self/exe names the invoked utility (as on Omni-Staging).
+          - os: ubuntu-26.04
+            coreutils: uutils
+    name: workspace-host-workers (${{ matrix.os }}, ${{ matrix.coreutils }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
@@ -341,46 +357,197 @@ jobs:
         with:
           node-version: "22"
       - name: Test two pre-provisioned workers under the packaged hardened unit
+        env:
+          COREUTILS: ${{ matrix.coreutils }}
         run: |
           set -euo pipefail
           git rev-parse HEAD
           uname -a
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
+          if [ "$COREUTILS" = uutils ]; then
+            if ! grep -q uutils <<<"$(/usr/bin/id --version)"; then
+              sudo apt-get install -y --no-install-recommends coreutils-from-uutils
+            fi
+            for util in id ls; do
+              version="$("/usr/bin/$util" --version)"
+              printf '%s: %s\n' "$util" "${version%%$'\n'*}"
+              grep -q uutils <<<"$version"
+              readlink -f "/usr/bin/$util"
+            done
+            # Ubuntu's require-utility-to-be-invoked-at-matching-path patch must be present.
+            grep -aq 'does not match executable name' "$(readlink -f /usr/bin/id)"
+            # Negative control: the former subset /proc layout (one entry bound as /proc/1,
+            # /proc/self -> 1) reproduces the staging failure for every child utility. `id` must
+            # run as a child of the shell (`; exit $?` stops bash exec-ing it in place).
+            set +e
+            control="$(sudo /usr/bin/bwrap --unshare-pid --as-pid-1 --die-with-parent \
+              --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib \
+              --symlink usr/lib64 /lib64 --dir /proc --ro-bind /proc/self /proc/1 \
+              --symlink 1 /proc/self --dev /dev --tmpfs /tmp \
+              -- /usr/bin/bash --noprofile --norc -c 'id -u; exit $?' 2>&1)"
+            control_status=$?
+            set -e
+            printf 'subset-proc control exit=%s: %s\n' "$control_status" "$control"
+            test "$control_status" -ne 0
+            grep -q 'Requested utility `id` does not match executable name' <<<"$control"
+            # The fresh-procfs layout used by the supervisor passes the same check.
+            sudo /usr/bin/bwrap --unshare-pid --die-with-parent \
+              --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib \
+              --symlink usr/lib64 /lib64 --proc /proc --dev /dev --tmpfs /tmp \
+              -- /usr/bin/bash --noprofile --norc -c 'id -u && ls /proc/self/exe'
+          else
+            grep -q 'GNU coreutils' <<<"$(/usr/bin/id --version)"
+          fi
+          node --test tests/omni-step2-job-verifier.test.mjs
           test ! -u /usr/bin/bwrap
-          sudo install -d -m 755 /opt/omni-workspace/services/omni-sandbox /opt/omni-workspace/tests /etc/omni-workspace
-          sudo cp services/omni-sandbox/*.mjs /opt/omni-workspace/services/omni-sandbox/
-          sudo cp tests/omni-workspace-host-worker.test.mjs /opt/omni-workspace/tests/
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          test "$(sysctl -n kernel.apparmor_restrict_unprivileged_userns)" = 1
+          APPARMOR_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$APPARMOR_AUDIT_CURSOR"
+          dump_apparmor_on_failure() {
+            status=$?
+            trap - EXIT
+            if [ -n "${FOREIGN_PID:-}" ]; then
+              sudo kill "$FOREIGN_PID" 2>/dev/null || true
+            fi
+            if [ "$status" -ne 0 ]; then
+              echo '=== AppArmor failure audit ==='
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
+                grep -E 'apparmor=|omni-workspace|bwrap|node' || true
+            fi
+            exit "$status"
+          }
+          trap dump_apparmor_on_failure EXIT
+          sudo sh -c 'sleep 300 >/dev/null 2>&1 & echo $! > /run/omni-foreign-proc.pid'
+          FOREIGN_PID="$(cat /run/omni-foreign-proc.pid)"
+          test -r "/proc/$FOREIGN_PID/cmdline"
+          release_sha="$(git rev-parse HEAD)"
+          release_root="/opt/omni-releases/$release_sha"
+          sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/tests" \
+            /opt/omni-releases /etc/omni-workspace/credentials
+          sudo cp services/omni-sandbox/*.mjs "$release_root/services/omni-sandbox/"
+          sudo cp tests/omni-workspace-host-worker.test.mjs "$release_root/tests/"
+          sudo chown -R root:root "$release_root"
+          sudo chmod -R go-w "$release_root"
+          sudo ln -s "$release_root" /opt/omni-workspace-current
+          printf 'OMNI_WORKSPACE_RELEASE_SHA=%s\n' "$release_sha" \
+            | sudo tee /etc/omni-workspace/release.env >/dev/null
+          printf '%s\n' tttttttttttttttttttttttttttttttttttttttttttttttt \
+            | sudo tee /etc/omni-workspace/credentials/workspace-route-hmac >/dev/null
+          sudo chmod 0400 /etc/omni-workspace/credentials/workspace-route-hmac
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /run/systemd/system/
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
           for slot in ci1 ci2; do
-            sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
-            sudo install -m 600 /dev/null "/etc/omni-workspace/worker-$slot.env"
+            # UID and primary GID deliberately differ (as on staging, e.g. 993/979).
+            worker_uid="$((21000 + ${slot#ci}))"
+            worker_gid="$((20900 + ${slot#ci}))"
+            sudo groupadd --gid "$worker_gid" "omni-worker-$slot"
+            sudo useradd --uid "$worker_uid" --gid "$worker_gid" \
+              --no-create-home --shell /usr/sbin/nologin "omni-worker-$slot"
+            test "$(id -u "omni-worker-$slot")" = "$worker_uid"
+            test "$(id -g "omni-worker-$slot")" = "$worker_gid"
+            test "$(id -u "omni-worker-$slot")" != "$(id -g "omni-worker-$slot")"
+            printf 'PORT=1880%s\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' "${slot#ci}" \
+              | sudo tee "/etc/omni-workspace/worker-$slot.env" >/dev/null
+            sudo chmod 0600 "/etc/omni-workspace/worker-$slot.env"
             sudo install -d "/run/systemd/system/omni-workspace@$slot.service.d"
-            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\n' "$(command -v node)" \
+            printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/tests/omni-workspace-host-worker.test.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=1\nEnvironment=OMNI_FOREIGN_PID=%s\n' "$(command -v node)" "$FOREIGN_PID" \
               | sudo tee "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
           done
           test "$(id -u omni-worker-ci1)" != "$(id -u omni-worker-ci2)"
           test "$(id -g omni-worker-ci1)" != "$(id -g omni-worker-ci2)"
+          sudo apparmor_parser -r -C \
+            services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
+            services/omni-sandbox/apparmor/omni-workspace-host
           sudo systemctl daemon-reload
+          HOST_HOSTNAME="$(hostname)"
+          CLEAN_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$CLEAN_AUDIT_CURSOR"
           sudo systemd-analyze verify omni-workspace@ci1.service omni-workspace@ci2.service
+          run_workers() {
+            for slot in ci1 ci2; do
+              sudo systemctl reset-failed "omni-workspace@$slot.service" || true
+              set +e
+              sudo systemctl start "omni-workspace@$slot.service"
+              result=$?
+              set -e
+              while [ "$(systemctl show -p ActiveState --value "omni-workspace@$slot.service")" = active ]; do sleep 0.2; done
+              sudo journalctl --no-pager -u "omni-workspace@$slot.service"
+              test "$result" = 0
+              test "$(systemctl show -p Result --value "omni-workspace@$slot.service")" = success
+            done
+          }
+          run_workers
           for slot in ci1 ci2; do
-            set +e
-            sudo systemctl start "omni-workspace@$slot.service"
-            result=$?
-            set -e
-            while [ "$(systemctl show -p ActiveState --value "omni-workspace@$slot.service")" = active ]; do sleep 0.2; done
-            sudo journalctl --no-pager -u "omni-workspace@$slot.service"
-            test "$result" = 0
-            test "$(systemctl show -p Result --value "omni-workspace@$slot.service")" = success
+            test -d "/var/lib/omni-workspace-$slot"
+            test "$(stat -c %U "/var/lib/omni-workspace-$slot")" = "omni-worker-$slot"
           done
-          printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace/services/omni-sandbox/host-service.mjs\n' "$(command -v node)" \
+          CLEAN_APPARMOR_EVENTS="$(
+            sudo journalctl -k --after-cursor="$CLEAN_AUDIT_CURSOR" --no-pager
+          )"
+          if grep -E 'apparmor="(ALLOWED|DENIED)".*operation="mount".*profile="[^"]*omni-workspace-(host|bubblewrap)".*name="/newroot/work/"' \
+            <<<"$CLEAN_APPARMOR_EVENTS"; then
+            echo 'The real StateDirectory workspace path is not clean under the packaged profiles' >&2
+            exit 1
+          fi
+          echo '=== AppArmor complain-mode observations ==='
+          sudo journalctl -k --no-pager -b | grep -E 'apparmor="(ALLOWED|DENIED)".*(omni-workspace|bwrap|node)' || true
+          sudo apparmor_parser -r \
+            services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
+            services/omni-sandbox/apparmor/omni-workspace-host
+          for slot in ci1 ci2; do
+            printf '\nEnvironment=OMNI_EXPECT_FOREIGN_PROC_DENIAL=1\n' \
+              | sudo tee -a "/run/systemd/system/omni-workspace@$slot.service.d/test.conf" >/dev/null
+          done
+          sudo systemctl daemon-reload
+          run_workers
+          APPARMOR_EVENTS="$(
+            sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager
+          )"
+          printf '%s\n' "$APPARMOR_EVENTS"
+          if grep -E 'apparmor="DENIED".*profile="unprivileged_userns".*comm="bwrap"' \
+            <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap fell through to the enforcing unprivileged_userns profile' >&2
+            exit 1
+          fi
+          if grep -F 'conflicting profile attachments' <<<"$APPARMOR_EVENTS"; then
+            echo 'Bubblewrap still has conflicting AppArmor attachments' >&2
+            exit 1
+          fi
+          require_no_worker_apparmor_events() {
+            worker_events="$(
+              sudo journalctl -k --after-cursor="$APPARMOR_AUDIT_CURSOR" --no-pager |
+                grep -E 'apparmor="(ALLOWED|DENIED)"' |
+                grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
+            )"
+            if [ -n "$worker_events" ]; then
+              printf '%s\n' "$worker_events"
+              echo 'The worker job produced AppArmor ALLOWED/DENIED events' >&2
+              exit 1
+            fi
+            echo 'AppArmor: 0 ALLOWED/DENIED events in the worker job'
+          }
+          require_no_worker_apparmor_events
+          printf '[Service]\nExecStart=\nExecStart=%s /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs\nEnvironment=OMNI_WORKSPACE_WORKER_TEST=\n' "$(command -v node)" \
             | sudo tee /run/systemd/system/omni-workspace@ci1.service.d/test.conf >/dev/null
-          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_SANDBOX_HMAC_SECRET=%s\n' \
-            tttttttttttttttttttttttttttttttttttttttttttttttt \
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
             | sudo tee /etc/omni-workspace/worker-ci1.env >/dev/null
+          sudo chmod 0600 /etc/omni-workspace/worker-ci1.env
+          test -z "$(sudo sed -n '/OMNI_SANDBOX_HMAC_SECRET/p' /etc/omni-workspace/worker-ci1.env)"
           sudo systemctl daemon-reload
           trap 'sudo systemctl stop omni-workspace@ci1.service; sudo journalctl --no-pager -u omni-workspace@ci1.service' EXIT
+          SMOKE_AUDIT_CURSOR="$(
+            sudo journalctl -k -n 0 --show-cursor --no-pager |
+              sed -n 's/^-- cursor: //p'
+          )"
+          test -n "$SMOKE_AUDIT_CURSOR"
           export OMNI_WORKSPACE_WORKER_SMOKE=1 OMNI_WORKER_SMOKE_TIMESTAMP="$(date +%s)"
           for phase in claim replay; do
             sudo systemctl start omni-workspace@ci1.service
@@ -390,13 +557,204 @@ jobs:
               sleep 0.2
             done
             test "$ready" = true
+            worker_pid="$(systemctl show -p MainPID --value omni-workspace@ci1.service)"
+            test "$worker_pid" -gt 1
+            sudo grep -E '^(Uid|Gid|NoNewPrivs|CapEff|CapBnd):' "/proc/$worker_pid/status"
+            sudo grep -Eq '^CapEff:[[:space:]]+0+$' "/proc/$worker_pid/status"
+            sudo grep -Eq '^NoNewPrivs:[[:space:]]+1$' "/proc/$worker_pid/status"
             node tests/fixtures/omni-workspace-host-smoke.mjs "$phase"
             sudo systemctl stop omni-workspace@ci1.service
+          done
+          # The worker test passes above must log 0 events. The quarantined host-service smoke
+          # phase has exactly three known, pre-existing read denials (health evidence's
+          # /etc/machine-id, provider-check DNS config, and the CI-only node toolcache path);
+          # anything else fails.
+          smoke_events="$(
+            sudo journalctl -k --after-cursor="$SMOKE_AUDIT_CURSOR" --no-pager |
+              grep -E 'apparmor="(ALLOWED|DENIED)"' |
+              grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
+          )"
+          unexpected_smoke_events="$(
+            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
+              <<<"$smoke_events" | grep . || true
+          )"
+          printf 'smoke-phase known host-service read denials: %s\n' "$(grep -c . <<<"$smoke_events" || true)"
+          if [ -n "$unexpected_smoke_events" ]; then
+            printf '%s\n' "$unexpected_smoke_events"
+            echo 'The host-service smoke phase produced unexpected AppArmor events' >&2
+            exit 1
+          fi
+          # The unit no longer sets ProtectHostname=; workers must still not change the host name.
+          test "$(hostname)" = "$HOST_HOSTNAME"
+          test "$(cat /proc/sys/kernel/hostname)" = "$HOST_HOSTNAME"
+  workspace-step2-gate:
+    if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Run the Step 2 staging gate end-to-end on a disposable host
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          uname -a
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          # Staging runs node from /usr/bin/node; the unit and the Gate 4 entry exec that path.
+          sudo install -m 0755 "$(command -v node)" /usr/bin/node
+          gate=scripts/omni-sandbox/run-step2-gate.sh
+          test "$(git ls-files -s -- "$gate" | cut -d' ' -f1)" = 100755
+          expect_refusal() {
+            local pattern="$1" output status
+            shift
+            set +e
+            output="$(sudo "$gate" "$@" 2>&1)"
+            status=$?
+            set -e
+            printf '%s\n' "$output"
+            test "$status" -ne 0
+            grep -q -- "$pattern" <<<"$output"
+            grep -q '^STEP2 GATE FAIL ' <<<"$output"
+          }
+          set +e
+          sudo "$gate" bogus
+          usage_status=$?
+          set -e
+          test "$usage_status" -eq 2
+          expect_refusal 'refusing to run on host' enforce
+
+          # CI-only fake hostname override: the gate and its helpers require Omni-Staging.
+          echo '127.0.1.1 Omni-Staging' | sudo tee -a /etc/hosts >/dev/null
+          sudo hostname Omni-Staging
+          test "$(hostname)" = Omni-Staging
+
+          # Staging-like provisioning. The worker's UID and primary GID differ (staging: 993/979).
+          sudo groupadd --gid 21979 omni-worker-1
+          sudo useradd --uid 21993 --gid 21979 --no-create-home --shell /usr/sbin/nologin omni-worker-1
+          test "$(id -u omni-worker-1)" != "$(id -g omni-worker-1)"
+          release_sha="$(git rev-parse HEAD)"
+          release_root="/opt/omni-releases/$release_sha"
+          sudo install -d -m 755 /etc/omni-workspace/credentials
+          # Stage the release with the reviewed script under a hostile umask: release dirs must
+          # still be exactly 0755 (never mktemp's 0700) and files 0644, all root-owned.
+          stage_release=scripts/omni-sandbox/stage-release.sh
+          test "$(git ls-files -s -- "$stage_release" | cut -d' ' -f1)" = 100755
+          "$stage_release" "$release_sha" | grep -q '^PLAN: '
+          sudo bash -c 'umask 077 && exec "$0" "$1" --apply' "$stage_release" "$release_sha"
+          test "$(stat -c '%U:%G %a' /opt/omni-releases)" = 'root:root 755'
+          test "$(stat -c '%U:%G %a' "$release_root")" = 'root:root 755'
+          test -z "$(sudo find "$release_root" -type d ! -perm 0755)"
+          test -z "$(sudo find "$release_root" -type f ! -perm 0644)"
+          test -z "$(sudo find /opt/omni-releases -maxdepth 1 -name '.staging-*')"
+          test "$(readlink -f /opt/omni-workspace-current)" = "$release_root"
+          grep -qx "OMNI_WORKSPACE_RELEASE_SHA=$release_sha" /etc/omni-workspace/release.env
+          # Releases are immutable: re-staging the same SHA is refused.
+          if sudo "$stage_release" "$release_sha" --apply; then
+            echo 'stage-release.sh replaced an existing release' >&2
+            exit 1
+          fi
+          printf '%s\n' tttttttttttttttttttttttttttttttttttttttttttttttt \
+            | sudo tee /etc/omni-workspace/credentials/workspace-route-hmac >/dev/null
+          sudo chmod 0400 /etc/omni-workspace/credentials/workspace-route-hmac
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
+            | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+          sudo chmod 0600 /etc/omni-workspace/worker-1.env
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /etc/systemd/system/
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /etc/systemd/system/
+          sudo apparmor_parser -r -C \
+            services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
+            services/omni-sandbox/apparmor/omni-workspace-host
+          sudo systemctl daemon-reload
+
+          # Executor not masked: refused, and the profiles are (re)set to complain.
+          expect_refusal 'not masked' enforce
+          sudo systemctl mask omni-executor.service
+
+          # Release symlink must match the checked-out commit.
+          sudo ln -sfn /opt/omni-releases/0000000000000000000000000000000000000000 /opt/omni-workspace-current
+          expect_refusal 'does not match checked-out commit' complain
+          sudo ln -sfn "$release_root" /opt/omni-workspace-current
+
+          sudo "$gate" complain | tee "$RUNNER_TEMP/gate-complain.log"
+          grep -E '^STEP2 GATE PASS mode=complain sha='"$release_sha"' stage=done gate_events=0 smoke_pinned=[0-9]+ smoke_unexpected=0$' \
+            "$RUNNER_TEMP/gate-complain.log"
+          sudo "$gate" enforce | tee "$RUNNER_TEMP/gate-enforce.log"
+          grep -E '^STEP2 GATE PASS mode=enforce sha='"$release_sha"' stage=done gate_events=0 smoke_pinned=[0-9]+ smoke_unexpected=0$' \
+            "$RUNNER_TEMP/gate-enforce.log"
+          for profile in omni-workspace-bubblewrap omni-workspace-host; do
+            sudo grep -qx "$profile (enforce)" /sys/kernel/security/apparmor/profiles
+          done
+          grep -q 'verify-step2-job.sh passed with all 4 host-path checks' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'PASS: prohibited host paths are absent' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'GATE_IDENTITY uid=21993 gid=21979 mode=enforce' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'GATE_SMOKE_PASS' "$RUNNER_TEMP/gate-enforce.log"
+
+          # Cleanup always runs: no drop-in, control dir or root work dir remains.
+          test ! -e /run/systemd/system/omni-workspace@1.service.d/zz-omni-step2-gate.conf
+          test -z "$(sudo find /var/lib/omni-workspace-1 -maxdepth 1 -name '.gate4-control-*')"
+          test -z "$(sudo find /run -maxdepth 1 -name 'omni-step2-gate.*')"
+          if systemctl show omni-workspace@1.service -p DropInPaths --value | grep -q zz-omni-step2-gate; then
+            echo 'The gate drop-in is still loaded' >&2
+            exit 1
+          fi
+          test "$(systemctl show omni-workspace@1.service -p ActiveState --value)" = inactive
+
+          # Wrong release: the packaged worker refuses to start unless the current release is
+          # the reviewed pin, and starts when it is.
+          worker_starts() {
+            sudo systemctl reset-failed omni-workspace@1.service 2>/dev/null || true
+            pin_cursor="$(sudo journalctl -n 0 --show-cursor --no-pager | sed -n 's/^-- cursor: //p')"
+            sudo systemctl start omni-workspace@1.service || true
+            for attempt in $(seq 1 50); do
+              if curl --silent --fail http://127.0.0.1:18801/healthz >/dev/null; then return 0; fi
+              case "$(systemctl show -p ActiveState --value omni-workspace@1.service)" in
+                failed | inactive) return 1 ;;
+              esac
+              sleep 0.2
+            done
+            return 1
+          }
+          for pin in 1111111111111111111111111111111111111111 not-a-sha; do
+            printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$pin" \
+              | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+            if worker_starts; then
+              echo "The worker started with release pin $pin" >&2
+              exit 1
+            fi
+            sudo journalctl -u omni-workspace@1.service --after-cursor="$pin_cursor" --no-pager |
+              grep -E 'not the reviewed release|must be the reviewed 40-character release SHA'
+          done
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\nOMNI_AUTONOMY_REVIEWED_RELEASE=%s\n' "$release_sha" \
+            | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+          worker_starts
+          # No relay key is configured: Emergency Stop is treated as engaged and execution stays off.
+          sudo /usr/bin/node scripts/omni-sandbox/step2-gate-smoke.mjs 18801 mothership-test \
+            /etc/omni-workspace/credentials/workspace-route-hmac
+          sudo systemctl stop omni-workspace@1.service
+          sudo systemctl reset-failed omni-workspace@1.service 2>/dev/null || true
+
+          # A failure after a passing enforce run returns both profiles to complain.
+          sudo systemctl unmask omni-executor.service
+          expect_refusal 'not masked' enforce
+          for profile in omni-workspace-bubblewrap omni-workspace-host; do
+            sudo grep -qx "$profile (complain)" /sys/kernel/security/apparmor/profiles
           done
   workspace-host-gate:
     if: always() && (github.event_name != 'workflow_dispatch' || !inputs.namespace_trace)
     needs:
-      [workspace-host-historical, workspace-host-workers, workspace-watchdog, workspace-lifecycle]
+      [
+        workspace-host-historical,
+        workspace-host-workers,
+        workspace-watchdog,
+        workspace-lifecycle,
+        workspace-step2-gate,
+      ]
     runs-on: ubuntu-22.04
     steps:
       - name: Require both historical and hardened worker evidence
@@ -405,7 +763,8 @@ jobs:
           WORKERS: ${{ needs.workspace-host-workers.result }}
           WATCHDOG: ${{ needs.workspace-watchdog.result }}
           LIFECYCLE: ${{ needs.workspace-lifecycle.result }}
-        run: test "$HISTORICAL" = success && test "$WORKERS" = success && test "$WATCHDOG" = success && test "$LIFECYCLE" = success
+          STEP2_GATE: ${{ needs.workspace-step2-gate.result }}
+        run: test "$HISTORICAL" = success && test "$WORKERS" = success && test "$WATCHDOG" = success && test "$LIFECYCLE" = success && test "$STEP2_GATE" = success
   workspace-image-historical:
     if: github.event_name == 'workflow_dispatch' && inputs.unsupported_docker_diagnostics
     runs-on: ubuntu-22.04
@@ -465,6 +824,7 @@ jobs:
                 --env OMNI_SANDBOX_ROOT=/tmp/omni-fixture/root \
                 --env OMNI_SANDBOX_CLIENT_ID=mothership-test \
                 --env OMNI_SANDBOX_HMAC_SECRET=tttttttttttttttttttttttttttttttttttttttttttttttt \
+                --env OMNI_SANDBOX_GID_BASE=19000 \
                 --env OMNI_SANDBOX_COMMAND_TIMEOUT_SEC=2 \
                 --env OMNI_REPO_ALLOWLIST=example/allowed \
                 --env OPENAI_API_KEY=sk-test-not-real-key-0000000000 \
@@ -524,7 +884,9 @@ jobs:
           node --test tests/omni-workspace-decision.test.mjs
           node --test tests/omni-workspace-worker-leases.test.mjs
           node --test tests/omni-leased-watchdog-session.test.mjs
-          bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts
+          # Steps 3–5: every staging refusal, one allowed no-op, running-job stops, release script.
+          node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs
+          bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04

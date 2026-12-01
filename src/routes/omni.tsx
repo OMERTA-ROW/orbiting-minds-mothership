@@ -1,9 +1,14 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RetiredAreaPage } from "@/components/RetiredArea";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { omniChatDestination } from "@/lib/omni-interface";
 import { seo } from "@/lib/seo";
 
-// Former demo area (removed 2026-11-20). Shows an honest "not connected" page.
 export const Route = createFileRoute("/omni")({
-  head: () => seo("Not connected", "This feature isn't connected to a real service yet."),
-  component: RetiredAreaPage,
+  head: () =>
+    seo(
+      "Open OMNI · omni",
+      "OMNI conversations have moved to the separate private OMNI interface. Mothership owner controls remain here.",
+    ),
+  beforeLoad: ({ location }) => {
+    throw redirect({ href: omniChatDestination(location.searchStr, location.hash), replace: true });
+  },
 });

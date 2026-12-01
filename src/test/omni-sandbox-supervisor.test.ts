@@ -6,7 +6,15 @@ import type { RemoteReply } from "@/lib/omni-workspace";
 
 const enabled = process.env["OMNI_WORKSPACE_HISTORICAL_TEST"] === "1";
 const origin = process.env["OMNI_WORKSPACE_TEST_ORIGIN"] ?? "";
-const cfg = { origin, clientId: "mothership-test", secret: "t".repeat(48), projectId: "omni" };
+const cfg = {
+  origin,
+  clientId: "mothership-test",
+  secret: "t".repeat(48),
+  projectId: "omni",
+  cfAccessClientId: "test.access",
+  cfAccessClientSecret: "test-access-secret",
+  enabled: true,
+};
 const ownerId = "f1b3d943-c6ee-4ed1-abce-f08ba1493734";
 const call = (action: Parameters<typeof workspaceRequest>[1], payload: Record<string, unknown>) =>
   workspaceRequest(cfg, action, payload);
@@ -120,7 +128,14 @@ async function collect(sessionId: string, jobId: string, initial: RemoteReply) {
           expect(values[kind]).not.toBe(fs.readlinkSync(`/proc/self/ns/${kind}`));
         }
         expect(Number(values["uid"])).toBeGreaterThan(0);
-        expect(values["gid"]).toBe(values["uid"]);
+        expect(Number(values["gid"])).toBeGreaterThan(0);
+        // The session's primary GID comes from the configured GID base, never from its UID.
+        const uidBase = Number(process.env["OMNI_WORKSPACE_TEST_UID_BASE"]);
+        const gidBase = Number(process.env["OMNI_WORKSPACE_TEST_GID_BASE"]);
+        expect(Number.isSafeInteger(uidBase) && Number.isSafeInteger(gidBase)).toBe(true);
+        expect(uidBase).not.toBe(gidBase);
+        expect(Number(values["gid"]) - gidBase).toBe(Number(values["uid"]) - uidBase);
+        expect(values["gid"]).not.toBe(values["uid"]);
         expect(values["uidmap"]).toBe(`${values["uid"]} 0 1`);
         expect(values["gidmap"]).toBe(`${values["gid"]} 0 1`);
         return values;

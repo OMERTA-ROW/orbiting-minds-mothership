@@ -547,6 +547,41 @@
       "when": 1795654937861,
       "tag": "0077_evolution_configuration_privilege_hardening",
       "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1795684987466,
+      "tag": "0078_evolution_control_center",
+      "breakpoints": true
+    },
+    {
+      "idx": 79,
+      "version": "7",
+      "when": 1795737601313,
+      "tag": "0079_neuro_private_registry",
+      "breakpoints": true
+    },
+    {
+      "idx": 80,
+      "version": "7",
+      "when": 1795737627884,
+      "tag": "0080_neuro_registry_indexes",
+      "breakpoints": true
+    },
+    {
+      "idx": 81,
+      "version": "7",
+      "when": 1795860681194,
+      "tag": "0081_evolution_internal_treasury_ledger",
+      "breakpoints": true
+    },
+    {
+      "idx": 82,
+      "version": "7",
+      "when": 1795860696441,
+      "tag": "0082_evolution_treasury_destination_index",
+      "breakpoints": true
     }
   ]
 }
