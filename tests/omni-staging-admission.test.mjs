@@ -544,6 +544,7 @@ async function sandboxHarness({
 
 test("single-identity worker refuses concurrent sessions and uses its own UID and GID", async () => {
   const h = await sandboxHarness({ singleIdentityWorker: true });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-outside-"));
   try {
     await h.authorizeStart();
     assert.equal((await h.start()).status, 200);
@@ -560,14 +561,18 @@ test("single-identity worker refuses concurrent sessions and uses its own UID an
     await h.waitFor(request, "done", 2000);
     assert.equal(h.launches[0].options.uid, process.getuid());
     assert.equal(h.launches[0].options.gid, process.getgid());
+    fs.writeFileSync(path.join(outside, "sentinel"), "keep");
+    fs.symlinkSync(outside, path.join(h.config.root, h.sessionId, "work", "outside"));
     assert.equal((await h.post({ action: "session.end", sessionId: h.sessionId })).status, 200);
     assert.equal(h.hasWorkspace(), false);
+    assert.equal(fs.readFileSync(path.join(outside, "sentinel"), "utf8"), "keep");
     assert.equal(
       (await h.post({ action: "session.start", provider: "none", ...other })).status,
       200,
     );
   } finally {
     await h.close();
+    fs.rmSync(outside, { recursive: true, force: true });
   }
 });
 
@@ -659,6 +664,8 @@ test("failed Stop cleanup preserves the target of a symlink and refuses further 
 test("a failed workspace wipe is logged and blocks the next session", async (t) => {
   const h = await sandboxHarness({ singleIdentityWorker: true });
   let patched = false;
+  const messages = [];
+  t.mock.method(console, "error", (...args) => messages.push(args.join(" ")));
   try {
     await h.authorizeStart();
     assert.equal((await h.start()).status, 200);
@@ -682,6 +689,7 @@ test("a failed workspace wipe is logged and blocks the next session", async (t) 
     assert.equal(h.launches[0].stopped, true);
     await delay(100);
     assert.equal(h.hasWorkspace(), true);
+    assert.ok(messages.some((message) => message.includes("synthetic wipe failure")));
     h.m.state.engaged = false;
     const other = job();
     authorize(h.m.state, other);

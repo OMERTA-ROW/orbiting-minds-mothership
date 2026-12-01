@@ -150,6 +150,7 @@ test(
     const ownerId = randomUUID();
     const sessionId = randomUUID();
     const jobId = randomUUID();
+    const slot = path.basename(stateRoot).slice("omni-workspace-".length);
     const command = [
       "set -eu",
       `test ! -e ${stateRoot}/.state/nonces.sqlite`,
@@ -157,6 +158,8 @@ test(
       "test ! -e /etc/omni-workspace",
       "test ! -e /run/credentials",
       `if cat ${stateRoot}/.state/nonces.sqlite >/dev/null 2>&1; then exit 91; fi`,
+      `if cat /etc/omni-workspace/worker-${slot}.env >/dev/null 2>&1; then exit 95; fi`,
+      `if cat /run/credentials/omni-workspace@${slot}.service/omni_hmac_secret >/dev/null 2>&1; then exit 96; fi`,
       `if (echo denied > ${stateRoot}/.state/fixture-probe) 2>/dev/null; then exit 92; fi`,
       "if (echo denied > /etc/omni-workspace/fixture-probe) 2>/dev/null; then exit 93; fi",
       "if (echo denied > /run/credentials/fixture-probe) 2>/dev/null; then exit 94; fi",
