@@ -139,7 +139,9 @@ SHA="$(git_repo rev-parse HEAD)"
 [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || fail "could not resolve the checked-out commit"
 
 # Root-side artifacts come from the checked-out commit, verified blob-by-blob, into a root-only dir.
-WORK_DIR="$(mktemp -d /run/omni-step2-gate.XXXXXXXX)"
+# /run is noexec on newer runners. Fixed, blob-verified executable helpers belong on the
+# application filesystem; keep the directory root-only and remove it in the existing trap.
+WORK_DIR="$(mktemp -d /opt/omni-step2-gate.XXXXXXXX)"
 chmod 0700 "$WORK_DIR"
 mkdir -m 0700 "$WORK_DIR/apparmor"
 install_verified() {

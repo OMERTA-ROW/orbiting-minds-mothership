@@ -1,5 +1,15 @@
 /** Public interface only. Never use this URL for backend, sandbox or Jackboy requests. */
-export const OMNI_INTERFACE_URL = "https://omni-orbit-command-companion.lovable.app/";
+export const OMNI_INTERFACE_URL = (() => {
+  const configured = import.meta.env["VITE_OMNI_INTERFACE_URL"]?.trim();
+  if (!configured) return null;
+  try {
+    const url = new URL(configured);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
+    return url.href;
+  } catch {
+    return null;
+  }
+})();
 
 export const LEGACY_OMNI_CHAT_PATHS = [
   "/beta-omni",
@@ -11,6 +21,7 @@ export const LEGACY_OMNI_CHAT_PATHS = [
 
 /** OMNI conversations live at its root; legacy local page names have no external equivalent. */
 export function omniChatDestination(search = "", hash = "") {
+  if (!OMNI_INTERFACE_URL) return null;
   const url = new URL(OMNI_INTERFACE_URL);
   const params = new URLSearchParams(search);
   // Do not transfer local sign-in/delegation credentials to another application's origin.
@@ -26,7 +37,9 @@ export function omniChatDestination(search = "", hash = "") {
 /** Views verified in the separate OMNI app's workspace contract. */
 export type OmniWorkloadView = "chat" | "code" | "tasks" | "operations";
 export function omniWorkloadDestination(view: OmniWorkloadView, search = "", hash = "") {
-  const url = new URL(omniChatDestination(search, hash));
+  const destination = omniChatDestination(search, hash);
+  if (!destination) return null;
+  const url = new URL(destination);
   url.searchParams.delete("tab");
   url.searchParams.set("view", view);
   return url.href;

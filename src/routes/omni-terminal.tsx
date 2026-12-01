@@ -7,8 +7,8 @@ import { seo } from "@/lib/seo";
 export const Route = createFileRoute("/omni-terminal")({
   beforeLoad: ({ location }) => {
     const view = legacyWorkloadView("/omni-terminal", location.searchStr, location.hash);
-    if (view)
-      throw redirect({ href: omniWorkloadDestination(view, location.searchStr), replace: true });
+    const href = view ? omniWorkloadDestination(view, location.searchStr) : null;
+    if (href) throw redirect({ href, replace: true });
   },
   head: () =>
     seo(
