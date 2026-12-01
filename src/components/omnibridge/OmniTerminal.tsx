@@ -17,6 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { OmniWorkspace } from "./OmniWorkspace";
+import { StagingControlsPanel } from "./StagingControlsPanel";
 import { AgentMemory } from "./AgentMemory";
 import { FusionDuo } from "./FusionDuo";
 import { ClaudeEngine } from "./ClaudeEngine";
@@ -587,8 +588,13 @@ export function OmniTerminal() {
           <TabsTrigger value="claude">Claude</TabsTrigger>
           <TabsTrigger value="memory">Memory</TabsTrigger>
           <TabsTrigger value="health">Health</TabsTrigger>
+          <TabsTrigger value="staging">Staging controls</TabsTrigger>
           <TabsTrigger value="history">History</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="staging" className="pt-4">
+          <StagingControlsPanel />
+        </TabsContent>
 
         <TabsContent value="terminal" className="space-y-3 pt-4">
           <Button asChild variant="outline">

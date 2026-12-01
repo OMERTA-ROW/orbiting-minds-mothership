@@ -10,6 +10,7 @@ import {
   mothershipControlsReader,
 } from "../services/omni-sandbox/controls-relay.mjs";
 import {
+  commandDigest,
   createStagingAdmission,
   createStagingControls,
   loopbackSnapshotSource,
@@ -787,6 +788,335 @@ test(
           controls.stop();
           await relay.close();
         }
+      });
+
+      const ownerId = randomUUID();
+      const otherId = randomUUID();
+      sql(`CREATE SCHEMA auth;
+        GRANT USAGE ON SCHEMA auth TO authenticated, anon, service_role;
+        CREATE TABLE auth.users(id uuid PRIMARY KEY, email_confirmed_at timestamptz);
+        INSERT INTO auth.users VALUES('${ownerId}',now()),('${otherId}',now());
+        CREATE TABLE public.user_roles(user_id uuid, role text);
+        INSERT INTO public.user_roles VALUES('${ownerId}','owner');
+        CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql STABLE AS $$
+          SELECT NULLIF(pg_catalog.current_setting('request.jwt.claim.sub',true),'')::uuid
+        $$;
+        CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql STABLE AS $$
+          SELECT pg_catalog.jsonb_build_object('aal',
+            pg_catalog.current_setting('request.jwt.claim.aal',true))
+        $$;
+        CREATE FUNCTION public.has_role(_user uuid, _role text) RETURNS boolean
+          LANGUAGE sql STABLE SECURITY DEFINER SET search_path='' AS $$
+          SELECT EXISTS(SELECT 1 FROM public.user_roles WHERE user_id=_user AND role=_role)
+        $$;
+        ALTER ROLE service_role BYPASSRLS;
+        TRUNCATE public.omni_spend_ledger;`);
+      const ownerSource = fs.readFileSync(
+        "drizzle/migrations/0029_razul_owner_controls_and_source_receipts.sql",
+        "utf8",
+      );
+      for (const name of ["is_razul_owner", "assert_razul_owner"]) {
+        const definition = ownerSource.match(
+          new RegExp(`CREATE OR REPLACE FUNCTION public\\.${name}\\(\\)[\\s\\S]*?\\$\\$;`),
+        );
+        assert.ok(definition, name);
+        sql(definition[0]);
+      }
+      const passkeys = fs
+        .readFileSync("drizzle/migrations/0036_omni_agent_workspace.sql", "utf8")
+        .match(/CREATE TABLE public\.omni_passkey_checks \([\s\S]*?\n\);/);
+      assert.ok(passkeys);
+      sql(passkeys[0]);
+      sql(fs.readFileSync("drizzle/migrations/0085_omni_staging_owner_controls.sql", "utf8"));
+      sql(activation);
+      const caller = (text, id = ownerId, aal = "aal2", allowed = true) =>
+        sql(
+          `SET ROLE authenticated; SET "request.jwt.claim.sub"='${id}';
+         SET "request.jwt.claim.aal"='${aal}'; ${text}`,
+          allowed,
+        );
+      const check = () => {
+        const id = randomUUID();
+        sql(`INSERT INTO public.omni_passkey_checks
+          (id,owner_id,kind,purpose,challenge,rp_id,expires_at,confirmed_at)
+          VALUES('${id}','${ownerId}','assert','approval','fixture','localhost',
+            now()+interval '2 minutes',now());`);
+        return id;
+      };
+      const approve = (id, key = check(), cap = "0.01") =>
+        caller(
+          `SELECT public.omni_staging_approve_job('${id}','example/allowed',
+          '${commandDigest("true")}',${cap},now()+interval '5 minutes','${key}');`,
+        );
+      const lease = (id, session = randomUUID()) => {
+        sql(`SET ROLE service_role; INSERT INTO public.omni_staging_job_leases
+          (job_id,session_id,worker_id,lease_id,sequence,active,expires_at)
+          VALUES('${id}','${session}','fixture','lease-${id}',1,true,clock_timestamp()+interval '1900 milliseconds');`);
+        return session;
+      };
+
+      await t.test(
+        "Step B approval requires a fresh single-use passkey; DB rejects caps above $1",
+        () => {
+          const key = check();
+          const id = randomUUID();
+          caller(
+            `SELECT public.omni_staging_approve_job('${id}','example/allowed',
+          '${commandDigest("true")}',1.01,now()+interval '1 minute','${key}');`,
+            ownerId,
+            "aal2",
+            /check constraint/,
+          );
+          assert.equal(
+            sql(`SELECT used_at IS NULL FROM public.omni_passkey_checks WHERE id='${key}';`),
+            "t",
+          );
+          approve(id, key);
+          caller(
+            `SELECT public.omni_staging_approve_job('${randomUUID()}','example/allowed',
+          '${commandDigest("true")}',0.01,now()+interval '1 minute','${key}');`,
+            ownerId,
+            "aal2",
+            /single-use approval passkey/,
+          );
+          caller(
+            `SELECT public.omni_staging_approve_job('${randomUUID()}','example/allowed',
+          '${commandDigest("true")}',0.01,now()+interval '1 minute','${randomUUID()}');`,
+            ownerId,
+            "aal2",
+            /single-use approval passkey/,
+          );
+          caller(
+            "SELECT public.omni_staging_set_repo('Example/NotCanonical',true);",
+            ownerId,
+            "aal2",
+            /check constraint/,
+          );
+          for (const invalid of [
+            "expires_at=now()-interval '1 second'",
+            "confirmed_at=NULL",
+            "confirmed_at=now()-interval '6 minutes'",
+          ]) {
+            const expired = check();
+            sql(`UPDATE public.omni_passkey_checks SET ${invalid} WHERE id='${expired}';`);
+            caller(
+              `SELECT public.omni_staging_approve_job('${randomUUID()}','example/allowed',
+              '${commandDigest("true")}',0.01,now()+interval '1 minute','${expired}');`,
+              ownerId,
+              "aal2",
+              /single-use approval passkey/,
+            );
+            assert.equal(
+              sql(`SELECT used_at IS NULL FROM public.omni_passkey_checks WHERE id='${expired}';`),
+              "t",
+            );
+          }
+        },
+      );
+
+      await t.test(
+        "Step B RLS and RPC guards block non-owner and weak-MFA reads and writes",
+        () => {
+          caller("SELECT public.omni_staging_set_repo('example/allowed',true);");
+          const id = randomUUID();
+          approve(id);
+          lease(id);
+          for (const [uid, aal] of [
+            [otherId, "aal2"],
+            [ownerId, "aal1"],
+          ]) {
+            for (const table of [
+              "omni_staging_job_approvals",
+              "omni_staging_job_leases",
+              "omni_staging_repo_allowlist",
+            ]) {
+              assert.equal(caller(`SELECT count(*) FROM public.${table};`, uid, aal), "0");
+              caller(`DELETE FROM public.${table};`, uid, aal, false);
+            }
+            caller("SELECT public.omni_staging_controls_list();", uid, aal, /strong MFA required/);
+            caller(
+              "SELECT public.omni_staging_set_repo('example/other',true);",
+              uid,
+              aal,
+              /strong MFA required/,
+            );
+            caller(
+              `SELECT public.omni_staging_revoke_approval('${id}','${randomUUID()}');`,
+              uid,
+              aal,
+              /strong MFA required/,
+            );
+          }
+          assert.equal(
+            JSON.parse(caller("SELECT public.omni_staging_controls_list();")).repos.length,
+            1,
+          );
+          for (const table of [
+            "omni_staging_job_approvals",
+            "omni_staging_job_leases",
+            "omni_staging_repo_allowlist",
+          ]) {
+            sql(`SET ROLE omni_controls_reader; SELECT * FROM public.${table};`, false);
+            sql(`SET ROLE omni_controls_reader; DELETE FROM public.${table};`, false);
+          }
+          sql(
+            "SET ROLE service_role; INSERT INTO public.omni_staging_repo_allowlist(repo,created_by) VALUES('example/bypass',gen_random_uuid());",
+            false,
+          );
+        },
+      );
+
+      await t.test(
+        "Step B exact SQL snapshot is signed and admitted only with both allowlists",
+        async () => {
+          const id = randomUUID();
+          approve(id);
+          const sessionId = lease(id);
+          const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+          const relay = createControlsRelay({ privateKey, readControls: read });
+          await relay.refresh();
+          await new Promise((resolve) => relay.server.listen(0, "127.0.0.1", resolve));
+          const controls = createStagingControls({
+            publicKey,
+            fetchSnapshot: loopbackSnapshotSource(
+              `http://127.0.0.1:${relay.server.address().port}/controls`,
+            ),
+          });
+          try {
+            await controls.refresh();
+            assert.equal(controls.isStopped(), false, controls.lastError());
+            const approval = controls.snapshot().approvals.find((a) => a.jobId === id);
+            assert.equal(approval.sessionId, sessionId);
+            assert.equal(approval.maxCallUsd, 0.01);
+            const request = {
+              jobId: id,
+              ownerId,
+              sessionId,
+              repository: "example/allowed",
+              command: "true",
+            };
+            const admission = createStagingAdmission({
+              controls,
+              workerId: "fixture",
+              repoAllowlist: ["example/allowed"],
+              executionEnabled: true,
+            });
+            assert.equal(admission.admit(request).ok, true);
+            assert.equal(
+              createStagingAdmission({
+                controls,
+                workerId: "fixture",
+                repoAllowlist: [],
+                executionEnabled: true,
+              }).admit(request).reason,
+              "repo_not_allowlisted",
+            );
+            caller("SELECT public.omni_staging_set_repo('example/allowed',false);");
+            await relay.refresh();
+            await controls.refresh();
+            assert.equal(admission.admit(request).reason, "repo_not_allowlisted");
+            caller("SELECT public.omni_staging_set_repo('example/allowed',true);");
+            caller(
+              `SELECT public.omni_staging_revoke_approval('${id}','${randomUUID()}');`,
+              ownerId,
+              "aal2",
+              /single-use approval passkey/,
+            );
+            caller(`SELECT public.omni_staging_revoke_approval('${id}','${check()}');`);
+            await relay.refresh();
+            await controls.refresh();
+            assert.equal(admission.admit(request).ok, false);
+            assert.equal(
+              controls.snapshot().approvals.some((a) => a.jobId === id),
+              false,
+            );
+            assert.equal(
+              controls.snapshot().leases.some((l) => l.jobId === id),
+              false,
+            );
+          } finally {
+            controls.stop();
+            await relay.close();
+          }
+        },
+      );
+
+      await t.test(
+        "Step B expired approvals, stale leases and replayed sequences cannot authorize",
+        async () => {
+          const expired = randomUUID();
+          const key = check();
+          sql(`INSERT INTO public.omni_staging_job_approvals
+          (job_id,owner_id,repo,command_digest,max_job_usd,created_at,expires_at,decided_by,passkey_check_id)
+          VALUES('${expired}','${ownerId}','example/allowed','${commandDigest("true")}',0.01,
+            now()-interval '2 minutes',now()-interval '1 minute','${ownerId}','${key}');`);
+          assert.equal(
+            read().approvals.some((a) => a.jobId === expired),
+            false,
+          );
+          sql(
+            `SET ROLE service_role; INSERT INTO public.omni_staging_job_leases
+          VALUES('${expired}','${randomUUID()}','fixture','expired-approval',1,true,clock_timestamp()+interval '1 second',NULL);`,
+            /needs a current approval/,
+          );
+          const id = randomUUID();
+          approve(id);
+          lease(id);
+          sql(
+            `SET ROLE service_role; UPDATE public.omni_staging_job_leases
+          SET expires_at=clock_timestamp()+interval '1900 milliseconds' WHERE job_id='${id}';`,
+            /sequence replayed/,
+          );
+          sql(
+            `SET ROLE service_role; UPDATE public.omni_staging_job_leases
+          SET session_id='${randomUUID()}',sequence=2 WHERE job_id='${id}';`,
+            /binding changed/,
+          );
+          sql(`SET ROLE service_role; UPDATE public.omni_staging_job_leases
+          SET sequence=2,expires_at=clock_timestamp()+interval '150 milliseconds' WHERE job_id='${id}';`);
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          assert.equal(
+            read().leases.some((l) => l.jobId === id),
+            false,
+          );
+          sql(
+            `SET ROLE service_role; UPDATE public.omni_staging_job_leases
+          SET sequence=3,expires_at=clock_timestamp()+interval '1 second' WHERE job_id='${id}';`,
+            /lease expired/,
+          );
+          const revoked = randomUUID();
+          approve(revoked);
+          lease(revoked);
+          caller(`SELECT public.omni_staging_revoke_lease('${revoked}');`);
+          assert.equal(
+            read().leases.some((l) => l.jobId === revoked),
+            false,
+          );
+          sql(
+            `SET ROLE service_role; UPDATE public.omni_staging_job_leases
+          SET active=true,revoked_at=NULL,sequence=2,expires_at=clock_timestamp()+interval '1 second'
+          WHERE job_id='${revoked}';`,
+            /binding changed or sequence replayed/,
+          );
+        },
+      );
+
+      await t.test("Step B preserves fail-closed Stop and actual ledger accounting", () => {
+        sql("TRUNCATE public.omni_terminal_controls;");
+        assert.deepEqual(read().emergencyStop, { engaged: true, revision: 0 });
+        sql(`INSERT INTO public.omni_terminal_controls(id,emergency_stop,revision) VALUES(1,false,10);
+          INSERT INTO public.omni_spend_ledger(agent_id,cents) VALUES('fixture',1);`);
+        assert.equal(read().spend.dayUsd, 0.01);
+        assert.equal(read().spend.totalUsd, 0.01);
+        sql(
+          "ALTER FUNCTION omni_controls.omni_staging_controls_snapshot() OWNER TO restricted_definer;",
+        );
+        sql(
+          "SET ROLE omni_controls_reader; SELECT omni_controls.omni_staging_controls_snapshot();",
+          false,
+        );
+        sql("ALTER FUNCTION omni_controls.omni_staging_controls_snapshot() OWNER TO fixture;");
+        assert.equal(read().spend.totalUsd, 0.01);
       });
     } finally {
       if (started) run("pg_ctl", ["-D", database, "-m", "immediate", "-w", "stop"]);
