@@ -11,7 +11,11 @@ const job = fs.readFileSync("services/omni-sandbox/apparmor/omni-workspace-bubbl
 const verify = fs.readFileSync("scripts/omni-sandbox/verify-step2-staging.sh", "utf8");
 const verifyJob = fs.readFileSync("scripts/omni-sandbox/verify-step2-job.sh", "utf8");
 const gateHarness = fs.readFileSync("scripts/omni-sandbox/gate4-worker-entry.sh", "utf8");
-const workerTest = fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8");
+// The CI worker test and the staging gate harness share one isolation proof module.
+const proof = fs.readFileSync("services/omni-sandbox/isolation-proof.mjs", "utf8");
+const workerTest = `${fs.readFileSync("tests/omni-workspace-host-worker.test.mjs", "utf8")}\n${proof}`;
+const gateRunner = fs.readFileSync("scripts/omni-sandbox/run-step2-gate.sh", "utf8");
+const gateHarnessModule = fs.readFileSync("scripts/omni-sandbox/step2-gate-harness.mjs", "utf8");
 const leasedWorker = fs.readFileSync("services/omni-sandbox/leased-worker.mjs", "utf8");
 const supervisor = fs.readFileSync("services/omni-sandbox/supervisor.mjs", "utf8");
 const workflow = fs.readFileSync(".github/workflows/omni-linux-isolation.yml", "utf8");
@@ -19,6 +23,7 @@ const docs = fs.readFileSync("docs/omni-step2-staging-hardening.md", "utf8");
 
 const gateScripts = [
   "scripts/omni-sandbox/gate4-worker-entry.sh",
+  "scripts/omni-sandbox/run-step2-gate.sh",
   "scripts/omni-sandbox/verify-step2-job.sh",
   "scripts/omni-sandbox/verify-step2-staging.sh",
 ];
@@ -259,4 +264,61 @@ test("documentation records syscall-filter and complain-before-enforce decisions
   assert.match(docs, /No `SystemCallFilter` is applied/);
   assert.match(docs, /complain\s+mode/);
   assert.match(docs, /worker-1\.env/);
+});
+
+test("Step 2 gate is one reviewed command with the required refusals, phases and cleanup", () => {
+  // Refusals before any change.
+  assert.match(gateRunner, /\[\[ "\$host" == Omni-Staging \]\]/);
+  assert.match(gateRunner, /"\$release" == "\/opt\/omni-releases\/\$SHA"/);
+  assert.match(gateRunner, /systemctl is-enabled omni-executor\.service/);
+  assert.match(gateRunner, /\[\[ "\$executor" == masked \]\]/);
+  assert.match(gateRunner, /"\$state" != inactive && "\$state" != failed/);
+  assert.match(gateRunner, /MODE" == complain \|\| "\$MODE" == enforce/);
+  // Root-side files are verified against the checked-out commit.
+  assert.match(gateRunner, /rev-parse "HEAD:\$source"/);
+  assert.match(gateRunner, /hash-object/);
+  // Profiles, control dir, drop-in.
+  assert.match(gateRunner, /apparmor_parser -r "\$\{flag\[@\]\}"/);
+  assert.match(gateRunner, /\/sys\/kernel\/security\/apparmor\/profiles/);
+  assert.match(gateRunner, /\.gate4-control-\$\(cat \/proc\/sys\/kernel\/random\/uuid\)/);
+  assert.match(
+    gateRunner,
+    /ExecStart=\+\$WORK_DIR\/gate4-worker-entry\.sh \$SLOT \$CONTROL_DIR\/harness\.mjs/,
+  );
+  assert.match(gateRunner, /unit_prop LoadState\)" == loaded/);
+  assert.match(gateRunner, /unit_prop DropInPaths/);
+  // Harness, live verification, smoke.
+  assert.match(gateRunner, /systemctl start --no-block "\$UNIT"/);
+  assert.match(gateRunner, /GATE_READY job_pid=/);
+  assert.match(gateRunner, /verify-step2-job\.sh" "\$job_pid"/);
+  assert.match(gateRunner, /\[\[ "\$host_checks" -eq 4 \]\]/);
+  assert.match(gateRunner, /unit_prop ExecMainStatus\)" == 0/);
+  assert.match(gateRunner, /systemctl start --wait "\$UNIT" &/);
+  assert.match(gateRunner, /\[\[ "\$GATE_EVENTS" -ne 0 \]\]/);
+  assert.match(gateRunner, /\[\[ "\$SMOKE_UNEXPECTED" -ne 0 \]\]/);
+  for (const pinned of ["/etc/machine-id", "stub-resolv", "hostedtoolcache"])
+    assert.ok(gateRunner.includes(pinned), pinned);
+  // Cleanup and summary.
+  assert.match(gateRunner, /^trap cleanup EXIT$/m);
+  assert.match(gateRunner, /rm -f -- "\$DROPIN"/);
+  assert.match(gateRunner, /apparmor_parser -r -C "\$WORK_DIR\/apparmor\/\$profile"/);
+  assert.match(gateRunner, /STEP2 GATE %s mode=%s sha=%s/);
+  // The harness runs the shared PR #59 proof from the release, holding the live job.
+  assert.match(gateHarnessModule, /isolation-proof\.mjs/);
+  assert.match(
+    gateHarnessModule,
+    /isolationProofCommand\(\{ enforcing, hiddenPids: \[process\.pid\], hold: true \}\)/,
+  );
+  assert.match(gateHarnessModule, /assertIsolationProof\(/);
+  assert.match(gateHarnessModule, /assertWorkerIdentity\(/);
+  const gateJob = workflow.slice(
+    workflow.indexOf("  workspace-step2-gate:"),
+    workflow.indexOf("  workspace-host-gate:"),
+  );
+  assert.match(gateJob, /runs-on: ubuntu-24\.04/);
+  assert.match(gateJob, /sudo hostname Omni-Staging/);
+  assert.match(gateJob, /sudo "\$gate" complain/);
+  assert.match(gateJob, /sudo "\$gate" enforce/);
+  assert.match(gateJob, /refusing to run on host/);
+  assert.match(workflow, /STEP2_GATE: \$\{\{ needs\.workspace-step2-gate\.result \}\}/);
 });
