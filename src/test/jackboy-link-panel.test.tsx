@@ -35,12 +35,12 @@ describe("Jackboy scoped protocol panel", () => {
         },
       }),
     );
-    expect(await screen.findByRole("status")).toHaveTextContent("Job: quarantined");
+    expect(await screen.findByText("Job: quarantined.")).toHaveAttribute("role", "status");
   });
   it("reports uncertainty without claiming success when an operation fails", async () => {
     request.mockRejectedValue(new Error("audit unavailable"));
     render(<JackboyLinkPanel />);
     fireEvent.click(screen.getByRole("button", { name: "Handshake" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("same job ID");
+    expect(await screen.findByText(/same job ID/)).toHaveAttribute("role", "status");
   });
 });
