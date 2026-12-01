@@ -10,7 +10,6 @@ const legacyRoutes = [
   ["/omni-tasks", () => import("@/routes/omni-tasks"), "tasks"],
   ["/omni-sessions", () => import("@/routes/omni-sessions"), "operations"],
   ["/omni-workspace", () => import("@/routes/omni-workspace"), "operations"],
-  ["/rio", () => import("@/routes/rio"), "chat"],
   ["/rio-chat", () => import("@/routes/rio-chat"), "chat"],
   ["/beta-omni", () => import("@/routes/beta-omni"), null],
   ["/voice", () => import("@/routes/voice"), null],

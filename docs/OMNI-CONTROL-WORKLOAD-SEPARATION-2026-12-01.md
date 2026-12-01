@@ -27,7 +27,9 @@ Views verified from the separate OMNI app's `workspace.shared.ts`: chat, code, t
 
 ## Redirect map
 - Existing `/beta-omni`, `/omni-chat`, `/omni`, `/omnibridge`, `/voice`: OMNI root (default conversation), preserving non-credential query/hash.
-- Compatibility `/rio`, `/rio-chat`, `/agent-chat`: OMNI `/?view=chat`.
+- Compatibility `/rio-chat`, `/agent-chat`: OMNI `/?view=chat`.
+- `/rio` stays Rio's owner-only Mothership information/status home. It has no chat/composer;
+  "Talk to Rio" uses the configured OMNI chat link.
 - Compatibility `/omni-code`: OMNI `/?view=code`.
 - Compatibility `/omni-tasks`: OMNI `/?view=tasks`.
 - Compatibility `/omni-workspace`, `/omni-sessions`: OMNI `/?view=operations`.

@@ -1,3 +1,9 @@
+## Rio dedicated home (2026-12-01, preview only)
+
+- [x] Restore `/rio` as an owner-only Evolution workspace with a route-scoped charcoal theme, compact sidebar, original provisional phoenix logo and draft-only prompt composer.
+- [x] Link existing repository/PR/issue/project tools; keep chat, sessions, attachments, voice and execution honestly unavailable without an authorized Rio integration. Preserve OMNI redirects elsewhere and all control handlers.
+- [x] Verify focused regressions, desktop/mobile interactions, private-access refusal and preview health. 1,770 tests passed / 23 environment skips; lint and preview build OK. Owner workspace, suggestion drafts, New, connection menus, session filter, mobile sidebar, signed-out refusal and global Rio navigation verified. Live repository inventory remains MFA-gated. Evidence: `docs/RIO-HOME-2026-12-01.md`.
+
 ## OMNI control/workload separation clarification (2026-12-01, preview only)
 
 - [x] Replace Rio/Razul/Fusion conversation entry, workspace session/command/PR/stop-drill entry, held-task/handoff forms, bounded plan, no-op enqueue and manual Jackboy Queue/Run with external OMNI links. Supported destination views: chat/code/tasks/operations; compatibility aliases plus mixed-page tab/view/hash redirects.
