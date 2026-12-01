@@ -12,12 +12,13 @@ import {
   signWorkerRecord,
 } from "../services/omni-sandbox/worker-leases.mjs";
 import { createLeasedSessionWorkspace } from "../services/omni-sandbox/leased-worker.mjs";
-import { renewableSessionAuthority } from "../services/omni-sandbox/worker-authority.mjs";
 import {
   createLeasedWatchHandler,
+  verifyWorkspaceRemoved,
   verifyWatchRequest,
   watchSessionAuthority,
 } from "../services/omni-sandbox/leased-watchdog.mjs";
+import { renewableSessionAuthority } from "../services/omni-sandbox/worker-authority.mjs";
 
 const secret = "s".repeat(48);
 const identity = () => ({ ownerId: randomUUID(), sessionId: randomUUID(), projectId: "omni" });
@@ -42,7 +43,10 @@ test("watchdog authenticates job and session protocols without confusing their i
     recover: false,
     expiresAt: Date.now() + 1000,
   });
-  assert.deepEqual(verifyWatchRequest(secret, envelope(job), "one"), { record: job, session: false });
+  assert.deepEqual(verifyWatchRequest(secret, envelope(job), "one"), {
+    record: job,
+    session: false,
+  });
   assert.deepEqual(verifyWatchRequest(secret, envelope(session), "one"), {
     record: session,
     session: true,
@@ -63,7 +67,8 @@ test("watchdog authenticates job and session protocols without confusing their i
     /identity mismatch/,
   );
   assert.throws(
-    () => verifyWatchRequest(secret, { record: session, signature: envelope(job).signature }, "one"),
+    () =>
+      verifyWatchRequest(secret, { record: session, signature: envelope(job).signature }, "one"),
     /signature/,
   );
   assert.throws(
@@ -109,6 +114,9 @@ test("leased session commands reuse one workspace directory", async () => {
   });
   try {
     await session.run({ command: "first" });
+    assert.equal(path.dirname(path.dirname(workspacePath)), root);
+    assert.match(path.basename(path.dirname(workspacePath)), /^omni-session-workspace-/);
+    assert.equal(path.basename(workspacePath), "work");
     await session.run({ command: "second" });
     assert.equal(fs.existsSync(workspacePath), true);
   } finally {
@@ -136,6 +144,126 @@ test("leased session end wipes its workspace", async () => {
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test("watchdog reports cleanup only after independently confirming the workspace is absent", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-watchdog-"));
+  const workspacePath = path.join(root, "removed-workspace");
+  const binding = {
+    leaseId: randomUUID(),
+    workerId: "one",
+    ownerId: randomUUID(),
+    projectId: "omni",
+    sessionId: randomUUID(),
+  };
+  const record = {
+    ...binding,
+    contract: "omni.workspace-session/v1",
+    kind: "watch",
+    recover: false,
+    expiresAt: Date.now() + 1000,
+  };
+  const cleanup = { outcome: "terminated_and_wiped" };
+  fs.mkdirSync(workspacePath);
+  const handleWatch = createLeasedWatchHandler(
+    { secret, workerId: binding.workerId, workspacePath },
+    async () => {
+      fs.rmSync(workspacePath, { recursive: true });
+      return cleanup;
+    },
+  );
+  try {
+    const acknowledgement = await handleWatch(envelope(record));
+    assert.deepEqual(acknowledgement.record, {
+      ...binding,
+      contract: "omni.workspace-session/v1",
+      kind: "session_cleanup",
+      outcome: "terminated_and_wiped",
+    });
+    assert.equal(acknowledgement.signature, signWorkerRecord(secret, acknowledgement.record));
+    assert.equal(verifyWorkspaceRemoved(workspacePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("watchdog distinguishes tmpfs job cleanup from session workspace cleanup", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-watchdog-contract-"));
+  const binding = {
+    leaseId: randomUUID(),
+    workerId: "one",
+    ownerId: randomUUID(),
+    projectId: "omni",
+    sessionId: randomUUID(),
+  };
+  const fields = { kind: "watch", recover: false, expiresAt: Date.now() + 1000 };
+  const cleanup = { outcome: "terminated_and_wiped" };
+  try {
+    const job = { ...binding, ...fields, jobId: randomUUID() };
+    const jobHandler = createLeasedWatchHandler(
+      { secret, workerId: binding.workerId, workspacePath: root },
+      async () => cleanup,
+    );
+    assert.equal(await jobHandler(envelope(job)), cleanup);
+
+    const session = { ...binding, ...fields, contract: "omni.workspace-session/v1" };
+    const sessionHandler = createLeasedWatchHandler(
+      { secret, workerId: binding.workerId, workspacePath: root },
+      async () => cleanup,
+    );
+    await assert.rejects(sessionHandler(envelope(session)), /Workspace remains/);
+    const missingPathHandler = createLeasedWatchHandler(
+      { secret, workerId: binding.workerId },
+      async () => cleanup,
+    );
+    await assert.rejects(missingPathHandler(envelope(session)), /absolute workspace path/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspace verification refuses cleanup success while the directory remains", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-watchdog-present-"));
+  try {
+    assert.throws(() => verifyWorkspaceRemoved(root), /Workspace remains/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("watchdog refuses session cleanup when the workspace remains", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-watchdog-present-"));
+  const record = {
+    leaseId: randomUUID(),
+    workerId: "one",
+    ownerId: randomUUID(),
+    projectId: "omni",
+    sessionId: randomUUID(),
+    contract: "omni.workspace-session/v1",
+    kind: "watch",
+    recover: false,
+    expiresAt: Date.now() + 1000,
+  };
+  const handleWatch = createLeasedWatchHandler(
+    { secret, workerId: record.workerId, workspacePath: root },
+    async () => ({ outcome: "terminated_and_wiped" }),
+  );
+  try {
+    await assert.rejects(handleWatch(envelope(record)), /Workspace remains/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("workspace verification refuses cleanup success when the directory is unreadable", () => {
+  const unreadable = Object.assign(new Error("permission denied"), { code: "EACCES" });
+  assert.throws(
+    () =>
+      verifyWorkspaceRemoved("/workspace", () => {
+        throw unreadable;
+      }),
+    /could not be independently confirmed/,
+  );
 });
 
 test("lost session reservation wipes its workspace and refuses later commands", async () => {
@@ -364,7 +492,12 @@ test("watchdog routes job and session records by authenticated contract", async 
   const calls = [];
   let finishJob;
   const handler = createLeasedWatchHandler(
-    { secret, workerId: "one", authorityFile },
+    {
+      secret,
+      workerId: "one",
+      authorityFile,
+      workspacePath: path.join(dir, "session-workspace"),
+    },
     (options) => {
       calls.push(options);
       if (!options.recover) return new Promise((resolve) => (finishJob = resolve));
@@ -379,10 +512,7 @@ test("watchdog routes job and session records by authenticated contract", async 
     assert.equal(calls.length, 1);
     assert.equal(calls[0].recover, false);
     assert.deepEqual(calls[0].binding, job);
-    await assert.rejects(
-      handler(request(sessionRecord(job, {}), { recover: true })),
-      /contract/,
-    );
+    await assert.rejects(handler(request(sessionRecord(job, {}), { recover: true })), /contract/);
     finishJob({ record: { outcome: "terminated_and_wiped" } });
     await pending;
 
@@ -407,10 +537,7 @@ test("watchdog routes job and session records by authenticated contract", async 
       handler(request({ ...binding, ownerId: randomUUID() }, { recover: true })),
       /mismatch/,
     );
-    await assert.rejects(
-      handler({ ...request(binding), signature: "0".repeat(64) }),
-      /signature/,
-    );
+    await assert.rejects(handler({ ...request(binding), signature: "0".repeat(64) }), /signature/);
     const recovery = handler(request(binding, { recover: true }));
     fs.unlinkSync(authorityFile);
     const cleanup = await session;
@@ -420,6 +547,7 @@ test("watchdog routes job and session records by authenticated contract", async 
     assert.deepEqual(calls[1].binding, lease);
     assert.deepEqual(cleanup.record, {
       ...binding,
+      contract: "omni.workspace-session/v1",
       kind: "session_cleanup",
       outcome: "terminated_and_wiped",
     });

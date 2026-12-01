@@ -1,3 +1,4 @@
+import { OMNI_LINK_BUILD, withLinkBuild } from "./omni-link-build";
 /**
  * OMNI Agent Workspace server functions. Owner-only (verified email, owner role, aal2)
  * plus passkey checks. Commands and chat are relayed only over the signed secure link,
@@ -21,10 +22,9 @@ import {
   prInput,
   startSessionInput,
   stopInput,
-  evaluateSandboxHealth,
+  sandboxHealthConnectivityRecord,
   stopDrillInput,
   STOP_DRILL_COMMAND,
-  WORKSPACE_CONTAINMENT_BLOCKER,
 } from "./omni-workspace";
 import { summarizeOmniLedger } from "./treasury";
 
@@ -115,6 +115,7 @@ export const readWorkspace = createServerFn({ method: "POST" })
         configured: link.configured,
         enabled: link.enabled,
         problem: link.problem,
+        healthConnectedAt: link.healthConnectedAt,
         selfTestPassedAt: link.selfTestPassedAt,
         lastCheck: link.lastCheck,
       },
@@ -279,11 +280,11 @@ export const setKillSwitch = createServerFn({ method: "POST" })
     }
   });
 
-// ---- Cloud sandbox self-test ---------------------------------------------
+// ---- Cloud sandbox health connectivity -----------------------------------
 
 /**
- * Asks the sandbox for its live health probe over the signed link and records the result.
- * The signed report is a preliminary probe, not proof of containment.
+ * Asks the sandbox for its live health probe over the signed link and records connectivity.
+ * The signed report is not execution authorization or proof of containment.
  */
 export const runSandboxSelfTest = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
@@ -296,39 +297,36 @@ export const runSandboxSelfTest = createServerFn({ method: "POST" })
       if (!c.emergencyStopReleased) throw new Error("Emergency Stop is engaged.");
       const link = await ws.linkState(admin);
       if (!link.configured) throw new Error(link.problem ?? "Cloud sandbox is not configured.");
-      if (!link.enabled) throw new Error("Cloud sandbox switch (OMNI_SANDBOX_ENABLED) is off.");
       let health;
       try {
         const reply = await ws.relay(link, "health.check", {});
         health = reply.health;
       } catch (e) {
-        const reason = e instanceof Error ? e.message : "error";
+        const reason = withLinkBuild(e instanceof Error ? e.message : "error");
         await ws.audit(admin, {
           actor: "owner",
-          event: "sandbox_self_test_failed",
-          detail: { failures: [reason] },
+          event: "sandbox_health_failed",
+          detail: { failures: [reason], build: OMNI_LINK_BUILD },
         });
         return { ok: false as const, message: reason };
       }
       if (!health) {
         await ws.audit(admin, {
           actor: "owner",
-          event: "sandbox_self_test_failed",
-          detail: { failures: ["No health report."] },
+          event: "sandbox_health_failed",
+          detail: { failures: [withLinkBuild("No health report.")], build: OMNI_LINK_BUILD },
         });
         return { ok: false as const, message: "The sandbox did not send a health report." };
       }
-      const verdict = evaluateSandboxHealth(health);
-      verdict.failures.push(WORKSPACE_CONTAINMENT_BLOCKER);
-      verdict.passed = false;
       await ws.audit(admin, {
         actor: "owner",
-        event: verdict.passed ? "sandbox_self_test_passed" : "sandbox_self_test_failed",
-        detail: { health, failures: verdict.failures },
+        event: "sandbox_health_connected",
+        detail: { ...sandboxHealthConnectivityRecord(health), build: OMNI_LINK_BUILD },
       });
-      return verdict.passed
-        ? { ok: true as const }
-        : { ok: false as const, message: `Self-test failed: ${verdict.failures[0]}` };
+      return {
+        ok: true as const,
+        message: withLinkBuild("Health connectivity verified. Execution remains disabled."),
+      };
     } catch (e) {
       return fail(e);
     }

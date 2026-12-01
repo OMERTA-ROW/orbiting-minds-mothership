@@ -1,0 +1,37 @@
+# Staging controls relay (review-only; NOT installed by install-staging.sh).
+# Runs as its own identity, separate from omni-workspace@.service, and serves the signed
+# controls snapshot on loopback only. Deploy only after the read-only snapshot function and
+# its key exist and the owner approves this unit.
+[Unit]
+Description=OMNI staging controls relay (read-only, loopback)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+WorkingDirectory=/opt/omni-workspace-current
+ExecStart=/usr/bin/node /opt/omni-workspace-current/services/omni-sandbox/relay/controls-relay-service.mjs
+EnvironmentFile=/etc/omni-workspace/controls-relay.env
+LoadCredential=omni_controls_signing_key:/etc/omni-workspace/credentials/controls-signing-key
+LoadCredential=omni_controls_read_only_key:/etc/omni-workspace/credentials/controls-read-only-key
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryMax=96M
+TasksMax=16
+Restart=on-failure
+RestartSec=2s
+
+[Install]
+WantedBy=multi-user.target

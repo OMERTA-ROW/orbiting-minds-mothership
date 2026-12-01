@@ -204,6 +204,12 @@ export const remoteStep = z.object({
   status: z.enum(["pending_approval", "done", "failed"]).default("done"),
 });
 const limit = (max: number) => z.number().int().min(0).max(max);
+const namespacesSeen = z.object({
+  user: z.boolean(),
+  network: z.boolean(),
+  pid: z.boolean(),
+  mount: z.boolean(),
+});
 /** Reported by the sandbox in reply to health.check. Untrusted until the reply proof checks out. */
 export const sandboxHealth = z.object({
   service: z.literal("omni-sandbox"),
@@ -216,32 +222,58 @@ export const sandboxHealth = z.object({
     probeExitCode: z.number().int(),
   }),
   evidence: z
-    .object({
-      contract: z.literal("omni.workspace-health-evidence/v1"),
-      launcher: z.literal("setpriv-unshare"),
-      bubblewrapActive: z.literal(false),
-      nonRootObserved: z.boolean(),
-      observedNamespaces: z
-        .object({ user: z.boolean(), network: z.boolean(), pid: z.boolean(), mount: z.boolean() })
-        .nullable(),
-      observedLimits: z
-        .object({
-          cpuSec: z.number().int().positive(),
-          addressSpaceKiB: z.number().int().positive(),
-          processes: z.number().int().positive(),
-          fileSizeKiB: z.number().int().positive(),
-          openFiles: z.number().int().positive(),
-        })
-        .nullable(),
-      replay: z.object({
-        store: z.literal("sqlite"),
-        pathSha256: z.string().regex(/^[0-9a-f]{64}$/),
-        filesystem: z.enum(["ext", "xfs", "btrfs", "tmpfs", "overlay", "unknown"]),
-        stateFile: z.enum(["same_file", "changed_or_unavailable"]),
-        rebootObservation: z.enum(["observed", "not_observed", "unavailable"]),
-        persistence: z.literal("unverified"),
+    .discriminatedUnion("launcher", [
+      z.object({
+        contract: z.literal("omni.workspace-health-evidence/v1"),
+        launcher: z.literal("setpriv-unshare"),
+        bubblewrapActive: z.literal(false),
+        nonRootObserved: z.boolean(),
+        observedNamespaces: namespacesSeen.nullable(),
+        observedLimits: z
+          .object({
+            cpuSec: z.number().int().positive(),
+            addressSpaceKiB: z.number().int().positive(),
+            processes: z.number().int().positive(),
+            fileSizeKiB: z.number().int().positive(),
+            openFiles: z.number().int().positive(),
+          })
+          .nullable(),
+        replay: z.object({
+          store: z.literal("sqlite"),
+          pathSha256: z.string().regex(/^[0-9a-f]{64}$/),
+          filesystem: z.enum(["ext", "xfs", "btrfs", "tmpfs", "overlay", "unknown"]),
+          stateFile: z.enum(["same_file", "changed_or_unavailable"]),
+          rebootObservation: z.enum(["observed", "not_observed", "unavailable"]),
+          persistence: z.literal("unverified"),
+        }),
       }),
-    })
+      // Health-only observation from the quarantined host worker's fixed bubblewrap probe.
+      z.object({
+        contract: z.literal("omni.workspace-health-evidence/v1"),
+        launcher: z.literal("bubblewrap-cgroup"),
+        bubblewrapActive: z.boolean(),
+        nonRootObserved: z.boolean(),
+        observedNamespaces: namespacesSeen.nullable(),
+        observedLimits: z.null(),
+        observedCgroupLimits: z
+          .object({
+            cpuQuotaMicros: z.number().int().positive(),
+            cpuPeriodMicros: z.number().int().positive(),
+            memoryBytes: z.number().int().positive(),
+            swapBytes: z.literal(0),
+            processes: z.number().int().positive(),
+          })
+          .nullable(),
+        replay: z.object({
+          store: z.literal("sqlite"),
+          pathSha256: z.string().regex(/^[0-9a-f]{64}$/),
+          filesystem: z.enum(["ext", "xfs", "btrfs", "tmpfs", "overlay", "unknown"]),
+          stateFile: z.enum(["same_file", "changed_or_unavailable"]),
+          rebootObservation: z.enum(["observed", "not_observed", "unavailable"]),
+          persistence: z.literal("unverified"),
+        }),
+      }),
+    ])
     .optional(),
   limits: z.object({
     commandTimeoutSec: limit(100000),
@@ -311,6 +343,17 @@ export function evaluateSandboxHealth(h: SandboxHealth): { passed: boolean; fail
     if (v <= 0 || v > max) f.push(`Limit ${k} is ${v}; allowed 1–${max}.`);
   }
   return { passed: f.length === 0, failures: f };
+}
+
+/** Proof-checked health is connectivity evidence only, never execution authorization. */
+export function sandboxHealthConnectivityRecord(health: SandboxHealth) {
+  return {
+    health,
+    reportedFailures: evaluateSandboxHealth(health).failures,
+    executionReady: false as const,
+    isolationVerified: false as const,
+    replayPersistenceVerified: false as const,
+  };
 }
 
 export const remoteReply = z.object({

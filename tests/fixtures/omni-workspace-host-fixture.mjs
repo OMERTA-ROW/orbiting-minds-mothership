@@ -50,18 +50,22 @@ replaceOnce(
   `from ${JSON.stringify(pathToFileURL(path.join(serviceDir, "health-evidence.mjs")).href)};`,
 );
 replaceOnce(
-  'if (!["health.check", "job.stop", "agent.stop", "session.end"].includes(action)) {',
-  'if (false && !["health.check", "job.stop", "agent.stop", "session.end"].includes(action)) {',
+  '!["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)',
+  'false && !["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)',
 );
+// The historical fixture has no staging admission gate; skip the quarantine refusal as before.
 replaceOnce(
-  "        // Do not consume an approval until a real supervisor can accept it.\n" +
-    '        if (b.approve && job.pending.kind === "command")\n' +
-    '          throw new Refusal("The isolated workspace command supervisor is unavailable.");\n',
-  "",
+  '        if (b.approve && job.pending.kind === "command") {\n' +
+    "          if (!gated)\n" +
+    '            throw new Refusal("The isolated workspace command supervisor is unavailable.");\n',
+  "        if (false) {\n" +
+    "          if (!gated)\n" +
+    '            throw new Refusal("unreachable");\n',
 );
 if (imageFixture) {
   replaceOnce("          const uid = c.uidBase + slot;", "          const uid = process.getuid();");
-  replaceOnce('          spawnSync("chown", ["-R", `${uid}:${uid}`, dir]);', "");
+  replaceOnce("          const gid = c.gidBase + slot;", "          const gid = process.getgid();");
+  replaceOnce('          spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);', "");
   replaceOnce("              perSessionUser: true,", "              perSessionUser: false,");
   replaceOnce(
     "  const net = opts.network ?? detectNetwork(c);",

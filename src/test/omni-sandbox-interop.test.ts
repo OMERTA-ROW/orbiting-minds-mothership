@@ -17,6 +17,9 @@ const cfg = {
   clientId: "mothership-test",
   secret,
   projectId: "omni",
+  cfAccessClientId: "test.access",
+  cfAccessClientSecret: "test-access-secret",
+  enabled: true,
 };
 let proc: ChildProcess;
 let dir: string;
@@ -37,6 +40,7 @@ async function startService(servicePort: number) {
       OMNI_SANDBOX_HMAC_SECRET: secret,
       OMNI_SANDBOX_ROOT: path.join(dir, "root"),
       OMNI_SANDBOX_ALLOW_NETWORK: "true",
+      OMNI_SANDBOX_GID_BASE: "19000",
     },
     stdio: ["ignore", "ignore", "pipe"],
   });

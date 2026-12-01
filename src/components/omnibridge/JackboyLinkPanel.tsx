@@ -2,15 +2,15 @@ import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { Button } from "@/components/ui/button";
 import { requestJackboyLink } from "@/lib/jackboy-link.functions";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 
-type Action = "handshake" | "submit" | "run" | "status" | "cancel";
+type Action = "handshake" | "status" | "cancel";
 
 export function JackboyLinkPanel() {
   const request = useServerFn(requestJackboyLink);
   const [projectId, setProjectId] = useState("");
   const [approvalId, setApprovalId] = useState("");
   const [jobId, setJobId] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -25,9 +25,6 @@ export function JackboyLinkPanel() {
           projectId,
           approvalId,
           ...(action === "handshake" ? {} : { jobId }),
-          ...((action === "submit" || action === "run") && confirmed
-            ? { confirm: true as const }
-            : {}),
         },
       });
       setMessage(
@@ -39,7 +36,6 @@ export function JackboyLinkPanel() {
       );
     } finally {
       setBusy(false);
-      setConfirmed(false);
     }
   }
 
@@ -78,14 +74,6 @@ export function JackboyLinkPanel() {
           />
         </label>
       </div>
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={confirmed}
-          onChange={(e) => setConfirmed(e.target.checked)}
-        />
-        I approve this fixed protocol self-test operation.
-      </label>
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
@@ -95,21 +83,8 @@ export function JackboyLinkPanel() {
         >
           Handshake
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || !confirmed}
-          onClick={() => void act("submit")}
-        >
-          Queue self-test
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          disabled={busy || !confirmed}
-          onClick={() => void act("run")}
-        >
-          Run self-test
+        <Button asChild variant="outline">
+          <OmniInterfaceLink destination="tasks" label="Open in OMNI" />
         </Button>
         <Button type="button" variant="outline" disabled={busy} onClick={() => void act("status")}>
           Check status

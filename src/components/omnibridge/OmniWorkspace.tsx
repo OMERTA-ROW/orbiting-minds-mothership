@@ -8,12 +8,10 @@ import {
   KeyRound,
   OctagonX,
   Power,
-  Send,
   TerminalSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   decideStep,
@@ -23,15 +21,10 @@ import {
   passkeyRegisterOptions,
   passkeyRegisterVerify,
   pollSession,
-  proposePullRequest,
   readWorkspace,
-  runCommand,
   runSandboxSelfTest,
-  runStopDrill,
-  sendChat,
   setAutonomy,
   setKillSwitch,
-  startSession,
   stopWork,
   updateAgent,
 } from "@/lib/omni-workspace.functions";
@@ -41,23 +34,11 @@ import {
   FUTURE_AGENTS,
   GLOBAL_LIMITS,
   IDLE_LIMIT_MS,
-  PROVIDERS,
-  PROVIDER_LABEL,
-  REPOSITORY,
   fmtCents,
   type AgentAction,
-  type Provider,
 } from "@/lib/omni-workspace";
-import { OmniOrb } from "./OmniOrb";
-import { OrbVoiceControls } from "./OrbVoiceControls";
-import { useOrbVoice } from "@/hooks/use-orb-voice";
-import {
-  orbState,
-  speakableText,
-  stepSpeaker,
-  terminalIntro,
-  unreadReplies,
-} from "@/lib/omni-voice";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
+import { stepSpeaker } from "@/lib/omni-voice";
 
 type Snap = Awaited<ReturnType<typeof readWorkspace>>;
 type Step = Snap["steps"][number];
@@ -99,9 +80,6 @@ export function OmniWorkspace() {
     chkOpt: useServerFn(passkeyCheckOptions),
     chkVer: useServerFn(passkeyCheckVerify),
     kill: useServerFn(setKillSwitch),
-    start: useServerFn(startSession),
-    chat: useServerFn(sendChat),
-    cmd: useServerFn(runCommand),
     poll: useServerFn(pollSession),
     end: useServerFn(endSession),
     stop: useServerFn(stopWork),
@@ -109,8 +87,6 @@ export function OmniWorkspace() {
     decide: useServerFn(decideStep),
     agent: useServerFn(updateAgent),
     selfTest: useServerFn(runSandboxSelfTest),
-    pr: useServerFn(proposePullRequest),
-    drill: useServerFn(runStopDrill),
   };
   const [snap, setSnap] = useState<Snap | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -120,24 +96,9 @@ export function OmniWorkspace() {
   const [steps, setSteps] = useState<Step[]>([]);
   const [agentId, setAgentId] = useState("omni");
   const [auditAgent, setAuditAgent] = useState<string>("");
-  const [chatText, setChatText] = useState("");
-  const [cmdText, setCmdText] = useState("");
-  const [history, setHistory] = useState<string[]>([]);
-  const [histIdx, setHistIdx] = useState(-1);
-  const [histFilter, setHistFilter] = useState("");
   const [minutes, setMinutes] = useState<(typeof AUTONOMY_MINUTES)[number]>(15);
-  const [provider, setProvider] = useState<Provider>("none");
-  const [repo, setRepo] = useState("");
-  const [ref, setRef] = useState("");
-  const [prTitle, setPrTitle] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const termRef = useRef<HTMLDivElement>(null);
-  const orbVoice = useOrbVoice((spoken) =>
-    setChatText((prev) => (prev ? prev.trimEnd() + " " : "") + spoken),
-  );
-  const spokenSteps = useRef<Set<string>>(new Set());
-  const lastSpeaker = useRef<string | null>(null);
-
   const refresh = useCallback(async () => {
     const s = await read({
       data: { agentFilter: auditAgent || undefined, sessionId: sessionId ?? undefined },
@@ -162,16 +123,23 @@ export function OmniWorkspace() {
   useEffect(() => {
     if (!sessionId || !gateOpen) return;
     let alive = true;
+    let pending = false;
     const t = setInterval(async () => {
-      const r = await fns.poll({ data: { sessionId } }).catch(() => null);
-      if (!alive) return;
-      if (!r || !r.ok) {
-        setError(r && !r.ok ? r.message : "Lost contact with OMNI.");
-        setSessionId(null);
-        void refresh();
-        return;
+      if (pending) return;
+      pending = true;
+      try {
+        const r = await fns.poll({ data: { sessionId } }).catch(() => null);
+        if (!alive) return;
+        if (!r || !r.ok) {
+          setError(r && !r.ok ? r.message : "Lost contact with OMNI.");
+          setSessionId(null);
+          void refresh();
+          return;
+        }
+        setSteps(r.steps);
+      } finally {
+        pending = false;
       }
-      setSteps(r.steps);
     }, 1000);
     return () => {
       alive = false;
@@ -234,34 +202,13 @@ export function OmniWorkspace() {
     () => steps.filter((s) => s.kind === "command" || s.kind === "output" || s.kind === "result"),
     [steps],
   );
-  const chatCards = useMemo(() => steps.filter((s) => s.kind !== "output"), [steps]);
-
-  // Voice: the speaking agent is the open session's enrolled agent, else the selected one.
-  const speakerAgentId = session?.agent_id ?? agentId;
-  const speakerName = snap ? stepSpeaker(speakerAgentId, snap.agents) : speakerAgentId;
-  const terminalLive = gateOpen && !!session;
-  const { say, speech: dictation, output: voiceOut } = orbVoice;
-  useEffect(() => {
-    if (!snap) return;
-    if (lastSpeaker.current !== null && lastSpeaker.current !== speakerAgentId) {
-      voiceOut.cancel();
-      dictation.stop();
-      say(terminalIntro(speakerName, terminalLive));
-    }
-    lastSpeaker.current = speakerAgentId;
-  }, [speakerAgentId, Boolean(snap)]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    spokenSteps.current = new Set(steps.map((s) => s.id));
-  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const fresh = unreadReplies(steps, spokenSteps.current);
-    fresh.forEach((s) => spokenSteps.current.add(s.id));
-    const last = fresh[fresh.length - 1];
-    if (!last || !terminalLive || !snap) return;
-    const who =
-      last.agent_id === speakerAgentId ? "" : `${stepSpeaker(last.agent_id, snap.agents)}: `;
-    say(who + speakableText(last.body));
-  }, [steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stepCards = useMemo(
+    () =>
+      steps.filter(
+        (s) => s.kind !== "output" && (s.kind !== "message" || s.status === "pending_approval"),
+      ),
+    [steps],
+  );
 
   if (!snap) {
     return (
@@ -281,7 +228,6 @@ export function OmniWorkspace() {
   const autoLeft = win ? Math.max(0, Date.parse(win.expires_at) - now) : 0;
   const mmss = (ms: number) =>
     `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, "0")}`;
-  const enrolled = snap.agents.filter((a) => a.status === "enrolled");
   const checklist: [string, boolean][] = [
     [
       `Cloud sandbox settings present${snap.link.problem ? ` — ${snap.link.problem}` : ""}`,
@@ -289,7 +235,11 @@ export function OmniWorkspace() {
     ],
     ["Cloud sandbox switch on (OMNI_SANDBOX_ENABLED)", snap.link.enabled],
     [
-      `Sandbox self-test passed in the last 24 h${snap.link.selfTestPassedAt ? ` (${new Date(snap.link.selfTestPassedAt).toLocaleString()})` : ""}`,
+      `Authenticated health connectivity${snap.link.healthConnectedAt ? ` (${new Date(snap.link.healthConnectedAt).toLocaleString()})` : ""}`,
+      snap.link.lastCheck?.connected === true,
+    ],
+    [
+      `Execution readiness verified in the last 24 h${snap.link.selfTestPassedAt ? ` (${new Date(snap.link.selfTestPassedAt).toLocaleString()})` : ""}`,
       !snap.gate.blockers.some((b) => b.includes("self-test")),
     ],
     ["Kill switch: terminal enabled", snap.killSwitchEnabled === true],
@@ -299,12 +249,11 @@ export function OmniWorkspace() {
   const health = snap.link.lastCheck?.health ?? null;
   const providerStatus = (id: "openai" | "anthropic") => {
     const p = health?.providers.find((x) => x.id === id);
-    if (!snap.link.lastCheck) return "Not reported — run the sandbox self-test";
+    if (!snap.link.lastCheck) return "Not reported — check health connectivity";
     if (!p || !p.configured) return "Not set up on the sandbox service";
     if (!p.verified) return `Key set (${p.model ?? "no model"}) but not accepted by the provider`;
     return `Connected · ${p.model}${p.pricing ? "" : " · prices not set, chat refused"} · checked ${when(p.checkedAt)}`;
   };
-  const repoOk = !repo || REPOSITORY.test(repo);
   const ready = snap.autonomy[agentId];
   // The passkey gate is asked for when you press the button, so it is not shown as missing here.
   const missing = (ready?.gates ?? []).filter((g) => !g.ok && g.id !== "passkey");
@@ -438,18 +387,18 @@ export function OmniWorkspace() {
             variant="outline"
             disabled={busy || !snap.link.configured || !snap.passkeys.length}
             onClick={() =>
-              withPasskey("open", "Sandbox self-test", (checkId) =>
+              withPasskey("open", "Sandbox health connectivity", (checkId) =>
                 fns.selfTest({ data: { checkId } }),
               )
             }
           >
-            Run sandbox self-test
+            Check health connectivity
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
           {snap.link.lastCheck
-            ? `Last self-test ${when(snap.link.lastCheck.at)}: ${snap.link.lastCheck.passed ? "passed" : `failed — ${snap.link.lastCheck.failures[0] ?? "see audit"}`}.`
-            : "No self-test recorded. Commands stay off until one passes."}
+            ? `Last health check ${when(snap.link.lastCheck.at)}: ${snap.link.lastCheck.connected ? "authenticated connection verified" : `failed — ${snap.link.lastCheck.failures[0] ?? "see audit"}`}. Execution readiness remains unverified.`
+            : "No authenticated health check recorded. Execution readiness remains unverified."}
           {health &&
             ` Network: ${health.isolation.network}. User: uid ${health.isolation.uid}. Limits: ${health.limits.commandTimeoutSec}s per command, ${health.limits.memoryMb} MB, ${Math.round(health.limits.outputCapBytes / 1024)} KB output.`}
         </p>
@@ -509,62 +458,25 @@ export function OmniWorkspace() {
             </option>
           ))}
         </select>
-        {!sessionId && (
-          <>
-            <select
-              aria-label="Model provider"
-              className="rounded border border-border bg-background px-2 py-1"
-              value={provider}
-              onChange={(e) => setProvider(e.target.value as Provider)}
-            >
-              {PROVIDERS.map((p) => (
-                <option key={p} value={p}>
-                  {PROVIDER_LABEL[p]}
-                </option>
-              ))}
-            </select>
-            <Input
-              aria-label="Repository (owner/name, optional)"
-              className="h-8 w-48"
-              placeholder="owner/repository"
-              value={repo}
-              onChange={(e) => setRepo(e.target.value.trim())}
-            />
-            <Input
-              aria-label="Branch"
-              className="h-8 w-28"
-              placeholder="main"
-              value={ref}
-              onChange={(e) => setRef(e.target.value.trim())}
-              disabled={!repo}
-            />
-          </>
-        )}
-        {!sessionId ? (
-          <Button
-            size="sm"
-            disabled={busy || !gateOpen || !repoOk || !enrolled.some((a) => a.id === agentId)}
-            onClick={() =>
-              withPasskey("session", "Start session", async (checkId) => {
-                const r = await fns.start({
-                  data: {
-                    checkId,
-                    agentId,
-                    provider,
-                    ...(repo ? { repository: repo, ref: ref || "main" } : {}),
-                  },
-                });
-                if (r.ok) {
-                  setSessionId(r.sessionId);
-                  if ("warning" in r && r.warning) setError(r.warning);
-                }
-                return r;
-              })
-            }
-          >
-            Start session
-          </Button>
-        ) : (
+        <Button asChild size="sm" variant="outline">
+          <OmniInterfaceLink destination="operations" label="Open in OMNI" />
+        </Button>
+        <select
+          aria-label="Existing session"
+          className="rounded border border-border bg-background px-2 py-1"
+          value={sessionId ?? ""}
+          onChange={(e) => setSessionId(e.target.value || null)}
+        >
+          <option value="">Select recorded session</option>
+          {snap.sessions
+            .filter((s) => !s.ended_at)
+            .map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.agent_id} · {s.id.slice(0, 8)}
+              </option>
+            ))}
+        </select>
+        {sessionId && (
           <Button
             size="sm"
             variant="outline"
@@ -662,132 +574,29 @@ export function OmniWorkspace() {
             </li>
           ))}
         </ul>
-        <Button
-          size="sm"
-          variant="outline"
-          className="mt-2"
-          disabled={busy || !sessionId || !gateOpen}
-          title={
-            !sessionId ? "Start a session first" : "Runs `sleep 30` in the sandbox, then stops it"
-          }
-          onClick={() =>
-            sessionId &&
-            withPasskey("autonomy", "Stop drill", (checkId) =>
-              fns.drill({ data: { sessionId, checkId } }),
-            )
-          }
-        >
-          Run live stop drill
+        <Button asChild size="sm" variant="outline" className="mt-2">
+          <OmniInterfaceLink destination="operations" label="Open in OMNI" />
         </Button>
       </details>
 
-      {session?.repository && (
-        <form
-          className="flex flex-wrap items-center gap-2 text-sm"
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!sessionId || prTitle.trim().length < 3) return;
-            const title = prTitle;
-            setPrTitle("");
-            void act("Pull request proposal", () => fns.pr({ data: { sessionId, title } }));
-          }}
-        >
-          <span className="text-muted-foreground">
-            Repository {session.repository}@{session.repo_ref ?? "main"} ·
-          </span>
-          <Input
-            aria-label="Pull request title"
-            className="h-8 w-64"
-            placeholder="Pull request title"
-            value={prTitle}
-            onChange={(e) => setPrTitle(e.target.value)}
-            maxLength={120}
-          />
-          <Button
-            size="sm"
-            type="submit"
-            variant="outline"
-            disabled={busy || !gateOpen || prTitle.trim().length < 3}
-          >
-            Propose draft pull request
-          </Button>
-          <span className="text-xs text-muted-foreground">
-            Opening it needs your passkey in Approvals waiting. OMNI never merges.
-          </span>
-        </form>
-      )}
-
-      {/* Chat + terminal */}
+      {/* Session evidence + terminal; conversations live in the separate OMNI app. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-h-[420px] flex-col rounded border border-border">
           <div className="border-b border-border px-3 py-2 text-sm font-medium">
-            Chat with {speakerName}
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              via OMNI terminal (Railway) ·{" "}
-              {!gateOpen ? "not connected" : session ? "session open" : "no session"}
-            </span>
+            Session steps &amp; approvals
           </div>
-          <div className="flex flex-col items-center gap-2 border-b border-border p-3">
-            <OmniOrb
-              compact
-              agentName={speakerName}
-              muted={!orbVoice.voiceOn}
-              level={orbVoice.level}
-              state={
-                gateOpen
-                  ? orbState({
-                      agentConnected: true,
-                      listening: dictation.listening,
-                      speaking: voiceOut.speaking,
-                      busy,
-                    })
-                  : "unavailable"
-              }
-              statusText={
-                !gateOpen
-                  ? "OMNI terminal not connected"
-                  : !session
-                    ? "Connected · start a session to talk"
-                    : undefined
-              }
-            />
-            <OrbVoiceControls
-              dictationSupported={dictation.supported}
-              listening={dictation.listening}
-              micDisabled={!sessionId || !gateOpen || busy}
-              onToggleMic={() => (dictation.listening ? dictation.stop() : dictation.start())}
-              voiceSupported={voiceOut.supported}
-              voiceOn={orbVoice.voiceOn}
-              onToggleVoice={() => orbVoice.toggleVoice(terminalIntro(speakerName, terminalLive))}
-              speaking={voiceOut.speaking}
-              onStopSpeaking={voiceOut.cancel}
-            />
-            {dictation.error && (
-              <p role="status" className="text-xs text-warning">
-                {dictation.error}
-              </p>
-            )}
-            {!gateOpen && (
-              <ul className="w-full list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
-                {snap.gate.blockers.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            )}
-            <p className="text-center text-[11px] text-muted-foreground">
-              Spoken words go into the message box for review; nothing is sent automatically. Voice
-              replies use your browser's built-in voice and only read real OMNI terminal replies.
-            </p>
+          <div className="border-b border-border p-3">
+            <Button asChild variant="outline" size="sm">
+              <OmniInterfaceLink destination="operations" label="Open in OMNI" className="gap-2" />
+            </Button>
           </div>
           <ol className="flex-1 space-y-2 overflow-auto p-3 text-sm" aria-live="polite">
-            {!chatCards.length && (
+            {!stepCards.length && (
               <li className="text-muted-foreground">
-                {gateOpen
-                  ? "Start a session, then describe what you want built."
-                  : "Locked until connected."}
+                {gateOpen ? "No session steps recorded." : "Locked until connected."}
               </li>
             )}
-            {chatCards.map((s) => (
+            {stepCards.map((s) => (
               <li key={s.id} className="rounded border border-border p-2">
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                   <span className="uppercase tracking-wide">
@@ -841,32 +650,6 @@ export function OmniWorkspace() {
               </li>
             ))}
           </ol>
-          <form
-            className="flex gap-2 border-t border-border p-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!sessionId || !chatText.trim()) return;
-              const text = chatText;
-              setChatText("");
-              void act("Message", () => fns.chat({ data: { sessionId, text } }));
-            }}
-          >
-            <Textarea
-              aria-label={`Message ${speakerName}`}
-              rows={2}
-              disabled={!sessionId || !gateOpen}
-              value={chatText}
-              onChange={(e) => setChatText(e.target.value)}
-              placeholder={`Ask ${speakerName} to build, fix or explain…`}
-            />
-            <Button
-              type="submit"
-              disabled={!sessionId || !gateOpen || busy}
-              aria-label="Send message"
-            >
-              <Send size={14} />
-            </Button>
-          </form>
         </div>
 
         <div className="flex min-h-[420px] flex-col rounded border border-border bg-background">
@@ -934,70 +717,11 @@ export function OmniWorkspace() {
               </div>
             ))}
           </div>
-          <form
-            className="space-y-2 border-t border-border p-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!sessionId || !cmdText.trim()) return;
-              const command = cmdText;
-              setHistory((h) => [command, ...h.filter((x) => x !== command)].slice(0, 100));
-              setHistIdx(-1);
-              setCmdText("");
-              void act("Command", () => fns.cmd({ data: { sessionId, command } }));
-            }}
-          >
-            <Input
-              aria-label="Terminal command"
-              className="font-mono"
-              disabled={!sessionId || !gateOpen}
-              value={cmdText}
-              placeholder={gateOpen ? "> type a command — you approve it before it runs" : "Locked"}
-              onChange={(e) => setCmdText(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowUp" && history.length) {
-                  e.preventDefault();
-                  const i = Math.min(histIdx + 1, history.length - 1);
-                  setHistIdx(i);
-                  setCmdText(history[i]!);
-                }
-                if (e.key === "ArrowDown") {
-                  e.preventDefault();
-                  const i = histIdx - 1;
-                  setHistIdx(Math.max(i, -1));
-                  setCmdText(i >= 0 ? history[i]! : "");
-                }
-              }}
-            />
-            {history.length > 0 && (
-              <details className="text-xs">
-                <summary className="cursor-pointer text-muted-foreground">
-                  History ({history.length})
-                </summary>
-                <Input
-                  aria-label="Search history"
-                  className="mt-1 h-7 text-xs"
-                  value={histFilter}
-                  onChange={(e) => setHistFilter(e.target.value)}
-                  placeholder="Search"
-                />
-                <ul className="mt-1 max-h-32 overflow-auto font-mono">
-                  {history
-                    .filter((h) => h.includes(histFilter))
-                    .map((h) => (
-                      <li key={h}>
-                        <button
-                          type="button"
-                          className="hover:underline"
-                          onClick={() => setCmdText(h)}
-                        >
-                          {h}
-                        </button>
-                      </li>
-                    ))}
-                </ul>
-              </details>
-            )}
-          </form>
+          <div className="border-t border-border p-2">
+            <Button asChild variant="outline" size="sm">
+              <OmniInterfaceLink destination="operations" label="Open in OMNI" />
+            </Button>
+          </div>
         </div>
       </div>
 

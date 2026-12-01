@@ -79,12 +79,6 @@ export const navGroups = [
     blurb: "OMNI and the agents it coordinates.",
     items: [
       {
-        to: "/beta-omni",
-        label: "OMNI chat",
-        status: "account",
-        note: "Text chat, after owner approval of AI access.",
-      },
-      {
         to: "/omni-terminal",
         label: "OMNI Terminal",
         status: "owner",
@@ -101,13 +95,13 @@ export const navGroups = [
   {
     id: "mothership",
     label: "Mothership",
-    blurb: "Owner-only financial status. No funding or transfers are connected.",
+    blurb: "Owner-only internal allocations and reported usage. No bank funds are held or moved.",
     items: [
       {
         to: "/treasury",
         label: "Treasury",
         status: "owner",
-        note: "Read-only OMNI workspace metering; no balances or money movement.",
+        note: "Internal allocation ledger and OMNI workspace metering; no real-money transfers.",
       },
     ],
   },
@@ -120,7 +114,7 @@ export const navGroups = [
         to: "/activation-approvals",
         label: "Activation approvals",
         status: "owner",
-        note: "Records your decisions. Never switches anything on.",
+        note: "Owner decisions, evidence and separately confirmed activation controls; execution needs verified services.",
       },
     ],
   },
@@ -190,5 +184,8 @@ export const navGroups = [
 /** Flat list (Home and groups) for the command palette and tests. */
 export const navItems = [
   { to: "/", label: "Home" },
+  { to: "/repositories", label: "OMNI Block Developer Center" },
+  { to: "/cloud-services", label: "Cloud Services" },
+  { to: "/projects", label: "Project Control Center" },
   ...navGroups.flatMap((g) => g.items.map(({ to, label }) => ({ to, label }))),
 ] as const;

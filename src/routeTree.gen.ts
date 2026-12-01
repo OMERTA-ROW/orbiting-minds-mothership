@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as ActivationApprovalsRouteImport } from './routes/activation-approvals'
+import { Route as AgentChatRouteImport } from './routes/agent-chat'
 import { Route as AgentDebriefRouteImport } from './routes/agent-debrief'
 import { Route as AgentLoungeRouteImport } from './routes/agent-lounge'
 import { Route as AgentsRouteImport } from './routes/agents'
@@ -19,6 +20,7 @@ import { Route as AngelTechRouteImport } from './routes/angel-tech'
 import { Route as ApprovalLedgerRouteImport } from './routes/approval-ledger'
 import { Route as ArenaRouteImport } from './routes/arena'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BetaOmniRouteImport } from './routes/beta-omni'
 import { Route as CareRouteImport } from './routes/care'
 import { Route as CareAgentRouteImport } from './routes/care-agent'
 import { Route as CartoonGalaxyRouteImport } from './routes/cartoon-galaxy'
@@ -50,6 +52,8 @@ import { Route as OmniRouteImport } from './routes/omni'
 import { Route as OmniAgentsRouteImport } from './routes/omni-agents'
 import { Route as OmniApiKeysRouteImport } from './routes/omni-api-keys'
 import { Route as OmniAuthorizeRouteImport } from './routes/omni-authorize'
+import { Route as OmniChatRouteImport } from './routes/omni-chat'
+import { Route as OmniCodeRouteImport } from './routes/omni-code'
 import { Route as OmniDockRouteImport } from './routes/omni-dock'
 import { Route as OmniGatewayRouteImport } from './routes/omni-gateway'
 import { Route as OmniLegalRouteImport } from './routes/omni-legal'
@@ -58,7 +62,10 @@ import { Route as OmniModelsRouteImport } from './routes/omni-models'
 import { Route as OmniNativeAuthorizeRouteImport } from './routes/omni-native-authorize'
 import { Route as OmniRazulRouteImport } from './routes/omni-razul'
 import { Route as OmniRightsRouteImport } from './routes/omni-rights'
+import { Route as OmniSessionsRouteImport } from './routes/omni-sessions'
+import { Route as OmniTasksRouteImport } from './routes/omni-tasks'
 import { Route as OmniTerminalRouteImport } from './routes/omni-terminal'
+import { Route as OmniWorkspaceRouteImport } from './routes/omni-workspace'
 import { Route as OmnibridgeRouteImport } from './routes/omnibridge'
 import { Route as OpenCallRouteImport } from './routes/open-call'
 import { Route as PartnershipsRouteImport } from './routes/partnerships'
@@ -70,6 +77,8 @@ import { Route as PulseRouteImport } from './routes/pulse'
 import { Route as ReleasesRouteImport } from './routes/releases'
 import { Route as ReportIncidentRouteImport } from './routes/report-incident'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
+import { Route as RioRouteImport } from './routes/rio'
+import { Route as RioChatRouteImport } from './routes/rio-chat'
 import { Route as RoadmapRouteImport } from './routes/roadmap'
 import { Route as RoboticsRouteImport } from './routes/robotics'
 import { Route as SandboxRouteImport } from './routes/sandbox'
@@ -82,11 +91,31 @@ import { Route as UniverseRouteImport } from './routes/universe'
 import { Route as UpdatesRouteImport } from './routes/updates'
 import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as AuthenticatedAccountSecurityRouteImport } from './routes/_authenticated/account-security'
+import { Route as AuthenticatedActionsRouteImport } from './routes/_authenticated/actions'
 import { Route as AuthenticatedBetaRouteImport } from './routes/_authenticated/beta'
-import { Route as AuthenticatedBetaOmniRouteImport } from './routes/_authenticated/beta-omni'
+import { Route as AuthenticatedBranchesRouteImport } from './routes/_authenticated/branches'
+import { Route as AuthenticatedCloudServicesRouteImport } from './routes/_authenticated/cloud-services'
+import { Route as AuthenticatedCodeSearchRouteImport } from './routes/_authenticated/code-search'
+import { Route as AuthenticatedCommitsRouteImport } from './routes/_authenticated/commits'
+import { Route as AuthenticatedDeploymentsRouteImport } from './routes/_authenticated/deployments'
+import { Route as AuthenticatedEnvironmentsRouteImport } from './routes/_authenticated/environments'
+import { Route as AuthenticatedGpusRouteImport } from './routes/_authenticated/gpus'
+import { Route as AuthenticatedIssuesRouteImport } from './routes/_authenticated/issues'
 import { Route as AuthenticatedKnowledgeBriefRouteImport } from './routes/_authenticated/knowledge-brief'
 import { Route as AuthenticatedMembersRouteImport } from './routes/_authenticated/members'
+import { Route as AuthenticatedMigrationsRouteImport } from './routes/_authenticated/migrations'
+import { Route as AuthenticatedNeuroRouteImport } from './routes/_authenticated/neuro'
+import { Route as AuthenticatedPackagesRouteImport } from './routes/_authenticated/packages'
+import { Route as AuthenticatedProjectsRouteImport } from './routes/_authenticated/projects'
+import { Route as AuthenticatedPullRequestsRouteImport } from './routes/_authenticated/pull-requests'
 import { Route as AuthenticatedQuantumStudioRouteImport } from './routes/_authenticated/quantum-studio'
+import { Route as AuthenticatedReposRouteImport } from './routes/_authenticated/repos'
+import { Route as AuthenticatedRepositoriesRouteImport } from './routes/_authenticated/repositories'
+import { Route as AuthenticatedServersRouteImport } from './routes/_authenticated/servers'
+import { Route as AuthenticatedSettingsRouteImport } from './routes/_authenticated/settings'
+import { Route as AuthenticatedSitesRouteImport } from './routes/_authenticated/sites'
+import { Route as AuthenticatedTagsRouteImport } from './routes/_authenticated/tags'
+import { Route as AuthenticatedWikiRouteImport } from './routes/_authenticated/wiki'
 import { Route as ApiEvolutionPathwayRouteImport } from './routes/api/evolution-pathway'
 import { Route as ApiOmniRouteImport } from './routes/api/omni'
 import { Route as ApiOmniAgentRouteImport } from './routes/api/omni-agent'
@@ -96,6 +125,14 @@ import { Route as CodeExchangeIdRouteImport } from './routes/code-exchange_.$id'
 import { Route as GuardianIncidentsIdRouteImport } from './routes/guardian-incidents_.$id'
 import { Route as IncidentArchivesIdRouteImport } from './routes/incident-archives_.$id'
 import { Route as RoboticsIdRouteImport } from './routes/robotics_.$id'
+import { Route as AuthenticatedGpusIndexRouteImport } from './routes/_authenticated/gpus.index'
+import { Route as AuthenticatedGpusBillingRouteImport } from './routes/_authenticated/gpus.billing'
+import { Route as AuthenticatedReposIndexRouteImport } from './routes/_authenticated/repos.index'
+import { Route as AuthenticatedReposTabRouteImport } from './routes/_authenticated/repos.$tab'
+import { Route as AuthenticatedServersIndexRouteImport } from './routes/_authenticated/servers.index'
+import { Route as AuthenticatedServersBillingRouteImport } from './routes/_authenticated/servers.billing'
+import { Route as AuthenticatedSitesIndexRouteImport } from './routes/_authenticated/sites.index'
+import { Route as AuthenticatedSitesDomainsRouteImport } from './routes/_authenticated/sites.domains'
 import { Route as ApiOmniChatRouteImport } from './routes/api/omni/chat'
 import { Route as ApiOmniEmergencyStopRouteImport } from './routes/api/omni/emergency-stop'
 import { Route as ApiOmniHealthRouteImport } from './routes/api/omni/health'
@@ -145,6 +182,11 @@ const ActivationApprovalsRoute = ActivationApprovalsRouteImport.update({
   path: '/activation-approvals',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AgentChatRoute = AgentChatRouteImport.update({
+  id: '/agent-chat',
+  path: '/agent-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AgentDebriefRoute = AgentDebriefRouteImport.update({
   id: '/agent-debrief',
   path: '/agent-debrief',
@@ -178,6 +220,11 @@ const ArenaRoute = ArenaRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BetaOmniRoute = BetaOmniRouteImport.update({
+  id: '/beta-omni',
+  path: '/beta-omni',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CareRoute = CareRouteImport.update({
@@ -335,6 +382,16 @@ const OmniAuthorizeRoute = OmniAuthorizeRouteImport.update({
   path: '/omni-authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OmniChatRoute = OmniChatRouteImport.update({
+  id: '/omni-chat',
+  path: '/omni-chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniCodeRoute = OmniCodeRouteImport.update({
+  id: '/omni-code',
+  path: '/omni-code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OmniDockRoute = OmniDockRouteImport.update({
   id: '/omni-dock',
   path: '/omni-dock',
@@ -375,9 +432,24 @@ const OmniRightsRoute = OmniRightsRouteImport.update({
   path: '/omni-rights',
   getParentRoute: () => rootRouteImport,
 } as any)
+const OmniSessionsRoute = OmniSessionsRouteImport.update({
+  id: '/omni-sessions',
+  path: '/omni-sessions',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniTasksRoute = OmniTasksRouteImport.update({
+  id: '/omni-tasks',
+  path: '/omni-tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OmniTerminalRoute = OmniTerminalRouteImport.update({
   id: '/omni-terminal',
   path: '/omni-terminal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniWorkspaceRoute = OmniWorkspaceRouteImport.update({
+  id: '/omni-workspace',
+  path: '/omni-workspace',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OmnibridgeRoute = OmnibridgeRouteImport.update({
@@ -433,6 +505,16 @@ const ReportIncidentRoute = ReportIncidentRouteImport.update({
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RioRoute = RioRouteImport.update({
+  id: '/rio',
+  path: '/rio',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RioChatRoute = RioChatRouteImport.update({
+  id: '/rio-chat',
+  path: '/rio-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RoadmapRoute = RoadmapRouteImport.update({
@@ -496,14 +578,57 @@ const AuthenticatedAccountSecurityRoute =
     path: '/account-security',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedActionsRoute = AuthenticatedActionsRouteImport.update({
+  id: '/actions',
+  path: '/actions',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedBetaRoute = AuthenticatedBetaRouteImport.update({
   id: '/beta',
   path: '/beta',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
-const AuthenticatedBetaOmniRoute = AuthenticatedBetaOmniRouteImport.update({
-  id: '/beta-omni',
-  path: '/beta-omni',
+const AuthenticatedBranchesRoute = AuthenticatedBranchesRouteImport.update({
+  id: '/branches',
+  path: '/branches',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCloudServicesRoute =
+  AuthenticatedCloudServicesRouteImport.update({
+    id: '/cloud-services',
+    path: '/cloud-services',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedCodeSearchRoute = AuthenticatedCodeSearchRouteImport.update({
+  id: '/code-search',
+  path: '/code-search',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedCommitsRoute = AuthenticatedCommitsRouteImport.update({
+  id: '/commits',
+  path: '/commits',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedDeploymentsRoute =
+  AuthenticatedDeploymentsRouteImport.update({
+    id: '/deployments',
+    path: '/deployments',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedEnvironmentsRoute =
+  AuthenticatedEnvironmentsRouteImport.update({
+    id: '/environments',
+    path: '/environments',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedGpusRoute = AuthenticatedGpusRouteImport.update({
+  id: '/gpus',
+  path: '/gpus',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedIssuesRoute = AuthenticatedIssuesRouteImport.update({
+  id: '/issues',
+  path: '/issues',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedKnowledgeBriefRoute =
@@ -517,12 +642,74 @@ const AuthenticatedMembersRoute = AuthenticatedMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
+const AuthenticatedMigrationsRoute = AuthenticatedMigrationsRouteImport.update({
+  id: '/migrations',
+  path: '/migrations',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedNeuroRoute = AuthenticatedNeuroRouteImport.update({
+  id: '/neuro',
+  path: '/neuro',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPackagesRoute = AuthenticatedPackagesRouteImport.update({
+  id: '/packages',
+  path: '/packages',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedProjectsRoute = AuthenticatedProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedPullRequestsRoute =
+  AuthenticatedPullRequestsRouteImport.update({
+    id: '/pull-requests',
+    path: '/pull-requests',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedQuantumStudioRoute =
   AuthenticatedQuantumStudioRouteImport.update({
     id: '/quantum-studio',
     path: '/quantum-studio',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedReposRoute = AuthenticatedReposRouteImport.update({
+  id: '/repos',
+  path: '/repos',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedRepositoriesRoute =
+  AuthenticatedRepositoriesRouteImport.update({
+    id: '/repositories',
+    path: '/repositories',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedServersRoute = AuthenticatedServersRouteImport.update({
+  id: '/servers',
+  path: '/servers',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSettingsRoute = AuthenticatedSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedSitesRoute = AuthenticatedSitesRouteImport.update({
+  id: '/sites',
+  path: '/sites',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedTagsRoute = AuthenticatedTagsRouteImport.update({
+  id: '/tags',
+  path: '/tags',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
+const AuthenticatedWikiRoute = AuthenticatedWikiRouteImport.update({
+  id: '/wiki',
+  path: '/wiki',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const ApiEvolutionPathwayRoute = ApiEvolutionPathwayRouteImport.update({
   id: '/api/evolution-pathway',
   path: '/api/evolution-pathway',
@@ -568,6 +755,50 @@ const RoboticsIdRoute = RoboticsIdRouteImport.update({
   path: '/robotics/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AuthenticatedGpusIndexRoute = AuthenticatedGpusIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedGpusRoute,
+} as any)
+const AuthenticatedGpusBillingRoute =
+  AuthenticatedGpusBillingRouteImport.update({
+    id: '/billing',
+    path: '/billing',
+    getParentRoute: () => AuthenticatedGpusRoute,
+  } as any)
+const AuthenticatedReposIndexRoute = AuthenticatedReposIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedReposRoute,
+} as any)
+const AuthenticatedReposTabRoute = AuthenticatedReposTabRouteImport.update({
+  id: '/$tab',
+  path: '/$tab',
+  getParentRoute: () => AuthenticatedReposRoute,
+} as any)
+const AuthenticatedServersIndexRoute =
+  AuthenticatedServersIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => AuthenticatedServersRoute,
+  } as any)
+const AuthenticatedServersBillingRoute =
+  AuthenticatedServersBillingRouteImport.update({
+    id: '/billing',
+    path: '/billing',
+    getParentRoute: () => AuthenticatedServersRoute,
+  } as any)
+const AuthenticatedSitesIndexRoute = AuthenticatedSitesIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthenticatedSitesRoute,
+} as any)
+const AuthenticatedSitesDomainsRoute =
+  AuthenticatedSitesDomainsRouteImport.update({
+    id: '/domains',
+    path: '/domains',
+    getParentRoute: () => AuthenticatedSitesRoute,
+  } as any)
 const ApiOmniChatRoute = ApiOmniChatRouteImport.update({
   id: '/chat',
   path: '/chat',
@@ -758,6 +989,7 @@ const ApiPublicOmniNativeTokenRoute =
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -765,6 +997,7 @@ export interface FileRoutesByFullPath {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -796,6 +1029,8 @@ export interface FileRoutesByFullPath {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -804,7 +1039,10 @@ export interface FileRoutesByFullPath {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -816,6 +1054,8 @@ export interface FileRoutesByFullPath {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -828,11 +1068,31 @@ export interface FileRoutesByFullPath {
   '/updates': typeof UpdatesRoute
   '/voice': typeof VoiceRoute
   '/account-security': typeof AuthenticatedAccountSecurityRoute
+  '/actions': typeof AuthenticatedActionsRoute
   '/beta': typeof AuthenticatedBetaRoute
-  '/beta-omni': typeof AuthenticatedBetaOmniRoute
+  '/branches': typeof AuthenticatedBranchesRoute
+  '/cloud-services': typeof AuthenticatedCloudServicesRoute
+  '/code-search': typeof AuthenticatedCodeSearchRoute
+  '/commits': typeof AuthenticatedCommitsRoute
+  '/deployments': typeof AuthenticatedDeploymentsRoute
+  '/environments': typeof AuthenticatedEnvironmentsRoute
+  '/gpus': typeof AuthenticatedGpusRouteWithChildren
+  '/issues': typeof AuthenticatedIssuesRoute
   '/knowledge-brief': typeof AuthenticatedKnowledgeBriefRoute
   '/members': typeof AuthenticatedMembersRoute
+  '/migrations': typeof AuthenticatedMigrationsRoute
+  '/neuro': typeof AuthenticatedNeuroRoute
+  '/packages': typeof AuthenticatedPackagesRoute
+  '/projects': typeof AuthenticatedProjectsRoute
+  '/pull-requests': typeof AuthenticatedPullRequestsRoute
   '/quantum-studio': typeof AuthenticatedQuantumStudioRoute
+  '/repos': typeof AuthenticatedReposRouteWithChildren
+  '/repositories': typeof AuthenticatedRepositoriesRoute
+  '/servers': typeof AuthenticatedServersRouteWithChildren
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/sites': typeof AuthenticatedSitesRouteWithChildren
+  '/tags': typeof AuthenticatedTagsRoute
+  '/wiki': typeof AuthenticatedWikiRoute
   '/api/evolution-pathway': typeof ApiEvolutionPathwayRoute
   '/api/omni': typeof ApiOmniRouteWithChildren
   '/api/omni-agent': typeof ApiOmniAgentRoute
@@ -842,6 +1102,10 @@ export interface FileRoutesByFullPath {
   '/guardian-incidents/$id': typeof GuardianIncidentsIdRoute
   '/incident-archives/$id': typeof IncidentArchivesIdRoute
   '/robotics/$id': typeof RoboticsIdRoute
+  '/gpus/billing': typeof AuthenticatedGpusBillingRoute
+  '/repos/$tab': typeof AuthenticatedReposTabRoute
+  '/servers/billing': typeof AuthenticatedServersBillingRoute
+  '/sites/domains': typeof AuthenticatedSitesDomainsRoute
   '/api/omni/chat': typeof ApiOmniChatRoute
   '/api/omni/emergency-stop': typeof ApiOmniEmergencyStopRoute
   '/api/omni/health': typeof ApiOmniHealthRoute
@@ -849,6 +1113,10 @@ export interface FileRoutesByFullPath {
   '/api/omni/manifest': typeof ApiOmniManifestRoute
   '/api/omni/tasks': typeof ApiOmniTasksRouteWithChildren
   '/api/public/approval-flow': typeof ApiPublicApprovalFlowRoute
+  '/gpus/': typeof AuthenticatedGpusIndexRoute
+  '/repos/': typeof AuthenticatedReposIndexRoute
+  '/servers/': typeof AuthenticatedServersIndexRoute
+  '/sites/': typeof AuthenticatedSitesIndexRoute
   '/api/omni/fusion/plans': typeof ApiOmniFusionPlansRoute
   '/api/public/jackboy/dispatch': typeof ApiPublicJackboyDispatchRoute
   '/api/public/jackboy/safety-event': typeof ApiPublicJackboySafetyEventRoute
@@ -880,6 +1148,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -887,6 +1156,7 @@ export interface FileRoutesByTo {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -918,6 +1188,8 @@ export interface FileRoutesByTo {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -926,7 +1198,10 @@ export interface FileRoutesByTo {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -938,6 +1213,8 @@ export interface FileRoutesByTo {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -950,11 +1227,27 @@ export interface FileRoutesByTo {
   '/updates': typeof UpdatesRoute
   '/voice': typeof VoiceRoute
   '/account-security': typeof AuthenticatedAccountSecurityRoute
+  '/actions': typeof AuthenticatedActionsRoute
   '/beta': typeof AuthenticatedBetaRoute
-  '/beta-omni': typeof AuthenticatedBetaOmniRoute
+  '/branches': typeof AuthenticatedBranchesRoute
+  '/cloud-services': typeof AuthenticatedCloudServicesRoute
+  '/code-search': typeof AuthenticatedCodeSearchRoute
+  '/commits': typeof AuthenticatedCommitsRoute
+  '/deployments': typeof AuthenticatedDeploymentsRoute
+  '/environments': typeof AuthenticatedEnvironmentsRoute
+  '/issues': typeof AuthenticatedIssuesRoute
   '/knowledge-brief': typeof AuthenticatedKnowledgeBriefRoute
   '/members': typeof AuthenticatedMembersRoute
+  '/migrations': typeof AuthenticatedMigrationsRoute
+  '/neuro': typeof AuthenticatedNeuroRoute
+  '/packages': typeof AuthenticatedPackagesRoute
+  '/projects': typeof AuthenticatedProjectsRoute
+  '/pull-requests': typeof AuthenticatedPullRequestsRoute
   '/quantum-studio': typeof AuthenticatedQuantumStudioRoute
+  '/repositories': typeof AuthenticatedRepositoriesRoute
+  '/settings': typeof AuthenticatedSettingsRoute
+  '/tags': typeof AuthenticatedTagsRoute
+  '/wiki': typeof AuthenticatedWikiRoute
   '/api/evolution-pathway': typeof ApiEvolutionPathwayRoute
   '/api/omni': typeof ApiOmniRouteWithChildren
   '/api/omni-agent': typeof ApiOmniAgentRoute
@@ -964,6 +1257,10 @@ export interface FileRoutesByTo {
   '/guardian-incidents/$id': typeof GuardianIncidentsIdRoute
   '/incident-archives/$id': typeof IncidentArchivesIdRoute
   '/robotics/$id': typeof RoboticsIdRoute
+  '/gpus/billing': typeof AuthenticatedGpusBillingRoute
+  '/repos/$tab': typeof AuthenticatedReposTabRoute
+  '/servers/billing': typeof AuthenticatedServersBillingRoute
+  '/sites/domains': typeof AuthenticatedSitesDomainsRoute
   '/api/omni/chat': typeof ApiOmniChatRoute
   '/api/omni/emergency-stop': typeof ApiOmniEmergencyStopRoute
   '/api/omni/health': typeof ApiOmniHealthRoute
@@ -971,6 +1268,10 @@ export interface FileRoutesByTo {
   '/api/omni/manifest': typeof ApiOmniManifestRoute
   '/api/omni/tasks': typeof ApiOmniTasksRouteWithChildren
   '/api/public/approval-flow': typeof ApiPublicApprovalFlowRoute
+  '/gpus': typeof AuthenticatedGpusIndexRoute
+  '/repos': typeof AuthenticatedReposIndexRoute
+  '/servers': typeof AuthenticatedServersIndexRoute
+  '/sites': typeof AuthenticatedSitesIndexRoute
   '/api/omni/fusion/plans': typeof ApiOmniFusionPlansRoute
   '/api/public/jackboy/dispatch': typeof ApiPublicJackboyDispatchRoute
   '/api/public/jackboy/safety-event': typeof ApiPublicJackboySafetyEventRoute
@@ -1004,6 +1305,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/activation-approvals': typeof ActivationApprovalsRoute
+  '/agent-chat': typeof AgentChatRoute
   '/agent-debrief': typeof AgentDebriefRoute
   '/agent-lounge': typeof AgentLoungeRoute
   '/agents': typeof AgentsRoute
@@ -1011,6 +1313,7 @@ export interface FileRoutesById {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -1042,6 +1345,8 @@ export interface FileRoutesById {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
+  '/omni-code': typeof OmniCodeRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1050,7 +1355,10 @@ export interface FileRoutesById {
   '/omni-native-authorize': typeof OmniNativeAuthorizeRoute
   '/omni-razul': typeof OmniRazulRoute
   '/omni-rights': typeof OmniRightsRoute
+  '/omni-sessions': typeof OmniSessionsRoute
+  '/omni-tasks': typeof OmniTasksRoute
   '/omni-terminal': typeof OmniTerminalRoute
+  '/omni-workspace': typeof OmniWorkspaceRoute
   '/omnibridge': typeof OmnibridgeRoute
   '/open-call': typeof OpenCallRoute
   '/partnerships': typeof PartnershipsRoute
@@ -1062,6 +1370,8 @@ export interface FileRoutesById {
   '/releases': typeof ReleasesRoute
   '/report-incident': typeof ReportIncidentRoute
   '/reset-password': typeof ResetPasswordRoute
+  '/rio': typeof RioRoute
+  '/rio-chat': typeof RioChatRoute
   '/roadmap': typeof RoadmapRoute
   '/robotics': typeof RoboticsRoute
   '/sandbox': typeof SandboxRoute
@@ -1074,11 +1384,31 @@ export interface FileRoutesById {
   '/updates': typeof UpdatesRoute
   '/voice': typeof VoiceRoute
   '/_authenticated/account-security': typeof AuthenticatedAccountSecurityRoute
+  '/_authenticated/actions': typeof AuthenticatedActionsRoute
   '/_authenticated/beta': typeof AuthenticatedBetaRoute
-  '/_authenticated/beta-omni': typeof AuthenticatedBetaOmniRoute
+  '/_authenticated/branches': typeof AuthenticatedBranchesRoute
+  '/_authenticated/cloud-services': typeof AuthenticatedCloudServicesRoute
+  '/_authenticated/code-search': typeof AuthenticatedCodeSearchRoute
+  '/_authenticated/commits': typeof AuthenticatedCommitsRoute
+  '/_authenticated/deployments': typeof AuthenticatedDeploymentsRoute
+  '/_authenticated/environments': typeof AuthenticatedEnvironmentsRoute
+  '/_authenticated/gpus': typeof AuthenticatedGpusRouteWithChildren
+  '/_authenticated/issues': typeof AuthenticatedIssuesRoute
   '/_authenticated/knowledge-brief': typeof AuthenticatedKnowledgeBriefRoute
   '/_authenticated/members': typeof AuthenticatedMembersRoute
+  '/_authenticated/migrations': typeof AuthenticatedMigrationsRoute
+  '/_authenticated/neuro': typeof AuthenticatedNeuroRoute
+  '/_authenticated/packages': typeof AuthenticatedPackagesRoute
+  '/_authenticated/projects': typeof AuthenticatedProjectsRoute
+  '/_authenticated/pull-requests': typeof AuthenticatedPullRequestsRoute
   '/_authenticated/quantum-studio': typeof AuthenticatedQuantumStudioRoute
+  '/_authenticated/repos': typeof AuthenticatedReposRouteWithChildren
+  '/_authenticated/repositories': typeof AuthenticatedRepositoriesRoute
+  '/_authenticated/servers': typeof AuthenticatedServersRouteWithChildren
+  '/_authenticated/settings': typeof AuthenticatedSettingsRoute
+  '/_authenticated/sites': typeof AuthenticatedSitesRouteWithChildren
+  '/_authenticated/tags': typeof AuthenticatedTagsRoute
+  '/_authenticated/wiki': typeof AuthenticatedWikiRoute
   '/api/evolution-pathway': typeof ApiEvolutionPathwayRoute
   '/api/omni': typeof ApiOmniRouteWithChildren
   '/api/omni-agent': typeof ApiOmniAgentRoute
@@ -1088,6 +1418,10 @@ export interface FileRoutesById {
   '/guardian-incidents_/$id': typeof GuardianIncidentsIdRoute
   '/incident-archives_/$id': typeof IncidentArchivesIdRoute
   '/robotics_/$id': typeof RoboticsIdRoute
+  '/_authenticated/gpus/billing': typeof AuthenticatedGpusBillingRoute
+  '/_authenticated/repos/$tab': typeof AuthenticatedReposTabRoute
+  '/_authenticated/servers/billing': typeof AuthenticatedServersBillingRoute
+  '/_authenticated/sites/domains': typeof AuthenticatedSitesDomainsRoute
   '/api/omni/chat': typeof ApiOmniChatRoute
   '/api/omni/emergency-stop': typeof ApiOmniEmergencyStopRoute
   '/api/omni/health': typeof ApiOmniHealthRoute
@@ -1095,6 +1429,10 @@ export interface FileRoutesById {
   '/api/omni/manifest': typeof ApiOmniManifestRoute
   '/api/omni/tasks': typeof ApiOmniTasksRouteWithChildren
   '/api/public/approval-flow': typeof ApiPublicApprovalFlowRoute
+  '/_authenticated/gpus/': typeof AuthenticatedGpusIndexRoute
+  '/_authenticated/repos/': typeof AuthenticatedReposIndexRoute
+  '/_authenticated/servers/': typeof AuthenticatedServersIndexRoute
+  '/_authenticated/sites/': typeof AuthenticatedSitesIndexRoute
   '/api/omni/fusion/plans': typeof ApiOmniFusionPlansRoute
   '/api/public/jackboy/dispatch': typeof ApiPublicJackboyDispatchRoute
   '/api/public/jackboy/safety-event': typeof ApiPublicJackboySafetyEventRoute
@@ -1128,6 +1466,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1135,6 +1474,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1166,6 +1506,8 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1174,7 +1516,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1186,6 +1531,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1198,11 +1545,31 @@ export interface FileRouteTypes {
     | '/updates'
     | '/voice'
     | '/account-security'
+    | '/actions'
     | '/beta'
-    | '/beta-omni'
+    | '/branches'
+    | '/cloud-services'
+    | '/code-search'
+    | '/commits'
+    | '/deployments'
+    | '/environments'
+    | '/gpus'
+    | '/issues'
     | '/knowledge-brief'
     | '/members'
+    | '/migrations'
+    | '/neuro'
+    | '/packages'
+    | '/projects'
+    | '/pull-requests'
     | '/quantum-studio'
+    | '/repos'
+    | '/repositories'
+    | '/servers'
+    | '/settings'
+    | '/sites'
+    | '/tags'
+    | '/wiki'
     | '/api/evolution-pathway'
     | '/api/omni'
     | '/api/omni-agent'
@@ -1212,6 +1579,10 @@ export interface FileRouteTypes {
     | '/guardian-incidents/$id'
     | '/incident-archives/$id'
     | '/robotics/$id'
+    | '/gpus/billing'
+    | '/repos/$tab'
+    | '/servers/billing'
+    | '/sites/domains'
     | '/api/omni/chat'
     | '/api/omni/emergency-stop'
     | '/api/omni/health'
@@ -1219,6 +1590,10 @@ export interface FileRouteTypes {
     | '/api/omni/manifest'
     | '/api/omni/tasks'
     | '/api/public/approval-flow'
+    | '/gpus/'
+    | '/repos/'
+    | '/servers/'
+    | '/sites/'
     | '/api/omni/fusion/plans'
     | '/api/public/jackboy/dispatch'
     | '/api/public/jackboy/safety-event'
@@ -1250,6 +1625,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1257,6 +1633,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1288,6 +1665,8 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1296,7 +1675,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1308,6 +1690,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1320,11 +1704,27 @@ export interface FileRouteTypes {
     | '/updates'
     | '/voice'
     | '/account-security'
+    | '/actions'
     | '/beta'
-    | '/beta-omni'
+    | '/branches'
+    | '/cloud-services'
+    | '/code-search'
+    | '/commits'
+    | '/deployments'
+    | '/environments'
+    | '/issues'
     | '/knowledge-brief'
     | '/members'
+    | '/migrations'
+    | '/neuro'
+    | '/packages'
+    | '/projects'
+    | '/pull-requests'
     | '/quantum-studio'
+    | '/repositories'
+    | '/settings'
+    | '/tags'
+    | '/wiki'
     | '/api/evolution-pathway'
     | '/api/omni'
     | '/api/omni-agent'
@@ -1334,6 +1734,10 @@ export interface FileRouteTypes {
     | '/guardian-incidents/$id'
     | '/incident-archives/$id'
     | '/robotics/$id'
+    | '/gpus/billing'
+    | '/repos/$tab'
+    | '/servers/billing'
+    | '/sites/domains'
     | '/api/omni/chat'
     | '/api/omni/emergency-stop'
     | '/api/omni/health'
@@ -1341,6 +1745,10 @@ export interface FileRouteTypes {
     | '/api/omni/manifest'
     | '/api/omni/tasks'
     | '/api/public/approval-flow'
+    | '/gpus'
+    | '/repos'
+    | '/servers'
+    | '/sites'
     | '/api/omni/fusion/plans'
     | '/api/public/jackboy/dispatch'
     | '/api/public/jackboy/safety-event'
@@ -1373,6 +1781,7 @@ export interface FileRouteTypes {
     | '/'
     | '/_authenticated'
     | '/activation-approvals'
+    | '/agent-chat'
     | '/agent-debrief'
     | '/agent-lounge'
     | '/agents'
@@ -1380,6 +1789,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1411,6 +1821,8 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
+    | '/omni-code'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1419,7 +1831,10 @@ export interface FileRouteTypes {
     | '/omni-native-authorize'
     | '/omni-razul'
     | '/omni-rights'
+    | '/omni-sessions'
+    | '/omni-tasks'
     | '/omni-terminal'
+    | '/omni-workspace'
     | '/omnibridge'
     | '/open-call'
     | '/partnerships'
@@ -1431,6 +1846,8 @@ export interface FileRouteTypes {
     | '/releases'
     | '/report-incident'
     | '/reset-password'
+    | '/rio'
+    | '/rio-chat'
     | '/roadmap'
     | '/robotics'
     | '/sandbox'
@@ -1443,11 +1860,31 @@ export interface FileRouteTypes {
     | '/updates'
     | '/voice'
     | '/_authenticated/account-security'
+    | '/_authenticated/actions'
     | '/_authenticated/beta'
-    | '/_authenticated/beta-omni'
+    | '/_authenticated/branches'
+    | '/_authenticated/cloud-services'
+    | '/_authenticated/code-search'
+    | '/_authenticated/commits'
+    | '/_authenticated/deployments'
+    | '/_authenticated/environments'
+    | '/_authenticated/gpus'
+    | '/_authenticated/issues'
     | '/_authenticated/knowledge-brief'
     | '/_authenticated/members'
+    | '/_authenticated/migrations'
+    | '/_authenticated/neuro'
+    | '/_authenticated/packages'
+    | '/_authenticated/projects'
+    | '/_authenticated/pull-requests'
     | '/_authenticated/quantum-studio'
+    | '/_authenticated/repos'
+    | '/_authenticated/repositories'
+    | '/_authenticated/servers'
+    | '/_authenticated/settings'
+    | '/_authenticated/sites'
+    | '/_authenticated/tags'
+    | '/_authenticated/wiki'
     | '/api/evolution-pathway'
     | '/api/omni'
     | '/api/omni-agent'
@@ -1457,6 +1894,10 @@ export interface FileRouteTypes {
     | '/guardian-incidents_/$id'
     | '/incident-archives_/$id'
     | '/robotics_/$id'
+    | '/_authenticated/gpus/billing'
+    | '/_authenticated/repos/$tab'
+    | '/_authenticated/servers/billing'
+    | '/_authenticated/sites/domains'
     | '/api/omni/chat'
     | '/api/omni/emergency-stop'
     | '/api/omni/health'
@@ -1464,6 +1905,10 @@ export interface FileRouteTypes {
     | '/api/omni/manifest'
     | '/api/omni/tasks'
     | '/api/public/approval-flow'
+    | '/_authenticated/gpus/'
+    | '/_authenticated/repos/'
+    | '/_authenticated/servers/'
+    | '/_authenticated/sites/'
     | '/api/omni/fusion/plans'
     | '/api/public/jackboy/dispatch'
     | '/api/public/jackboy/safety-event'
@@ -1497,6 +1942,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   ActivationApprovalsRoute: typeof ActivationApprovalsRoute
+  AgentChatRoute: typeof AgentChatRoute
   AgentDebriefRoute: typeof AgentDebriefRoute
   AgentLoungeRoute: typeof AgentLoungeRoute
   AgentsRoute: typeof AgentsRoute
@@ -1504,6 +1950,7 @@ export interface RootRouteChildren {
   ApprovalLedgerRoute: typeof ApprovalLedgerRoute
   ArenaRoute: typeof ArenaRoute
   AuthRoute: typeof AuthRoute
+  BetaOmniRoute: typeof BetaOmniRoute
   CareRoute: typeof CareRoute
   CareAgentRoute: typeof CareAgentRoute
   CartoonGalaxyRoute: typeof CartoonGalaxyRoute
@@ -1535,6 +1982,8 @@ export interface RootRouteChildren {
   OmniAgentsRoute: typeof OmniAgentsRoute
   OmniApiKeysRoute: typeof OmniApiKeysRoute
   OmniAuthorizeRoute: typeof OmniAuthorizeRoute
+  OmniChatRoute: typeof OmniChatRoute
+  OmniCodeRoute: typeof OmniCodeRoute
   OmniDockRoute: typeof OmniDockRoute
   OmniGatewayRoute: typeof OmniGatewayRoute
   OmniLegalRoute: typeof OmniLegalRoute
@@ -1543,7 +1992,10 @@ export interface RootRouteChildren {
   OmniNativeAuthorizeRoute: typeof OmniNativeAuthorizeRoute
   OmniRazulRoute: typeof OmniRazulRoute
   OmniRightsRoute: typeof OmniRightsRoute
+  OmniSessionsRoute: typeof OmniSessionsRoute
+  OmniTasksRoute: typeof OmniTasksRoute
   OmniTerminalRoute: typeof OmniTerminalRoute
+  OmniWorkspaceRoute: typeof OmniWorkspaceRoute
   OmnibridgeRoute: typeof OmnibridgeRoute
   OpenCallRoute: typeof OpenCallRoute
   PartnershipsRoute: typeof PartnershipsRoute
@@ -1555,6 +2007,8 @@ export interface RootRouteChildren {
   ReleasesRoute: typeof ReleasesRoute
   ReportIncidentRoute: typeof ReportIncidentRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
+  RioRoute: typeof RioRoute
+  RioChatRoute: typeof RioChatRoute
   RoadmapRoute: typeof RoadmapRoute
   RoboticsRoute: typeof RoboticsRoute
   SandboxRoute: typeof SandboxRoute
@@ -1626,6 +2080,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ActivationApprovalsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/agent-chat': {
+      id: '/agent-chat'
+      path: '/agent-chat'
+      fullPath: '/agent-chat'
+      preLoaderRoute: typeof AgentChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/agent-debrief': {
       id: '/agent-debrief'
       path: '/agent-debrief'
@@ -1673,6 +2134,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/beta-omni': {
+      id: '/beta-omni'
+      path: '/beta-omni'
+      fullPath: '/beta-omni'
+      preLoaderRoute: typeof BetaOmniRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/care': {
@@ -1892,6 +2360,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OmniAuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/omni-chat': {
+      id: '/omni-chat'
+      path: '/omni-chat'
+      fullPath: '/omni-chat'
+      preLoaderRoute: typeof OmniChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-code': {
+      id: '/omni-code'
+      path: '/omni-code'
+      fullPath: '/omni-code'
+      preLoaderRoute: typeof OmniCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/omni-dock': {
       id: '/omni-dock'
       path: '/omni-dock'
@@ -1948,11 +2430,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OmniRightsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/omni-sessions': {
+      id: '/omni-sessions'
+      path: '/omni-sessions'
+      fullPath: '/omni-sessions'
+      preLoaderRoute: typeof OmniSessionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-tasks': {
+      id: '/omni-tasks'
+      path: '/omni-tasks'
+      fullPath: '/omni-tasks'
+      preLoaderRoute: typeof OmniTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/omni-terminal': {
       id: '/omni-terminal'
       path: '/omni-terminal'
       fullPath: '/omni-terminal'
       preLoaderRoute: typeof OmniTerminalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-workspace': {
+      id: '/omni-workspace'
+      path: '/omni-workspace'
+      fullPath: '/omni-workspace'
+      preLoaderRoute: typeof OmniWorkspaceRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/omnibridge': {
@@ -2030,6 +2533,20 @@ declare module '@tanstack/react-router' {
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rio': {
+      id: '/rio'
+      path: '/rio'
+      fullPath: '/rio'
+      preLoaderRoute: typeof RioRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/rio-chat': {
+      id: '/rio-chat'
+      path: '/rio-chat'
+      fullPath: '/rio-chat'
+      preLoaderRoute: typeof RioChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/roadmap': {
@@ -2116,6 +2633,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAccountSecurityRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/actions': {
+      id: '/_authenticated/actions'
+      path: '/actions'
+      fullPath: '/actions'
+      preLoaderRoute: typeof AuthenticatedActionsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/beta': {
       id: '/_authenticated/beta'
       path: '/beta'
@@ -2123,11 +2647,60 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedBetaRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
-    '/_authenticated/beta-omni': {
-      id: '/_authenticated/beta-omni'
-      path: '/beta-omni'
-      fullPath: '/beta-omni'
-      preLoaderRoute: typeof AuthenticatedBetaOmniRouteImport
+    '/_authenticated/branches': {
+      id: '/_authenticated/branches'
+      path: '/branches'
+      fullPath: '/branches'
+      preLoaderRoute: typeof AuthenticatedBranchesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/cloud-services': {
+      id: '/_authenticated/cloud-services'
+      path: '/cloud-services'
+      fullPath: '/cloud-services'
+      preLoaderRoute: typeof AuthenticatedCloudServicesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/code-search': {
+      id: '/_authenticated/code-search'
+      path: '/code-search'
+      fullPath: '/code-search'
+      preLoaderRoute: typeof AuthenticatedCodeSearchRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/commits': {
+      id: '/_authenticated/commits'
+      path: '/commits'
+      fullPath: '/commits'
+      preLoaderRoute: typeof AuthenticatedCommitsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/deployments': {
+      id: '/_authenticated/deployments'
+      path: '/deployments'
+      fullPath: '/deployments'
+      preLoaderRoute: typeof AuthenticatedDeploymentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/environments': {
+      id: '/_authenticated/environments'
+      path: '/environments'
+      fullPath: '/environments'
+      preLoaderRoute: typeof AuthenticatedEnvironmentsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/gpus': {
+      id: '/_authenticated/gpus'
+      path: '/gpus'
+      fullPath: '/gpus'
+      preLoaderRoute: typeof AuthenticatedGpusRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/issues': {
+      id: '/_authenticated/issues'
+      path: '/issues'
+      fullPath: '/issues'
+      preLoaderRoute: typeof AuthenticatedIssuesRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/knowledge-brief': {
@@ -2144,11 +2717,95 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedMembersRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/migrations': {
+      id: '/_authenticated/migrations'
+      path: '/migrations'
+      fullPath: '/migrations'
+      preLoaderRoute: typeof AuthenticatedMigrationsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/neuro': {
+      id: '/_authenticated/neuro'
+      path: '/neuro'
+      fullPath: '/neuro'
+      preLoaderRoute: typeof AuthenticatedNeuroRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/packages': {
+      id: '/_authenticated/packages'
+      path: '/packages'
+      fullPath: '/packages'
+      preLoaderRoute: typeof AuthenticatedPackagesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/projects': {
+      id: '/_authenticated/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof AuthenticatedProjectsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/pull-requests': {
+      id: '/_authenticated/pull-requests'
+      path: '/pull-requests'
+      fullPath: '/pull-requests'
+      preLoaderRoute: typeof AuthenticatedPullRequestsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/quantum-studio': {
       id: '/_authenticated/quantum-studio'
       path: '/quantum-studio'
       fullPath: '/quantum-studio'
       preLoaderRoute: typeof AuthenticatedQuantumStudioRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/repos': {
+      id: '/_authenticated/repos'
+      path: '/repos'
+      fullPath: '/repos'
+      preLoaderRoute: typeof AuthenticatedReposRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/repositories': {
+      id: '/_authenticated/repositories'
+      path: '/repositories'
+      fullPath: '/repositories'
+      preLoaderRoute: typeof AuthenticatedRepositoriesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/servers': {
+      id: '/_authenticated/servers'
+      path: '/servers'
+      fullPath: '/servers'
+      preLoaderRoute: typeof AuthenticatedServersRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/settings': {
+      id: '/_authenticated/settings'
+      path: '/settings'
+      fullPath: '/settings'
+      preLoaderRoute: typeof AuthenticatedSettingsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/sites': {
+      id: '/_authenticated/sites'
+      path: '/sites'
+      fullPath: '/sites'
+      preLoaderRoute: typeof AuthenticatedSitesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/tags': {
+      id: '/_authenticated/tags'
+      path: '/tags'
+      fullPath: '/tags'
+      preLoaderRoute: typeof AuthenticatedTagsRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/wiki': {
+      id: '/_authenticated/wiki'
+      path: '/wiki'
+      fullPath: '/wiki'
+      preLoaderRoute: typeof AuthenticatedWikiRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/api/evolution-pathway': {
@@ -2213,6 +2870,62 @@ declare module '@tanstack/react-router' {
       fullPath: '/robotics/$id'
       preLoaderRoute: typeof RoboticsIdRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/gpus/': {
+      id: '/_authenticated/gpus/'
+      path: '/'
+      fullPath: '/gpus/'
+      preLoaderRoute: typeof AuthenticatedGpusIndexRouteImport
+      parentRoute: typeof AuthenticatedGpusRoute
+    }
+    '/_authenticated/gpus/billing': {
+      id: '/_authenticated/gpus/billing'
+      path: '/billing'
+      fullPath: '/gpus/billing'
+      preLoaderRoute: typeof AuthenticatedGpusBillingRouteImport
+      parentRoute: typeof AuthenticatedGpusRoute
+    }
+    '/_authenticated/repos/': {
+      id: '/_authenticated/repos/'
+      path: '/'
+      fullPath: '/repos/'
+      preLoaderRoute: typeof AuthenticatedReposIndexRouteImport
+      parentRoute: typeof AuthenticatedReposRoute
+    }
+    '/_authenticated/repos/$tab': {
+      id: '/_authenticated/repos/$tab'
+      path: '/$tab'
+      fullPath: '/repos/$tab'
+      preLoaderRoute: typeof AuthenticatedReposTabRouteImport
+      parentRoute: typeof AuthenticatedReposRoute
+    }
+    '/_authenticated/servers/': {
+      id: '/_authenticated/servers/'
+      path: '/'
+      fullPath: '/servers/'
+      preLoaderRoute: typeof AuthenticatedServersIndexRouteImport
+      parentRoute: typeof AuthenticatedServersRoute
+    }
+    '/_authenticated/servers/billing': {
+      id: '/_authenticated/servers/billing'
+      path: '/billing'
+      fullPath: '/servers/billing'
+      preLoaderRoute: typeof AuthenticatedServersBillingRouteImport
+      parentRoute: typeof AuthenticatedServersRoute
+    }
+    '/_authenticated/sites/': {
+      id: '/_authenticated/sites/'
+      path: '/'
+      fullPath: '/sites/'
+      preLoaderRoute: typeof AuthenticatedSitesIndexRouteImport
+      parentRoute: typeof AuthenticatedSitesRoute
+    }
+    '/_authenticated/sites/domains': {
+      id: '/_authenticated/sites/domains'
+      path: '/domains'
+      fullPath: '/sites/domains'
+      preLoaderRoute: typeof AuthenticatedSitesDomainsRouteImport
+      parentRoute: typeof AuthenticatedSitesRoute
     }
     '/api/omni/chat': {
       id: '/api/omni/chat'
@@ -2455,22 +3168,114 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AuthenticatedGpusRouteChildren {
+  AuthenticatedGpusBillingRoute: typeof AuthenticatedGpusBillingRoute
+  AuthenticatedGpusIndexRoute: typeof AuthenticatedGpusIndexRoute
+}
+
+const AuthenticatedGpusRouteChildren: AuthenticatedGpusRouteChildren = {
+  AuthenticatedGpusBillingRoute: AuthenticatedGpusBillingRoute,
+  AuthenticatedGpusIndexRoute: AuthenticatedGpusIndexRoute,
+}
+
+const AuthenticatedGpusRouteWithChildren =
+  AuthenticatedGpusRoute._addFileChildren(AuthenticatedGpusRouteChildren)
+
+interface AuthenticatedReposRouteChildren {
+  AuthenticatedReposTabRoute: typeof AuthenticatedReposTabRoute
+  AuthenticatedReposIndexRoute: typeof AuthenticatedReposIndexRoute
+}
+
+const AuthenticatedReposRouteChildren: AuthenticatedReposRouteChildren = {
+  AuthenticatedReposTabRoute: AuthenticatedReposTabRoute,
+  AuthenticatedReposIndexRoute: AuthenticatedReposIndexRoute,
+}
+
+const AuthenticatedReposRouteWithChildren =
+  AuthenticatedReposRoute._addFileChildren(AuthenticatedReposRouteChildren)
+
+interface AuthenticatedServersRouteChildren {
+  AuthenticatedServersBillingRoute: typeof AuthenticatedServersBillingRoute
+  AuthenticatedServersIndexRoute: typeof AuthenticatedServersIndexRoute
+}
+
+const AuthenticatedServersRouteChildren: AuthenticatedServersRouteChildren = {
+  AuthenticatedServersBillingRoute: AuthenticatedServersBillingRoute,
+  AuthenticatedServersIndexRoute: AuthenticatedServersIndexRoute,
+}
+
+const AuthenticatedServersRouteWithChildren =
+  AuthenticatedServersRoute._addFileChildren(AuthenticatedServersRouteChildren)
+
+interface AuthenticatedSitesRouteChildren {
+  AuthenticatedSitesDomainsRoute: typeof AuthenticatedSitesDomainsRoute
+  AuthenticatedSitesIndexRoute: typeof AuthenticatedSitesIndexRoute
+}
+
+const AuthenticatedSitesRouteChildren: AuthenticatedSitesRouteChildren = {
+  AuthenticatedSitesDomainsRoute: AuthenticatedSitesDomainsRoute,
+  AuthenticatedSitesIndexRoute: AuthenticatedSitesIndexRoute,
+}
+
+const AuthenticatedSitesRouteWithChildren =
+  AuthenticatedSitesRoute._addFileChildren(AuthenticatedSitesRouteChildren)
+
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountSecurityRoute: typeof AuthenticatedAccountSecurityRoute
+  AuthenticatedActionsRoute: typeof AuthenticatedActionsRoute
   AuthenticatedBetaRoute: typeof AuthenticatedBetaRoute
-  AuthenticatedBetaOmniRoute: typeof AuthenticatedBetaOmniRoute
+  AuthenticatedBranchesRoute: typeof AuthenticatedBranchesRoute
+  AuthenticatedCloudServicesRoute: typeof AuthenticatedCloudServicesRoute
+  AuthenticatedCodeSearchRoute: typeof AuthenticatedCodeSearchRoute
+  AuthenticatedCommitsRoute: typeof AuthenticatedCommitsRoute
+  AuthenticatedDeploymentsRoute: typeof AuthenticatedDeploymentsRoute
+  AuthenticatedEnvironmentsRoute: typeof AuthenticatedEnvironmentsRoute
+  AuthenticatedGpusRoute: typeof AuthenticatedGpusRouteWithChildren
+  AuthenticatedIssuesRoute: typeof AuthenticatedIssuesRoute
   AuthenticatedKnowledgeBriefRoute: typeof AuthenticatedKnowledgeBriefRoute
   AuthenticatedMembersRoute: typeof AuthenticatedMembersRoute
+  AuthenticatedMigrationsRoute: typeof AuthenticatedMigrationsRoute
+  AuthenticatedNeuroRoute: typeof AuthenticatedNeuroRoute
+  AuthenticatedPackagesRoute: typeof AuthenticatedPackagesRoute
+  AuthenticatedProjectsRoute: typeof AuthenticatedProjectsRoute
+  AuthenticatedPullRequestsRoute: typeof AuthenticatedPullRequestsRoute
   AuthenticatedQuantumStudioRoute: typeof AuthenticatedQuantumStudioRoute
+  AuthenticatedReposRoute: typeof AuthenticatedReposRouteWithChildren
+  AuthenticatedRepositoriesRoute: typeof AuthenticatedRepositoriesRoute
+  AuthenticatedServersRoute: typeof AuthenticatedServersRouteWithChildren
+  AuthenticatedSettingsRoute: typeof AuthenticatedSettingsRoute
+  AuthenticatedSitesRoute: typeof AuthenticatedSitesRouteWithChildren
+  AuthenticatedTagsRoute: typeof AuthenticatedTagsRoute
+  AuthenticatedWikiRoute: typeof AuthenticatedWikiRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountSecurityRoute: AuthenticatedAccountSecurityRoute,
+  AuthenticatedActionsRoute: AuthenticatedActionsRoute,
   AuthenticatedBetaRoute: AuthenticatedBetaRoute,
-  AuthenticatedBetaOmniRoute: AuthenticatedBetaOmniRoute,
+  AuthenticatedBranchesRoute: AuthenticatedBranchesRoute,
+  AuthenticatedCloudServicesRoute: AuthenticatedCloudServicesRoute,
+  AuthenticatedCodeSearchRoute: AuthenticatedCodeSearchRoute,
+  AuthenticatedCommitsRoute: AuthenticatedCommitsRoute,
+  AuthenticatedDeploymentsRoute: AuthenticatedDeploymentsRoute,
+  AuthenticatedEnvironmentsRoute: AuthenticatedEnvironmentsRoute,
+  AuthenticatedGpusRoute: AuthenticatedGpusRouteWithChildren,
+  AuthenticatedIssuesRoute: AuthenticatedIssuesRoute,
   AuthenticatedKnowledgeBriefRoute: AuthenticatedKnowledgeBriefRoute,
   AuthenticatedMembersRoute: AuthenticatedMembersRoute,
+  AuthenticatedMigrationsRoute: AuthenticatedMigrationsRoute,
+  AuthenticatedNeuroRoute: AuthenticatedNeuroRoute,
+  AuthenticatedPackagesRoute: AuthenticatedPackagesRoute,
+  AuthenticatedProjectsRoute: AuthenticatedProjectsRoute,
+  AuthenticatedPullRequestsRoute: AuthenticatedPullRequestsRoute,
   AuthenticatedQuantumStudioRoute: AuthenticatedQuantumStudioRoute,
+  AuthenticatedReposRoute: AuthenticatedReposRouteWithChildren,
+  AuthenticatedRepositoriesRoute: AuthenticatedRepositoriesRoute,
+  AuthenticatedServersRoute: AuthenticatedServersRouteWithChildren,
+  AuthenticatedSettingsRoute: AuthenticatedSettingsRoute,
+  AuthenticatedSitesRoute: AuthenticatedSitesRouteWithChildren,
+  AuthenticatedTagsRoute: AuthenticatedTagsRoute,
+  AuthenticatedWikiRoute: AuthenticatedWikiRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -2515,6 +3320,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   ActivationApprovalsRoute: ActivationApprovalsRoute,
+  AgentChatRoute: AgentChatRoute,
   AgentDebriefRoute: AgentDebriefRoute,
   AgentLoungeRoute: AgentLoungeRoute,
   AgentsRoute: AgentsRoute,
@@ -2522,6 +3328,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalLedgerRoute: ApprovalLedgerRoute,
   ArenaRoute: ArenaRoute,
   AuthRoute: AuthRoute,
+  BetaOmniRoute: BetaOmniRoute,
   CareRoute: CareRoute,
   CareAgentRoute: CareAgentRoute,
   CartoonGalaxyRoute: CartoonGalaxyRoute,
@@ -2553,6 +3360,8 @@ const rootRouteChildren: RootRouteChildren = {
   OmniAgentsRoute: OmniAgentsRoute,
   OmniApiKeysRoute: OmniApiKeysRoute,
   OmniAuthorizeRoute: OmniAuthorizeRoute,
+  OmniChatRoute: OmniChatRoute,
+  OmniCodeRoute: OmniCodeRoute,
   OmniDockRoute: OmniDockRoute,
   OmniGatewayRoute: OmniGatewayRoute,
   OmniLegalRoute: OmniLegalRoute,
@@ -2561,7 +3370,10 @@ const rootRouteChildren: RootRouteChildren = {
   OmniNativeAuthorizeRoute: OmniNativeAuthorizeRoute,
   OmniRazulRoute: OmniRazulRoute,
   OmniRightsRoute: OmniRightsRoute,
+  OmniSessionsRoute: OmniSessionsRoute,
+  OmniTasksRoute: OmniTasksRoute,
   OmniTerminalRoute: OmniTerminalRoute,
+  OmniWorkspaceRoute: OmniWorkspaceRoute,
   OmnibridgeRoute: OmnibridgeRoute,
   OpenCallRoute: OpenCallRoute,
   PartnershipsRoute: PartnershipsRoute,
@@ -2573,6 +3385,8 @@ const rootRouteChildren: RootRouteChildren = {
   ReleasesRoute: ReleasesRoute,
   ReportIncidentRoute: ReportIncidentRoute,
   ResetPasswordRoute: ResetPasswordRoute,
+  RioRoute: RioRoute,
+  RioChatRoute: RioChatRoute,
   RoadmapRoute: RoadmapRoute,
   RoboticsRoute: RoboticsRoute,
   SandboxRoute: SandboxRoute,

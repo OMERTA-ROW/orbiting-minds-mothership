@@ -1,5 +1,6 @@
 import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Orbit } from "lucide-react";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -20,7 +21,7 @@ export function OmniAreaHeader() {
   return (
     <header className="omni-area-header mx-auto max-w-[1440px] border-b border-border px-5 py-6 md:px-10">
       <div className="flex items-center gap-4">
-        <Link to="/beta-omni" className="flex min-w-0 items-center gap-3">
+        <Link to="/omni-terminal" className="flex min-w-0 items-center gap-3">
           <Orbit size={28} className="shrink-0 text-primary" aria-hidden />
           <div className="min-w-0">
             <h1 className="font-sans text-2xl font-semibold">OMNI</h1>
@@ -29,8 +30,8 @@ export function OmniAreaHeader() {
         </Link>
       </div>
       <nav aria-label="OMNI workspace" className="mt-6 flex min-w-0 flex-wrap items-center gap-1">
-        <Button asChild variant={path === "/beta-omni" ? "secondary" : "ghost"} size="sm">
-          <Link to="/beta-omni">Private agent</Link>
+        <Button asChild variant="ghost" size="sm">
+          <OmniInterfaceLink className="gap-2" />
         </Button>
         <Button asChild variant={path === "/omni-razul" ? "secondary" : "ghost"} size="sm">
           <Link to="/omni-razul">Observatory & history</Link>
@@ -52,7 +53,7 @@ export function OmniAreaHeader() {
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="start"
-            className="omni-theme max-h-[65svh] w-64 overflow-y-auto bg-popover text-popover-foreground"
+            className="max-h-[65svh] w-64 overflow-y-auto bg-popover text-popover-foreground"
           >
             {tools.map((tool) => (
               <DropdownMenuItem asChild key={tool.to}>

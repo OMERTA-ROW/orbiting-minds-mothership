@@ -13,9 +13,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { OmniWorkspace } from "./OmniWorkspace";
 import { AgentMemory } from "./AgentMemory";
 import { FusionDuo } from "./FusionDuo";
@@ -26,7 +26,6 @@ import { readTaskHandoffs } from "@/lib/jackboy-handoff.functions";
 import { FRESH_MFA_SECONDS, noteProblem } from "@/lib/activation-approvals";
 import {
   cancelTerminalTask,
-  queueTerminalTask,
   readOmniTerminal,
   runTerminalCommand,
   setTerminalEmergencyStop,
@@ -34,14 +33,11 @@ import {
 import {
   AGENT_LABEL,
   KIND_LABEL,
-  TASK_AGENTS,
-  TASK_KINDS,
   TERMINAL_STATES,
   TERMINAL_STATE_LABEL,
   agentRegistry,
   capabilities,
   lockReason,
-  taskInput,
   terminalReadiness,
   type Capability,
   type LockReason,
@@ -58,9 +54,6 @@ const READY_LABEL: Record<Capability["readiness"], string> = {
   not_ready: "Not configured",
   unknown: "Not visible here",
 };
-const QUICK = ["status", "health", "approvals", "agents", "queue", "ping", "help"];
-const selectClass =
-  "h-9 w-full rounded-md border border-input bg-background px-3 text-sm text-foreground disabled:opacity-60";
 
 function when(iso: string | null) {
   return iso ? new Date(iso).toLocaleString() : "—";
@@ -70,7 +63,6 @@ export function OmniTerminal() {
   const read = useServerFn(readOmniTerminal);
   const run = useServerFn(runTerminalCommand);
   const setStop = useServerFn(setTerminalEmergencyStop);
-  const queue = useServerFn(queueTerminalTask);
   const cancel = useServerFn(cancelTerminalTask);
 
   const [snap, setSnap] = useState<Snapshot | null>(null);
@@ -78,24 +70,16 @@ export function OmniTerminal() {
   const [lock, setLock] = useState<LockReason | null>(null);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ area: string; text: string } | null>(null);
-  const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+  const [sessionId] = useState(() => crypto.randomUUID());
   const [lines, setLines] = useState<Line[]>([
     {
       id: 0,
       kind: "out",
-      text: "OMNI Terminal (read-only status). Type help. Nothing here runs code on OMNI, Railway or a device.",
+      text: "OMNI control history. Command entry and terminal sessions open in OMNI.",
     },
   ]);
-  const [command, setCommand] = useState("");
   const [releaseReason, setReleaseReason] = useState("");
   const [code, setCode] = useState("");
-  const [task, setTask] = useState({
-    kind: "code.generate" as TaskKind,
-    agent: "jackboy" as TaskAgent,
-    project: "",
-    repository: "",
-    instructions: "",
-  });
   const lineId = useRef(1);
   const logEnd = useRef<HTMLDivElement>(null);
 
@@ -189,11 +173,9 @@ export function OmniTerminal() {
     if (!text || busy) return [];
     if (text.toLowerCase() === "clear") {
       setLines([]);
-      setCommand("");
       return [];
     }
     setBusy(true);
-    setCommand("");
     push("in", noteProblem(text) ? "omni> [redacted]" : `omni> ${text}`);
     try {
       const result = await run({ data: { sessionId, command: text } });
@@ -267,32 +249,6 @@ export function OmniTerminal() {
       });
     } catch {
       setNotice({ area: "stop", text: "Not confirmed. Refresh before retrying." });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function holdTask() {
-    if (busy) return;
-    const parsed = taskInput.safeParse({ id: crypto.randomUUID(), ...task });
-    if (!parsed.success)
-      return setNotice({
-        area: "task",
-        text: parsed.error.issues[0]?.message ?? "Check the task.",
-      });
-    setBusy(true);
-    setNotice({ area: "task", text: "Saving…" });
-    try {
-      const r = await queue({ data: parsed.data });
-      if (!r.ok) return setNotice({ area: "task", text: r.message });
-      setTask((t) => ({ ...t, instructions: "" }));
-      await refresh();
-      setNotice({
-        area: "task",
-        text: "Held. Saved to the queue but not sent — CODE is off and no dispatcher exists.",
-      });
-    } catch {
-      setNotice({ area: "task", text: "Not confirmed. Refresh before retrying." });
     } finally {
       setBusy(false);
     }
@@ -622,7 +578,7 @@ export function OmniTerminal() {
         </div>
       </section>
 
-      <Tabs defaultValue="terminal">
+      <Tabs defaultValue="health">
         <TabsList aria-label="Terminal sections" className="h-auto flex-wrap justify-start">
           <TabsTrigger value="terminal">Terminal</TabsTrigger>
           <TabsTrigger value="code">CODE & tasks ({held.length})</TabsTrigger>
@@ -635,23 +591,9 @@ export function OmniTerminal() {
         </TabsList>
 
         <TabsContent value="terminal" className="space-y-3 pt-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-            <span>
-              Read-only status session {sessionId.slice(0, 8)} · answers come from Mothership
-              records; nothing runs on OMNI, Railway or a device · saved to your private history
-            </span>
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => {
-                setSessionId(crypto.randomUUID());
-                setLines([{ id: lineId.current++, kind: "out", text: "New session started." }]);
-              }}
-            >
-              New session
-            </Button>
-          </div>
+          <Button asChild variant="outline">
+            <OmniInterfaceLink destination="operations" label="Open in OMNI" />
+          </Button>
           <div
             role="log"
             aria-live="polite"
@@ -677,128 +619,13 @@ export function OmniTerminal() {
             ))}
             <div ref={logEnd} />
           </div>
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void exec(command);
-            }}
-          >
-            <span aria-hidden className="self-center font-mono text-sm text-muted-foreground">
-              omni&gt;
-            </span>
-            <Input
-              aria-label="Terminal command"
-              className="font-mono"
-              autoComplete="off"
-              spellCheck={false}
-              maxLength={200}
-              value={command}
-              onChange={(e) => setCommand(e.target.value)}
-              placeholder="status"
-            />
-            <Button type="submit" disabled={busy || !command.trim()}>
-              Check
-            </Button>
-          </form>
-          <div className="flex flex-wrap gap-1">
-            {QUICK.map((q) => (
-              <Button key={q} size="sm" variant="ghost" disabled={busy} onClick={() => exec(q)}>
-                {q}
-              </Button>
-            ))}
-          </div>
         </TabsContent>
 
         <TabsContent value="code" className="space-y-6 pt-4">
           <CodeService />
-          <p role="note" className="rounded-lg border bg-card p-3 text-sm">
-            Held tasks are saved privately but never sent. CODE is off, there is no dispatcher and
-            no isolated test runner. Sending later needs approval step 10, the Railway CODE switch
-            and a released Emergency Stop.
-          </p>
-          <form
-            className="grid gap-3 rounded-lg border bg-card p-4 md:grid-cols-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void holdTask();
-            }}
-          >
-            <label className="space-y-1 text-sm">
-              Type
-              <select
-                className={selectClass}
-                value={task.kind}
-                onChange={(e) => {
-                  const kind = e.target.value as TaskKind;
-                  setTask((t) => ({
-                    ...t,
-                    kind,
-                    agent: kind === "agent.handoff" ? t.agent : "jackboy",
-                  }));
-                }}
-              >
-                {TASK_KINDS.map((k) => (
-                  <option key={k} value={k}>
-                    {KIND_LABEL[k]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-sm">
-              Agent
-              <select
-                className={selectClass}
-                value={task.agent}
-                disabled={task.kind !== "agent.handoff"}
-                onChange={(e) => setTask((t) => ({ ...t, agent: e.target.value as TaskAgent }))}
-              >
-                {TASK_AGENTS.map((a) => (
-                  <option key={a} value={a}>
-                    {AGENT_LABEL[a]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="space-y-1 text-sm">
-              Project
-              <Input
-                maxLength={120}
-                value={task.project}
-                onChange={(e) => setTask((t) => ({ ...t, project: e.target.value }))}
-                placeholder="e.g. Orbiting Minds Mothership"
-              />
-            </label>
-            <label className="space-y-1 text-sm">
-              Repository (optional)
-              <Input
-                maxLength={200}
-                value={task.repository}
-                onChange={(e) => setTask((t) => ({ ...t, repository: e.target.value }))}
-                placeholder="owner/repository"
-              />
-            </label>
-            <label className="space-y-1 text-sm md:col-span-2">
-              Instructions (no keys or tokens)
-              <Textarea
-                rows={4}
-                maxLength={4000}
-                value={task.instructions}
-                onChange={(e) => setTask((t) => ({ ...t, instructions: e.target.value }))}
-                placeholder="Describe what to generate, edit, test or debug."
-              />
-            </label>
-            <div className="flex flex-wrap items-center gap-3 md:col-span-2">
-              <Button type="submit" disabled={busy}>
-                Hold task
-              </Button>
-              {notice?.area === "task" && (
-                <p role="status" className="text-sm text-muted-foreground">
-                  {notice.text}
-                </p>
-              )}
-            </div>
-          </form>
+          <Button asChild variant="outline">
+            <OmniInterfaceLink destination="code" label="Open in OMNI" />
+          </Button>
           <ul className="space-y-2">
             {snap.tasks.length === 0 && (
               <li className="text-sm text-muted-foreground">No tasks yet.</li>

@@ -38,11 +38,22 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-console-panel: var(--console-panel);
+  --color-console-raised: var(--console-raised);
+  --color-console-deep: var(--console-deep);
+  --color-console-sidebar: var(--console-sidebar);
+  --color-console-header: var(--console-header);
+  --color-console-hero: var(--console-hero);
+  --color-console-active: var(--console-active);
+  --shadow-console: var(--console-shadow);
+  --shadow-console-nav: var(--console-shadow-nav);
 }
 
 :root {
   --radius: 0.375rem;
   --obsidian: oklch(0.105 0.003 85);
+  --evolution-space-black: oklch(0.035 0.002 260);
+  --evolution-space-shade: radial-gradient(ellipse at 50% 45%, transparent 25%, oklch(0.035 0.002 260 / 75%) 100%);
   --background: oklch(0.105 0.003 85);
   --foreground: oklch(0.95 0.012 85);
   --card: oklch(0.16 0.004 85);
@@ -101,6 +112,15 @@
   --orb-highlight: oklch(0.95 0.03 260 / 16%);
   --orb-terminator: oklch(0.05 0.02 275 / 92%);
   --orb-starfield: radial-gradient(1px 1px at 12% 18%, oklch(0.9 0.02 260 / 55%), transparent 60%), radial-gradient(1px 1px at 78% 12%, oklch(0.9 0.02 260 / 45%), transparent 60%), radial-gradient(1.5px 1.5px at 64% 72%, oklch(0.85 0.05 280 / 40%), transparent 60%), radial-gradient(1px 1px at 28% 82%, oklch(0.9 0.02 260 / 40%), transparent 60%), radial-gradient(1px 1px at 90% 48%, oklch(0.9 0.02 260 / 35%), transparent 60%), radial-gradient(ellipse at 50% 0%, oklch(0.25 0.08 280 / 35%), transparent 60%);
+  --console-panel: oklch(0 0 0);
+  --console-raised: oklch(0.19 0 0);
+  --console-deep: oklch(0 0 0);
+  --console-sidebar: oklch(0 0 0);
+  --console-header: oklch(0 0 0);
+  --console-hero: oklch(0.07 0 0);
+  --console-active: oklch(0.76 0.135 86 / 10%);
+  --console-shadow: 0 18px 60px -32px oklch(0 0 0 / 90%), inset 0 1px 0 oklch(0.89 0.12 92 / 4%);
+  --console-shadow-nav: 0 0 22px -12px oklch(0.76 0.135 86 / 65%);
 }
 
 .omni-theme {
@@ -208,6 +228,20 @@
 .site-cosmos .starfield { height: 1500px; opacity: 0.65; }
 .site-cosmos::after { content: ""; position: absolute; inset: 0; background: var(--star-veil); }
 .site-shell { position: relative; isolation: isolate; }
+.evolution-space { position: fixed; inset: 0; z-index: -3; overflow: hidden; pointer-events: none; background: var(--evolution-space-black); }
+.evolution-space * { pointer-events: none; }
+.evolution-space-depth { position: absolute; inset: -3%; width: 106%; height: 106%; max-width: none; object-fit: cover; opacity: 0.16; filter: saturate(0.35); animation: evolutionSpaceDrift 110s ease-in-out infinite alternate; }
+.evolution-space-stars { position: absolute; inset: -2%; width: 104%; height: 104%; color: var(--ivory); fill: currentColor; animation: evolutionStarDrift 150s ease-in-out infinite alternate; }
+.evolution-space-shade { position: absolute; inset: 0; background: var(--evolution-space-shade); }
+.evolution-dashboard > .orbital-background { background: transparent; }
+.evolution-dashboard .orbital-nebula { opacity: 0.15; }
+.evolution-dashboard > .site-cosmos { opacity: 0.35; }
+.evolution-dashboard .ms-bg { background: transparent; }
+.evolution-dashboard .ms-camera { mask-image: radial-gradient(ellipse at 50% 60%, var(--foreground) 20%, transparent 76%); }
+@keyframes evolutionSpaceDrift { from { transform: translate(-0.5%, 0) scale(1); } to { transform: translate(0.5%, 0.6%) scale(1.025); } }
+@keyframes evolutionStarDrift { from { transform: translate(0, 0); } to { transform: translate(0.7%, 0.5%); } }
+@media (max-width: 767px) { .evolution-space-depth { opacity: 0.12; animation: none; } .evolution-space-stars { animation-duration: 180s; } }
+@media (prefers-reduced-motion: reduce) { .evolution-space-depth, .evolution-space-stars { animation: none; transform: none; } }
 .site-navigation { background: color-mix(in oklab, var(--background) 90%, transparent); backdrop-filter: blur(12px); }
 .brand-mark { width: 38px; height: 38px; color: var(--gold-light); }
 .nav-link { position: relative; padding: 28px 0; font-size: 12px; color: var(--muted-foreground); transition: color 180ms; }
@@ -307,4 +341,113 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .cosmic-hero-art { transform: none; }
+}
+
+/* Evolution interior: CyberLink Social live space background sits behind content. */
+.evolution-interior {
+  background: transparent;
+  isolation: isolate;
+}
+.omni-area.evolution-interior,
+.omni-area.evolution-interior:has(.omni-orb-dashboard) {
+  background: transparent;
+}
+.evolution-interior-space {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--evolution-space-black);
+}
+.evolution-interior-space > div {
+  z-index: 0;
+}
+.evolution-interior-space * { pointer-events: none; }
+.evolution-interior .page-orbit { display: none; }
+.evolution-interior-space::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in oklab, var(--evolution-space-black) 28%, transparent);
+}
+
+/* Owner-approved console: readable deep-space panels above the one shared live scene. */
+.owner-console { font-family: var(--font-sans); }
+.owner-console h1:not(.font-display), .owner-console h2:not(.font-display), .owner-console h3:not(.font-display) { font-family: var(--font-sans); letter-spacing: 0; }
+.owner-console .eyebrow { font-size: 0.64rem; }
+.owner-console button, .owner-console a { overflow-wrap: anywhere; }
+.owner-console-embedded .glass { background: color-mix(in oklab, var(--console-panel) 88%, transparent); }
+/* Shared private application theme. Body scope also themes portaled menus/dialogs;
+   the public landing keeps its original tokens, navigation and presentation. */
+body:has(.evolution-console-theme), .evolution-console-theme {
+  --background: var(--console-deep);
+  --foreground: oklch(0.98 0 0);
+  --card: var(--console-panel);
+  --card-foreground: var(--foreground);
+  --popover: var(--console-raised);
+  --popover-foreground: var(--foreground);
+  --gold: oklch(0.76 0.135 86);
+  --gold-light: oklch(0.89 0.12 92);
+  --primary: var(--gold);
+  --primary-foreground: var(--console-deep);
+  --secondary: var(--console-raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--console-raised);
+  --muted-foreground: oklch(0.74 0 0);
+  --accent: var(--console-active);
+  --accent-foreground: var(--gold-light);
+  --border: color-mix(in oklab, var(--gold) 22%, transparent);
+  --input: color-mix(in oklab, var(--gold) 35%, transparent);
+  --ring: var(--gold-light);
+  --gradient-glass: linear-gradient(var(--console-panel), var(--console-panel));
+  --shadow-panel: var(--console-shadow);
+  --orb-space: var(--console-deep);
+  --orb-blue: var(--gold-light);
+  --orb-violet: var(--gold);
+  --orb-glow-blue: color-mix(in oklab, var(--gold-light) 25%, transparent);
+  --orb-glow-violet: color-mix(in oklab, var(--gold) 22%, transparent);
+  --orb-glow-dim: color-mix(in oklab, var(--gold) 15%, transparent);
+  --orb-rim: color-mix(in oklab, var(--gold-light) 35%, transparent);
+}
+body:has(.evolution-console-theme) { background-color: var(--console-deep); background-image: none; }
+.evolution-console-theme .eyebrow { letter-spacing: 0; }
+.evolution-console-theme .cosmic-page-header { max-width: none; padding: 0 0 2rem; overflow: visible; }
+.evolution-console-theme .cosmic-page-header h1 { font-size: 2rem; line-height: 1.25; margin-top: 0.75rem; }
+.evolution-console-theme .cosmic-page-header h1 + div { margin-top: 1rem; font-size: 0.875rem; }
+.evolution-console-theme .cosmic-section { max-width: none; padding: 0 0 2rem; }
+.evolution-console-theme .cosmic-section > .grid { gap: 1.25rem; }
+.evolution-console-theme .glass {
+  background: color-mix(in oklab, var(--console-panel) 94%, transparent);
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  box-shadow: var(--console-shadow);
+}
+.evolution-console-theme .cosmic-section > .grid > .glass,
+.evolution-console-theme .cosmic-section > .grid > div > .glass,
+.evolution-console-theme .cosmic-section > .glass[role="tabpanel"],
+.evolution-console-theme .cosmic-section > .space-y-4 > .glass,
+.evolution-console-theme .cosmic-section > ol .glass {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--console-panel) 94%, transparent);
+  box-shadow: var(--console-shadow);
+}
+.evolution-console-theme .omni-area-header { margin: 0 0 1.5rem; max-width: none; padding: 0 0 1.25rem; }
+.evolution-console-theme .omni-area-header h1 { color: var(--gold-light); }
+.evolution-workspace-content { min-width: 0; }
+.evolution-workspace-content > .mx-auto { max-width: none; padding-inline: 0; }
+.evolution-console-theme .omni-support { border-radius: 0.5rem; background: var(--console-panel); border: 1px solid var(--border); padding: 1rem; }
+.evolution-console-theme :where(input, textarea, select, pre) { max-width: 100%; }
+.evolution-console-theme :where(h1, h2, h3, p, label) { overflow-wrap: anywhere; }
+@media (max-width: 639px) {
+  .evolution-console-theme .cosmic-page-header h1 { font-size: 1.75rem; }
+  .evolution-console-theme .cosmic-section > .grid > .glass { padding: 1rem; }
+  .evolution-console-theme .cosmic-section > .glass[role="tabpanel"] :is(td, th) { padding: 12px; }
+}
+@media (max-width: 639px) {
+  .owner-console .site-navigation { display: none; }
+  .owner-console table { font-size: 0.7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .owner-console *, .owner-console *::before, .owner-console *::after { scroll-behavior: auto !important; }
 }

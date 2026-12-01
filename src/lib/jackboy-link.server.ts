@@ -388,11 +388,11 @@ export function configuredJackboyConfiguration(): JackboyConfigurationConfig {
   return c;
 }
 
-export async function readCapped(response: Response): Promise<string> {
+export async function readCapped(response: Response, service = "Jackboy"): Promise<string> {
   const declared = Number(response.headers.get("content-length"));
   if (Number.isFinite(declared) && declared > MAX_REPLY_BYTES) {
     await response.body?.cancel().catch(() => {});
-    throw new JackboyLinkError("Jackboy response too large.", "too_large");
+    throw new JackboyLinkError(`${service} response too large.`, "too_large");
   }
   if (!response.body) return "";
   const reader = response.body.getReader();
@@ -404,7 +404,7 @@ export async function readCapped(response: Response): Promise<string> {
     length += value.byteLength;
     if (length > MAX_REPLY_BYTES) {
       await reader.cancel().catch(() => {});
-      throw new JackboyLinkError("Jackboy response too large.", "too_large");
+      throw new JackboyLinkError(`${service} response too large.`, "too_large");
     }
     chunks.push(value);
   }

@@ -358,6 +358,415 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_cloud_connections: {
+        Row: {
+          checked_at: string | null
+          created_at: string
+          detail: string | null
+          id: string
+          label: string
+          owner_id: string
+          provider: string
+          status: string
+        }
+        Insert: {
+          checked_at?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          label: string
+          owner_id?: string
+          provider: string
+          status?: string
+        }
+        Update: {
+          checked_at?: string | null
+          created_at?: string
+          detail?: string | null
+          id?: string
+          label?: string
+          owner_id?: string
+          provider?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      evolution_directory: {
+        Row: {
+          cloud_connection_id: string | null
+          created_at: string
+          github_repo_id: number | null
+          id: string
+          lovable_project_id: string | null
+          name: string
+          notes: string
+          owner_id: string
+          updated_at: string
+          website_checked_at: string | null
+          website_status: number | null
+          website_url: string | null
+        }
+        Insert: {
+          cloud_connection_id?: string | null
+          created_at?: string
+          github_repo_id?: number | null
+          id?: string
+          lovable_project_id?: string | null
+          name: string
+          notes?: string
+          owner_id?: string
+          updated_at?: string
+          website_checked_at?: string | null
+          website_status?: number | null
+          website_url?: string | null
+        }
+        Update: {
+          cloud_connection_id?: string | null
+          created_at?: string
+          github_repo_id?: number | null
+          id?: string
+          lovable_project_id?: string | null
+          name?: string
+          notes?: string
+          owner_id?: string
+          updated_at?: string
+          website_checked_at?: string | null
+          website_status?: number | null
+          website_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_directory_cloud_connection_id_fkey"
+            columns: ["cloud_connection_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_cloud_connections"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      evolution_github_repos: {
+        Row: {
+          archived: boolean
+          default_branch: string | null
+          first_seen_at: string
+          full_name: string
+          github_repo_id: number
+          html_url: string
+          id: string
+          last_seen_at: string
+          owner_id: string
+          owner_login: string
+          private: boolean
+          pushed_at: string | null
+          size_kb: number | null
+        }
+        Insert: {
+          archived?: boolean
+          default_branch?: string | null
+          first_seen_at?: string
+          full_name: string
+          github_repo_id: number
+          html_url: string
+          id?: string
+          last_seen_at?: string
+          owner_id: string
+          owner_login: string
+          private: boolean
+          pushed_at?: string | null
+          size_kb?: number | null
+        }
+        Update: {
+          archived?: boolean
+          default_branch?: string | null
+          first_seen_at?: string
+          full_name?: string
+          github_repo_id?: number
+          html_url?: string
+          id?: string
+          last_seen_at?: string
+          owner_id?: string
+          owner_login?: string
+          private?: boolean
+          pushed_at?: string | null
+          size_kb?: number | null
+        }
+        Relationships: []
+      }
+      evolution_github_sync_runs: {
+        Row: {
+          error: string | null
+          finished_at: string | null
+          id: string
+          owner_id: string
+          pages: number
+          repos_seen: number
+          sources: string[]
+          started_at: string
+          status: string
+        }
+        Insert: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          owner_id: string
+          pages?: number
+          repos_seen?: number
+          sources?: string[]
+          started_at?: string
+          status: string
+        }
+        Update: {
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          owner_id?: string
+          pages?: number
+          repos_seen?: number
+          sources?: string[]
+          started_at?: string
+          status?: string
+        }
+        Relationships: []
+      }
+      evolution_project_configs: {
+        Row: {
+          branch: string
+          build_command: string
+          created_at: string
+          id: string
+          output_directory: string
+          owner_id: string
+          project_id: string
+          revision: number
+          source_url: string
+        }
+        Insert: {
+          branch?: string
+          build_command?: string
+          created_at?: string
+          id?: string
+          output_directory?: string
+          owner_id: string
+          project_id: string
+          revision: number
+          source_url?: string
+        }
+        Update: {
+          branch?: string
+          build_command?: string
+          created_at?: string
+          id?: string
+          output_directory?: string
+          owner_id?: string
+          project_id?: string
+          revision?: number
+          source_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_project_configs_project_id_owner_id_fkey"
+            columns: ["project_id", "owner_id"]
+            isOneToOne: false
+            referencedRelation: "beta_projects"
+            referencedColumns: ["id", "owner_id"]
+          },
+        ]
+      }
+      evolution_settings: {
+        Row: {
+          clone_all_opt_in: boolean
+          github_orgs: string[]
+          id: string
+          owner_id: string
+          updated_at: string
+        }
+        Insert: {
+          clone_all_opt_in?: boolean
+          github_orgs?: string[]
+          id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Update: {
+          clone_all_opt_in?: boolean
+          github_orgs?: string[]
+          id?: string
+          owner_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      evolution_treasury_accounts: {
+        Row: {
+          created_at: string
+          daily_limit_units: number
+          id: string
+          name: string
+          owner_id: string
+          per_transfer_limit_units: number
+          request_id: string
+          status: string
+          verified_at: string | null
+        }
+        Insert: {
+          created_at?: string
+          daily_limit_units: number
+          id?: string
+          name: string
+          owner_id: string
+          per_transfer_limit_units: number
+          request_id: string
+          status?: string
+          verified_at?: string | null
+        }
+        Update: {
+          created_at?: string
+          daily_limit_units?: number
+          id?: string
+          name?: string
+          owner_id?: string
+          per_transfer_limit_units?: number
+          request_id?: string
+          status?: string
+          verified_at?: string | null
+        }
+        Relationships: []
+      }
+      evolution_treasury_audit: {
+        Row: {
+          account_id: string | null
+          action: string
+          created_at: string
+          detail: Json
+          id: number
+          journal_id: string | null
+          owner_id: string
+        }
+        Insert: {
+          account_id?: string | null
+          action: string
+          created_at?: string
+          detail?: Json
+          id?: never
+          journal_id?: string | null
+          owner_id: string
+        }
+        Update: {
+          account_id?: string | null
+          action?: string
+          created_at?: string
+          detail?: Json
+          id?: never
+          journal_id?: string | null
+          owner_id?: string
+        }
+        Relationships: []
+      }
+      evolution_treasury_entries: {
+        Row: {
+          account_id: string | null
+          created_at: string
+          entry_role: string
+          id: number
+          journal_id: string
+          owner_id: string
+          signed_units: number
+        }
+        Insert: {
+          account_id?: string | null
+          created_at?: string
+          entry_role: string
+          id?: never
+          journal_id: string
+          owner_id: string
+          signed_units: number
+        }
+        Update: {
+          account_id?: string | null
+          created_at?: string
+          entry_role?: string
+          id?: never
+          journal_id?: string
+          owner_id?: string
+          signed_units?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_treasury_entries_account_id_fkey"
+            columns: ["account_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_treasury_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evolution_treasury_entries_journal_id_fkey"
+            columns: ["journal_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_treasury_journals"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      evolution_treasury_journals: {
+        Row: {
+          amount_units: number
+          created_at: string
+          destination_account_id: string | null
+          expires_at: string
+          id: string
+          kind: string
+          note: string
+          owner_id: string
+          posted_at: string | null
+          request_id: string
+          source_account_id: string | null
+          status: string
+        }
+        Insert: {
+          amount_units: number
+          created_at?: string
+          destination_account_id?: string | null
+          expires_at?: string
+          id?: string
+          kind: string
+          note?: string
+          owner_id: string
+          posted_at?: string | null
+          request_id: string
+          source_account_id?: string | null
+          status?: string
+        }
+        Update: {
+          amount_units?: number
+          created_at?: string
+          destination_account_id?: string | null
+          expires_at?: string
+          id?: string
+          kind?: string
+          note?: string
+          owner_id?: string
+          posted_at?: string | null
+          request_id?: string
+          source_account_id?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_treasury_journals_destination_account_id_fkey"
+            columns: ["destination_account_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_treasury_accounts"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "evolution_treasury_journals_source_account_id_fkey"
+            columns: ["source_account_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_treasury_accounts"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       forge_creator_versions: {
         Row: {
           asset_id: string | null
@@ -954,6 +1363,121 @@ export type Database = {
           trigger?: string
         }
         Relationships: []
+      }
+      neuro_components: {
+        Row: {
+          active_revision: number
+          autonomy_enabled: boolean
+          created_at: string
+          id: string
+          integration_status: string
+          name: string
+          owner_id: string
+          pathway_key: string
+        }
+        Insert: {
+          active_revision?: number
+          autonomy_enabled?: boolean
+          created_at?: string
+          id?: string
+          integration_status?: string
+          name: string
+          owner_id: string
+          pathway_key: string
+        }
+        Update: {
+          active_revision?: number
+          autonomy_enabled?: boolean
+          created_at?: string
+          id?: string
+          integration_status?: string
+          name?: string
+          owner_id?: string
+          pathway_key?: string
+        }
+        Relationships: []
+      }
+      neuro_reviews: {
+        Row: {
+          action: string
+          component_id: string
+          created_at: string
+          id: string
+          note: string
+          owner_id: string
+          previous_revision: number
+          revision: number
+        }
+        Insert: {
+          action: string
+          component_id: string
+          created_at?: string
+          id?: string
+          note: string
+          owner_id: string
+          previous_revision: number
+          revision: number
+        }
+        Update: {
+          action?: string
+          component_id?: string
+          created_at?: string
+          id?: string
+          note?: string
+          owner_id?: string
+          previous_revision?: number
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "neuro_reviews_owner_id_component_id_fkey"
+            columns: ["owner_id", "component_id"]
+            isOneToOne: false
+            referencedRelation: "neuro_components"
+            referencedColumns: ["owner_id", "id"]
+          },
+        ]
+      }
+      neuro_revisions: {
+        Row: {
+          base_revision: number
+          component_id: string
+          created_at: string
+          digest: string
+          id: string
+          owner_id: string
+          profile: Json
+          revision: number
+        }
+        Insert: {
+          base_revision: number
+          component_id: string
+          created_at?: string
+          digest: string
+          id?: string
+          owner_id: string
+          profile: Json
+          revision: number
+        }
+        Update: {
+          base_revision?: number
+          component_id?: string
+          created_at?: string
+          digest?: string
+          id?: string
+          owner_id?: string
+          profile?: Json
+          revision?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "neuro_revisions_owner_id_component_id_fkey"
+            columns: ["owner_id", "component_id"]
+            isOneToOne: false
+            referencedRelation: "neuro_components"
+            referencedColumns: ["owner_id", "id"]
+          },
+        ]
       }
       omni_agent_jobs: {
         Row: {
@@ -3885,6 +4409,78 @@ export type Database = {
         Returns: string
       }
       decline_invitation: { Args: { _token_hash: string }; Returns: undefined }
+      evolution_config_save: {
+        Args: {
+          _branch: string
+          _command: string
+          _expected_revision: number
+          _output: string
+          _project: string
+          _source: string
+        }
+        Returns: {
+          branch: string
+          build_command: string
+          created_at: string
+          id: string
+          output_directory: string
+          owner_id: string
+          project_id: string
+          revision: number
+          source_url: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "evolution_project_configs"
+          isOneToOne: true
+          isSetofReturn: false
+        }
+      }
+      evolution_project_create: {
+        Args: { _brief: string; _name: string }
+        Returns: string
+      }
+      evolution_treasury_cancel_journal: {
+        Args: { _journal_id: string }
+        Returns: Json
+      }
+      evolution_treasury_create_account: {
+        Args: {
+          _daily_limit: number
+          _name: string
+          _per_transfer_limit: number
+          _request_id: string
+        }
+        Returns: Json
+      }
+      evolution_treasury_post_journal: {
+        Args: { _amount_confirmation: number; _journal_id: string }
+        Returns: Json
+      }
+      evolution_treasury_prepare_journal: {
+        Args: {
+          _amount: number
+          _destination: string
+          _kind: string
+          _note: string
+          _request_id: string
+          _source: string
+        }
+        Returns: Json
+      }
+      evolution_treasury_read_snapshot: { Args: never; Returns: Json }
+      evolution_treasury_set_limits: {
+        Args: {
+          _account_id: string
+          _daily_limit: number
+          _per_transfer_limit: number
+        }
+        Returns: Json
+      }
+      evolution_treasury_verify_recipient: {
+        Args: { _account_id: string; _expected_name: string }
+        Returns: Json
+      }
       forge_release_transition: {
         Args: {
           _action: string
@@ -4096,6 +4692,22 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      neuro_change: {
+        Args: {
+          p_action: string
+          p_component: string
+          p_expected: number
+          p_note: string
+          p_profile: Json
+          p_target: number
+        }
+        Returns: number
+      }
+      neuro_register: {
+        Args: { p_key: string; p_name: string }
+        Returns: string
+      }
+      neuro_register_ecosystem: { Args: never; Returns: number }
       omni_api_key_create: {
         Args: {
           _days: number

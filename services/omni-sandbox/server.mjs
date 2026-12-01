@@ -14,6 +14,7 @@ import { trackReplayEvidence } from "./health-evidence.mjs";
 import { launchWorkspaceJob } from "./workspace-command.mjs";
 
 export const CONTRACT = "omni.workspace/v1";
+const SUPERVISE_INTERVAL_MS = 250;
 export const PATH = "/api/public/omni/workspace";
 const VERSION = "0.1.0";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,15 +27,51 @@ const int = (v, d, min, max) => {
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
 };
 
-export function loadConfig(env = process.env) {
+function routeSecret(env) {
+  const file =
+    env.OMNI_SANDBOX_HMAC_SECRET_FILE ??
+    (env.CREDENTIALS_DIRECTORY ? path.join(env.CREDENTIALS_DIRECTORY, "omni_hmac_secret") : "");
+  if (!file) return env.OMNI_SANDBOX_HMAC_SECRET ?? "";
+  try {
+    const info = fs.lstatSync(file);
+    if (!info.isFile() || info.isSymbolicLink())
+      throw new Error("Credential path is not a regular file.");
+    const value = fs.readFileSync(file, "utf8").trim();
+    if (value.length < 32) throw new Error("Credential is too short.");
+    return value;
+  } catch (error) {
+    throw new Error("OMNI route credential file is unavailable or invalid.", { cause: error });
+  }
+}
+
+const MAX_ID = 2 ** 31 - 2;
+
+/**
+ * Session workers' primary GID base. There is deliberately no default and it is never derived
+ * from the UID base: a worker's GID need not equal its UID (e.g. UID 993 / GID 979). Callers whose
+ * workers are real accounts pass the account's primary GID as `gidBase`; otherwise
+ * OMNI_SANDBOX_GID_BASE must be set to a positive integer.
+ */
+function workerGidBase(env, gidBase, maxSessions) {
+  const raw = gidBase ?? env.OMNI_SANDBOX_GID_BASE;
+  const value = typeof raw === "string" && /^[1-9][0-9]*$/.test(raw.trim()) ? Number(raw) : raw;
+  if (!Number.isSafeInteger(value) || value < 1 || value + maxSessions > MAX_ID)
+    throw new Error(
+      "OMNI_SANDBOX_GID_BASE must be set to the session workers' real primary GID base (a positive integer); it is never derived from the UID.",
+    );
+  return value;
+}
+
+export function loadConfig(env = process.env, { gidBase } = {}) {
+  const uidBase = int(env.OMNI_SANDBOX_UID_BASE, 20000, 1000, 60000);
   const c = {
     port: int(env.PORT, 8080, 1, 65535),
     clientId: env.OMNI_SANDBOX_CLIENT_ID ?? "",
-    secret: env.OMNI_SANDBOX_HMAC_SECRET ?? "",
+    secret: routeSecret(env),
     projectId: env.OMNI_SANDBOX_PROJECT_ID ?? "omni",
     root: env.OMNI_SANDBOX_ROOT ?? "/sandbox",
     cgroupParent: env.OMNI_SANDBOX_CGROUP_PARENT ?? "",
-    uidBase: int(env.OMNI_SANDBOX_UID_BASE, 20000, 1000, 60000),
+    uidBase,
     limits: {
       commandTimeoutSec: int(env.OMNI_SANDBOX_COMMAND_TIMEOUT_SEC, 60, 1, 300),
       cpuSec: int(env.OMNI_SANDBOX_CPU_SEC, 60, 1, 300),
@@ -73,6 +110,7 @@ export function loadConfig(env = process.env) {
     throw new Error("OMNI_SANDBOX_CLIENT_ID is missing or invalid.");
   if (c.secret.length < 32)
     throw new Error("OMNI_SANDBOX_HMAC_SECRET must be at least 32 characters.");
+  c.gidBase = workerGidBase(env, gidBase, c.limits.maxSessions);
   return c;
 }
 
@@ -148,8 +186,28 @@ export function createCommandClaims(database) {
 
 // ---------------------------------------------------------------- isolation
 
-/** argv that runs `bash -c "$OMNI_CMD"` as `uid` with limits and, when possible, no network. */
-function sandboxArgv(c, uid, net) {
+/** setpriv prefix for the worker's real UID and primary GID; the GID is never derived from the UID. */
+export function sandboxPrivilegeDrop(uid, gid) {
+  if (!Number.isSafeInteger(uid) || uid < 1 || !Number.isSafeInteger(gid) || gid < 1)
+    throw new Error("Invalid sandbox worker identity.");
+  return [
+    "setpriv",
+    `--reuid=${uid}`,
+    `--regid=${gid}`,
+    "--clear-groups",
+    "--inh-caps=-all",
+    "--ambient-caps=-all",
+    "--bounding-set=-all",
+    "--no-new-privs",
+    "--",
+  ];
+}
+
+/** argv that runs `bash -c "$OMNI_CMD"` as `uid`:`gid` with limits and, when possible, no network. */
+export function sandboxArgv(c, uid, gid, net) {
+  const drop = sandboxPrivilegeDrop(uid, gid);
+  if (process.getuid?.() !== 0 && (uid !== process.getuid?.() || gid !== process.getgid?.()))
+    throw new Error("An unprivileged sandbox cannot select a different host UID or GID.");
   const L = c.limits;
   const ulimits = `ulimit -t ${L.cpuSec} -v ${L.memoryMb * 1024} -u ${L.maxProcesses} -f ${L.fileSizeMb * 1024} -n 256 -c 0`;
   const inner = [
@@ -158,17 +216,6 @@ function sandboxArgv(c, uid, net) {
     "--norc",
     "-c",
     `${ulimits} && exec /bin/bash --noprofile --norc -c "$OMNI_CMD"`,
-  ];
-  const drop = [
-    "setpriv",
-    `--reuid=${uid}`,
-    `--regid=${uid}`,
-    "--clear-groups",
-    "--inh-caps=-all",
-    "--ambient-caps=-all",
-    "--bounding-set=-all",
-    "--no-new-privs",
-    "--",
   ];
   return net === "isolated"
     ? [...drop, "unshare", "--user", "--map-current-user", "--net", "--", ...inner]
@@ -188,8 +235,8 @@ function sandboxEnv(home, command) {
 /** Probe once at boot: can we cut the network for an unprivileged child? */
 export function detectNetwork(c) {
   const dir = fs.mkdtempSync("/tmp/omni-probe-");
-  fs.chownSync(dir, c.uidBase, c.uidBase);
-  const [cmd, ...args] = sandboxArgv(c, c.uidBase, "isolated");
+  fs.chownSync(dir, c.uidBase, c.gidBase);
+  const [cmd, ...args] = sandboxArgv(c, c.uidBase, c.gidBase, "isolated");
   const r = spawnSync(cmd, args, { env: sandboxEnv(dir, "true"), cwd: dir, timeout: 5000 });
   fs.rmSync(dir, { recursive: true, force: true });
   return r.status === 0 ? "isolated" : "open";
@@ -208,13 +255,14 @@ function probe(c, net) {
     };
   const dir = fs.mkdtempSync("/tmp/omni-probe-");
   const uid = c.uidBase;
-  fs.chownSync(dir, uid, uid);
+  const gid = c.gidBase;
+  fs.chownSync(dir, uid, gid);
   const script =
     'id -u; timeout 2 bash -c "exec 3<>/dev/tcp/1.1.1.1/443" 2>/dev/null && echo NET_OPEN || echo NET_BLOCKED; ' +
     'env | cut -d= -f1 | grep -v "^OMNI_CMD$" | grep -v "^PWD$" | grep -v "^SHLVL$" | grep -v "^_$" | sort | tr "\\n" ","; ' +
     'printf "\\n"; ulimit -t; ulimit -v; ulimit -u; ulimit -f; ulimit -n; ' +
     'for ns in user net pid mnt; do readlink "/proc/self/ns/$ns" || exit 1; done';
-  const [cmd, ...args] = sandboxArgv(c, uid, net);
+  const [cmd, ...args] = sandboxArgv(c, uid, gid, net);
   const r = spawnSync(cmd, args, {
     env: sandboxEnv(dir, script),
     cwd: dir,
@@ -269,6 +317,9 @@ function probe(c, net) {
 
 export function createSandbox(c, opts = {}) {
   const net = opts.network ?? detectNetwork(c);
+  // Staging Steps 3–5: only a wired admission gate with execution explicitly enabled opens the
+  // command path, and then only for a few actions. Everything else stays quarantined.
+  const gated = opts.admission?.executionEnabled === true;
   const sessions = new Map();
   const status = {
     providers: {},
@@ -405,6 +456,7 @@ export function createSandbox(c, opts = {}) {
         jobId: job.id,
         work: s.work,
         uid: s.uid,
+        gid: s.gid,
         limits: c.limits,
         command,
       },
@@ -416,8 +468,27 @@ export function createSandbox(c, opts = {}) {
           .run(Date.now(), job.id);
         if (updated.changes !== 1) throw new Error("Workspace termination could not be recorded.");
       },
+      ...(opts.startCommand ? [opts.startCommand] : []),
     );
   }
+
+  // Running gated jobs stop as soon as Stop is engaged or unverified, or their lease lapses.
+  const supervisor = gated
+    ? setInterval(() => {
+        for (const s of sessions.values())
+          for (const job of s.jobs.values()) {
+            if (job.state !== "running" || typeof job.supervise !== "function") continue;
+            const reason = job.supervise();
+            if (!reason) continue;
+            job.supervise = null;
+            job.events.push({ stream: "system", text: `Stopped: ${reason}.` });
+            void killJob(job, reason).catch((error) =>
+              console.error("Workspace termination was not confirmed:", error.message),
+            );
+          }
+      }, SUPERVISE_INTERVAL_MS)
+    : null;
+  supervisor?.unref();
 
   // -------------------------------------------------------------- git
 
@@ -494,7 +565,7 @@ export function createSandbox(c, opts = {}) {
       const head = await git(s.mirror, ["rev-parse", "HEAD"]);
       fs.rmSync(s.work, { recursive: true, force: true });
       spawnSync("cp", ["-a", s.mirror, s.work]);
-      spawnSync("chown", ["-R", `${s.uid}:${s.uid}`, s.work]);
+      spawnSync("chown", ["-R", `${s.uid}:${s.gid}`, s.work]);
       s.repo = { fullName: repository, ref, commit: head.out.trim() };
       step(
         `Checked out ${repository}@${ref}`,
@@ -523,7 +594,7 @@ export function createSandbox(c, opts = {}) {
     // Diff is computed as the session user, inside the sandbox; the patch is untrusted data.
     const script =
       "git add -A >/dev/null 2>&1; git -c core.hooksPath=/dev/null diff --cached --binary HEAD";
-    const [cmd, ...args] = sandboxArgv(c, s.uid, net);
+    const [cmd, ...args] = sandboxArgv(c, s.uid, s.gid, net);
     const r = spawnSync(cmd, args, {
       cwd: s.work,
       env: sandboxEnv(s.dir, script),
@@ -811,14 +882,42 @@ export function createSandbox(c, opts = {}) {
     return { job: { status: st, cursor: job.cursor }, steps };
   }
 
+  const gatedActions = gated ? ["session.start", "command.run", "step.decide", "events.poll"] : [];
   async function handle(action, b) {
-    if (!["health.check", "job.stop", "agent.stop", "session.end"].includes(action)) {
+    if (
+      !["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)
+    ) {
       throw new Refusal(
         "Workspace execution is disabled: filesystem/PID isolation, descendant cancellation and durable replay protection are not verified.",
       );
     }
     switch (action) {
       case "health.check": {
+        if (opts.healthProbe) {
+          const report = await opts.healthProbe();
+          return {
+            health: {
+              service: "omni-sandbox",
+              version: VERSION,
+              isolation: report.isolation,
+              evidence: { ...report.evidence, replay: replayHealth() },
+              limits: c.limits,
+              providers: ["openai", "anthropic"].map((id) => ({
+                id,
+                ...(status.providers[id] ?? {
+                  configured: false,
+                  verified: false,
+                  model: null,
+                  pricing: false,
+                  checkedAt: null,
+                }),
+              })),
+              github: status.github,
+              autonomy: "off",
+              merge: "never",
+            },
+          };
+        }
         const pr = probe(c, net);
         return {
           health: {
@@ -874,17 +973,19 @@ export function createSandbox(c, opts = {}) {
           const slot = slotFree();
           if (!slot) throw new Refusal(`At most ${c.limits.maxSessions} sessions at once.`);
           const uid = c.uidBase + slot;
+          const gid = c.gidBase + slot;
           const dir = path.join(c.root, b.sessionId);
           fs.mkdirSync(dir, { mode: 0o700 });
           const work = path.join(dir, "work");
           fs.mkdirSync(work, { mode: 0o700 });
-          spawnSync("chown", ["-R", `${uid}:${uid}`, dir]);
+          spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);
           const provider = ["openai", "anthropic"].includes(b.provider) ? b.provider : "none";
           s = {
             id: b.sessionId,
             ownerId: b.ownerId,
             slot,
             uid,
+            gid,
             dir,
             work,
             mirror: path.join(c.root, ".mirrors", b.sessionId),
@@ -916,10 +1017,13 @@ export function createSandbox(c, opts = {}) {
         const s = getSession(b.sessionId);
         const command = String(b.command ?? "").slice(0, 2000);
         if (!command.trim()) throw new Refusal("Empty command.");
+        const repository = String(b.repository ?? "");
+        if (gated && !REPO.test(repository))
+          throw new Refusal("A target repository (owner/name) is required.");
         const job = newJob(s, b.jobId, "command");
         if (job.state === "queued") {
           // Never runs on arrival: the owner approves each command (autonomy is ignored).
-          job.pending = { kind: "command", command };
+          job.pending = { kind: "command", command, repository };
           job.steps.push({
             id: "cmd",
             kind: "command",
@@ -949,9 +1053,24 @@ export function createSandbox(c, opts = {}) {
         const job = boundDecision(c.projectId, s, b);
         const want = job.pending.kind === "pr" ? "pr" : "cmd";
         if (b.stepId !== want) throw new Refusal("That step is not waiting.");
-        // Do not consume an approval until a real supervisor can accept it.
-        if (b.approve && job.pending.kind === "command")
-          throw new Refusal("The isolated workspace command supervisor is unavailable.");
+        // Do not consume an approval until a real supervisor can accept it, and never before the
+        // staging admission gate (Stop, lease, allowlist, owner approval, spend caps) passes.
+        let admitted;
+        if (b.approve && job.pending.kind === "command") {
+          if (!gated)
+            throw new Refusal("The isolated workspace command supervisor is unavailable.");
+          admitted = opts.admission.admit({
+            jobId: job.id,
+            ownerId: s.ownerId,
+            sessionId: s.id,
+            repository: job.pending.repository,
+            command: job.pending.command,
+          });
+          if (!admitted.ok)
+            throw new Refusal(
+              `Staging admission refused: ${admitted.reason}. Nothing was started.`,
+            );
+        }
         if (
           b.approve &&
           job.pending.kind === "command" &&
@@ -985,6 +1104,7 @@ export function createSandbox(c, opts = {}) {
         else {
           const { command } = job.pending;
           job.pending = null;
+          job.supervise = admitted?.supervise;
           run(s, job, command);
         }
         return jobReply(job);
@@ -1131,6 +1251,7 @@ export function createSandbox(c, opts = {}) {
     verifyProviders,
     close: async () => {
       clearInterval(reaper);
+      clearInterval(supervisor);
       server.close();
       const results = await Promise.allSettled(
         [...sessions.values()].map((s) => endSession(s, "shutdown")),
@@ -1155,13 +1276,19 @@ export function createSandbox(c, opts = {}) {
 class Refusal extends Error {}
 
 if (import.meta.url === `file://${process.argv[1]}`) {
+  let c;
+  try {
+    c = loadConfig();
+  } catch (error) {
+    console.error(`omni-sandbox refused to start: ${error.message}`);
+    process.exit(1);
+  }
   if (process.getuid?.() !== 0) {
     console.error(
       "omni-sandbox must start as root so it can drop each command to an unprivileged per-session user.",
     );
     process.exit(1);
   }
-  const c = loadConfig();
   const sb = createSandbox(c);
   await sb.ready;
   console.log(

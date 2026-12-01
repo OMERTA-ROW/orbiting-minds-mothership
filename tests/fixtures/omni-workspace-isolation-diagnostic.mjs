@@ -11,11 +11,13 @@ import { startWorkspaceCommand } from "../../services/omni-sandbox/supervisor.mj
 import { launchWorkspaceJob } from "../../services/omni-sandbox/workspace-command.mjs";
 
 const uid = process.getuid?.();
+const gid = process.getgid?.();
 const parent = delegatedCgroupRoot(process.env.OMNI_WORKSPACE_TEST_CGROUP);
 if (
   process.platform !== "linux" ||
   !uid ||
   uid < 1000 ||
+  !gid ||
   path.basename(parent) !== "omni-workspace-diagnostic" ||
   !parent.startsWith("/sys/fs/cgroup/")
 ) {
@@ -28,7 +30,7 @@ async function start(t, command) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "omni-workspace-evidence-"));
   let control;
   try {
-    control = await startWorkspaceCommand({ parent, jobId, work: dir, uid, limits, command });
+    control = await startWorkspaceCommand({ parent, jobId, work: dir, uid, gid, limits, command });
   } catch (error) {
     // The supervisor reports uncertain startup cleanup explicitly; preserve the workspace.
     if (!(error instanceof AggregateError)) await fs.rm(dir, { recursive: true, force: true });
@@ -68,7 +70,7 @@ test(
     const command = [
       "id -u",
       "for n in pid mnt net; do readlink /proc/self/ns/$n; done",
-      'awk \'$2 == "/usr" && $4 ~ /(^|,)ro(,|$)/ { print "READ_ONLY_USR" }\' /proc/mounts',
+      'while read -r dev mp fs opts rest; do if [[ "$mp" == "/usr" && ",$opts," =~ ,ro, ]]; then echo READ_ONLY_USR; fi; done < /proc/mounts',
       "test ! -e /etc && echo NO_HOST_ETC",
       `python3 -c "import socket; s=socket.socket(); s.settimeout(.5); print('LOOPBACK_BLOCKED' if s.connect_ex(('127.0.0.1',${port})) else 'LOOPBACK_OPEN')"`,
     ].join("; ");
@@ -146,6 +148,7 @@ test(
         jobId: randomUUID(),
         work: dir,
         uid,
+        gid,
         command,
         limits: { ...limits, outputCapBytes: 4096, commandTimeoutSec: 5 },
       };

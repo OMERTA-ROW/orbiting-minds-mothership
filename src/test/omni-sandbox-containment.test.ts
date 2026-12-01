@@ -17,6 +17,9 @@ const cfg = {
   clientId: "mothership-test",
   secret: SECRET,
   projectId: "omni",
+  cfAccessClientId: "test.access",
+  cfAccessClientSecret: "test-access-secret",
+  enabled: true,
 };
 let dir = "";
 

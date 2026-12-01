@@ -1,6 +1,7 @@
 [Unit]
 Description=OMNI quarantined workspace worker %i
-After=local-fs.target
+After=local-fs.target apparmor.service
+Requires=apparmor.service
 
 [Service]
 Type=simple
@@ -8,10 +9,11 @@ User=omni-worker-%i
 Group=omni-worker-%i
 Slice=omni-workspace.slice
 Delegate=yes
-WorkingDirectory=/opt/omni-workspace
-ExecStart=/usr/bin/node services/omni-sandbox/host-service.mjs
+WorkingDirectory=/opt/omni-workspace-current
+ExecStart=/usr/bin/node /opt/omni-workspace-current/services/omni-sandbox/host-service.mjs
 EnvironmentFile=/etc/omni-workspace/worker-%i.env
 Environment=OMNI_SANDBOX_ROOT=/var/lib/omni-workspace-%i
+LoadCredential=omni_hmac_secret:/etc/omni-workspace/credentials/workspace-route-hmac
 StateDirectory=omni-workspace-%i
 StateDirectoryMode=0700
 UMask=0077
@@ -21,20 +23,28 @@ AmbientCapabilities=
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ProtectKernelTunables=yes
+PrivateDevices=yes
 ProtectKernelModules=yes
-ProtectKernelLogs=yes
 ProtectClock=yes
+# The service must administer only its delegated cgroup subtree. The job
+# Bubblewrap view does not mount the host cgroup filesystem.
 ProtectControlGroups=no
 RestrictNamespaces=user mnt pid net ipc uts
 RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
-TasksMax=256
-MemoryMax=1G
+IPAddressDeny=any
+IPAddressAllow=localhost
+AppArmorProfile=omni-workspace-host
+TasksMax=128
+LimitNPROC=128
+LimitNOFILE=8192
+MemoryHigh=320M
+MemoryMax=384M
 MemorySwapMax=0
-CPUQuota=100%
+CPUQuota=80%
+OOMPolicy=stop
 KillMode=control-group
 TimeoutStopSec=10s
 SendSIGKILL=yes
@@ -42,3 +52,4 @@ Restart=no
 
 [Install]
 WantedBy=multi-user.target
+

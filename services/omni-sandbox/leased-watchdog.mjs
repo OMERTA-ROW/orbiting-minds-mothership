@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import path from "node:path";
 import { renewableSessionAuthority } from "./worker-authority.mjs";
 import { signWorkerRecord, verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
 import { workerSocketServer } from "./worker-socket.mjs";
@@ -6,6 +7,18 @@ import { watchSystemdWorker } from "./systemd-worker.mjs";
 
 const SESSION_CONTRACT = "omni.workspace-session/v1";
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function verifyWorkspaceRemoved(workspacePath, inspect = fs.lstatSync) {
+  if (typeof workspacePath !== "string" || !path.isAbsolute(workspacePath))
+    throw new Error("An absolute workspace path is required for cleanup verification.");
+  try {
+    inspect(workspacePath);
+  } catch (error) {
+    if (error?.code === "ENOENT") return true;
+    throw new Error("Workspace removal could not be independently confirmed.", { cause: error });
+  }
+  throw new Error("Workspace remains after worker cleanup.");
+}
 
 export function verifyWatchRequest(secret, envelope, workerId, expectedBinding) {
   const binding = envelope?.record;
@@ -65,11 +78,10 @@ export function createLeasedWatchHandler(
         : ["leaseId", "workerId", "ownerId", "projectId", "sessionId", "jobId"]
       ).map((key) => [key, record[key]]),
     );
-    const sessionBinding = session
-      ? { ...bindingIdentity, contract: SESSION_CONTRACT }
-      : undefined;
+    const sessionBinding = session ? { ...bindingIdentity, contract: SESSION_CONTRACT } : undefined;
     const cleanupSession = async () => {
       await watchWorker({ ...config, binding: bindingIdentity, recover: true });
+      verifyWorkspaceRemoved(config.workspacePath);
       const cleanup = {
         ...sessionBinding,
         kind: "session_cleanup",
