@@ -535,8 +535,8 @@ jobs:
             echo 'AppArmor: 0 ALLOWED/DENIED events in the worker job'
           }
           require_no_worker_apparmor_events
-          # Exercise the real session path separately: its existing replay-health probe reads
-          # /etc/machine-id, which the host profile intentionally refuses.
+          # Exercise the real session path separately, retaining the same pinned host-service
+          # read denials as the smoke phase below.
           SESSION_AUDIT_CURSOR="$(
             sudo journalctl -k -n 0 --show-cursor --no-pager |
               sed -n 's/^-- cursor: //p'
@@ -554,7 +554,7 @@ jobs:
               grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
           )"
           unexpected_session_events="$(
-            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="/etc/machine-id" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
+            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
               <<<"$session_events" | grep . || true
           )"
           if [ -n "$unexpected_session_events" ]; then
