@@ -36,11 +36,11 @@ test("atomic activation embeds exactly the reviewed platform allowlist", () => {
     assert.match(signature, /^(auth|graphql_public)\.[a-z_]+\([^';]*\)$/);
 });
 
-test("Mothership controls RPC selects omni_controls without a public-schema fallback", async () => {
+test("Mothership controls reader calls only the authenticated edge endpoint", async () => {
   const requests = [];
   const read = mothershipControlsReader({
     baseUrl: "https://mothership.invalid",
-    readOnlyKey: "fixture-only-reader-key-not-a-real-credential",
+    relayToken: "fixture-only-reader-key-not-a-real-credential",
     fetchImpl: async (url, init) => {
       requests.push({ url, init });
       return Response.json({ error: "schema not exposed" }, { status: 406 });
@@ -50,11 +50,15 @@ test("Mothership controls RPC selects omni_controls without a public-schema fall
   assert.equal(requests.length, 1);
   assert.equal(
     requests[0].url.href,
-    "https://mothership.invalid/rest/v1/rpc/omni_staging_controls_snapshot",
+    "https://mothership.invalid/functions/v1/omni-controls-snapshot",
   );
   assert.equal(requests[0].init.method, "POST");
-  assert.equal(new Headers(requests[0].init.headers).get("Content-Profile"), "omni_controls");
-  assert.equal(requests[0].init.body, "{}");
+  assert.equal(
+    new Headers(requests[0].init.headers).get("authorization"),
+    "Bearer fixture-only-reader-key-not-a-real-credential",
+  );
+  assert.equal(requests[0].init.redirect, "error");
+  assert.equal(requests[0].init.body, undefined);
 });
 
 test(

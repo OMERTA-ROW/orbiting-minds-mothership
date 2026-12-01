@@ -1,1 +1,4 @@
 project_id = "ivhydzzuxibtgbhibnbw"
+
+[functions.omni-controls-snapshot]
+verify_jwt = false

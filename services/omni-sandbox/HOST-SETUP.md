@@ -38,7 +38,7 @@ under `/opt`, cleaned by the existing trap, so `/run` can remain mounted `noexec
 - **Emergency Stop (fail closed).** The worker can reach only loopback and cannot read
   `/etc/omni-workspace`, so it never queries the Mothership. A separate relay
   (`controls-relay.mjs`, `relay/omni-controls-relay.service`, not installed by
-  `install-staging.sh`) reads the controls with a read-only key. It serves an Ed25519-signed
+  `install-staging.sh`) reads the controls through a token-protected edge function. It serves an Ed25519-signed
   snapshot that lives at most 3 s on `127.0.0.1:18890`. The worker holds only the public key
   (`OMNI_STAGING_CONTROLS_PUBLIC_KEY`, base64 of the raw 32 bytes). All of these mean Stopped:
   no key, no relay, a bad signature, a stale snapshot, a replayed sequence or `engaged`.
@@ -63,15 +63,15 @@ worker units, AppArmor profiles or capability sets.
 
 After review, provision these **separate root-owned 0400 systemd credential files**:
 `/etc/omni-workspace/credentials/controls-signing-key` (Ed25519 PKCS#8 private PEM) and
-`/etc/omni-workspace/credentials/controls-read-only-key` (a key restricted to the snapshot RPC,
-not a service-role key). No real keys belong in source or environment templates. Set the
-reviewed HTTPS `OMNI_MOTHERSHIP_URL` in the relay env only after the snapshot migration,
-manual activation and separate key provisioning described below.
+`/etc/omni-workspace/credentials/controls-relay-token` (a high-entropy token for the snapshot
+endpoint). Set the same token as the Lovable secret `OMNI_CONTROLS_RELAY_TOKEN`. No real keys
+belong in source or environment templates. Set the reviewed HTTPS `OMNI_MOTHERSHIP_URL` in the
+relay env only after the snapshot migration, edge function deployment and separate provisioning.
 
 The matching `worker.env.example` declares `OMNI_STAGING_CONTROLS_PUBLIC_KEY` (raw 32-byte
 public key, base64), `OMNI_STAGING_CONTROLS_URL` (loopback only), and the reviewed full-SHA
 `OMNI_AUTONOMY_REVIEWED_RELEASE`; empty key/pin values refuse work. Execution stays disabled
-and empty allowlists deny everything. The private signing key and read-only credential are
+and empty allowlists deny everything. The private signing key and relay token are
 never given to a worker.
 
 After separately starting the reviewed relay, run the installer with `--verify` as root.
@@ -94,8 +94,8 @@ the total includes the entire ledger. This migration alone authorizes **no jobs*
 The migration creates `omni_controls_reader` as a NOLOGIN, non-inheriting, non-bypass role
 with USAGE on the new `omni_controls` schema and one explicit EXECUTE grant, no public-schema
 USAGE or table grants. `anon`, `authenticated`, `service_role` and PUBLIC cannot execute
-the snapshot RPC. **Installation does not grant reader membership to `authenticator`**:
-even a correctly signed reader JWT cannot select this role through the API yet.
+the snapshot function. Installation does not grant reader membership to `authenticator`;
+the edge function does not use PostgREST or a reader JWT.
 The migration has no privilege guard or `RAISE`, so inherited PUBLIC access does not block
 installation. Ordinary DDL errors (missing prerequisites, insufficient ownership, existing
 role/schema names) can still fail an application; this is not an unconditional deploy guarantee.
@@ -118,19 +118,12 @@ and any provider-side deployment overrides are not visible in this checkout and 
 unverified.** No live provider/database settings were queried. A Git push or successful web
 build alone must not be reported as proof that a migration was or was not applied externally.
 
-#### Separate manual activation (owner only)
+#### Legacy PostgREST activation (not required)
 
-After an explicitly authorized migration application, the database owner reviews and runs
-`scripts/omni-sandbox/activate-controls-reader.sql` through an approved owner connection:
-
-```sh
-psql -X --set=ON_ERROR_STOP=1 \
-  --file=scripts/omni-sandbox/activate-controls-reader.sql \
-  '<approved-owner-connection>'
-```
-
-Never add this file to Drizzle's migration directory, CI deployment hooks or web startup.
-The guard and `GRANT omni_controls_reader TO authenticator` are one atomic statement.
+The previous `scripts/omni-sandbox/activate-controls-reader.sql` grants reader membership to
+`authenticator` for PostgREST and is **not needed** by the edge endpoint. Do not run it for
+this setup. It remains a reference for reviewing effective reader privileges. Its guard and
+`GRANT omni_controls_reader TO authenticator` are one atomic statement.
 Only a clean check grants membership. Refusal lists **every** matching item in the SQL
 error's DETAIL: qualified name, kind and `SECURITY DEFINER=yes/no`. Schema privileges use
 `schema.*`; routine signatures distinguish overloads. Non-routines show `no`.
@@ -163,22 +156,22 @@ reader access or adding platform-schema-wide exceptions.
 The script is not a continuous monitor and a refused rerun does not revoke membership
 previously granted. Revoke active membership separately before reassessing changed
 privileges; review later schema changes, including new `omni_controls` routines, against
-the same boundary. Keep relay credentials unprovisioned until manual activation succeeds.
+the same boundary.
 
-After clean activation, add `omni_controls` to the API's **exposed
-schemas** (PostgREST `db-schemas` / the project's API settings) and refresh its schema cache.
-The relay sends `Content-Profile: omni_controls` on
-`POST /rest/v1/rpc/omni_staging_controls_snapshot`; it has no public-schema fallback.
-An unexposed schema or any failed RPC withdraws the snapshot and leaves the worker Stopped.
+Deploy `omni-controls-snapshot` with JWT verification disabled as configured in
+`supabase/config.toml`. It uses the server-side `SUPABASE_DB_URL` and runs the fixed snapshot
+query after `SET LOCAL ROLE omni_controls_reader` inside one transaction. The database login
+must be permitted to assume that role. Availability of this variable and role assumption in
+this particular Lovable project must be verified before activation; if either fails, the
+endpoint returns 503 and the worker remains Stopped. No API schema exposure or JWT is needed.
+The endpoint limits requests to five per second **per edge instance** (bad credentials still
+receive 401); this is not a distributed or abuse-resistant global limit. Enforce an additional
+shared gateway limit if a deployment needs a global bound.
 
-After review and successful manual activation, have the project's trusted
-JWT signer mint a short-lived backend-only key with claims such as
-`{"role":"omni_controls_reader","iss":"supabase","iat":<issued-at>,"exp":<expiry>}`.
-Use that project's approved JWT signing process, not a new account password or an
-`anon`/`authenticated`/`service_role` key. No signing material, real JWT or hosted credential
-belongs in this repository. Store the resulting value only in the relay's root-owned 0400
-`/etc/omni-workspace/credentials/controls-read-only-key` systemd credential file; plan its
-rotation before expiry. The worker must never receive it.
+Generate a high-entropy relay token, set it as the Lovable secret `OMNI_CONTROLS_RELAY_TOKEN`,
+and store the identical value in the root:root 0400
+`/etc/omni-workspace/credentials/controls-relay-token` file. Rotate both together. The worker
+must never receive it. A failed endpoint request withdraws the snapshot.
 
 Generate a **different**, relay-only Ed25519 signing key on the authorized provisioning
 host, using placeholders here:
@@ -193,11 +186,11 @@ openssl pkey -in <private-provisioning-dir>/controls-signing-key -pubout -outfor
 Install the PKCS#8 private PEM as root:root 0400 at
 `/etc/omni-workspace/credentials/controls-signing-key`. Only the raw 32-byte public key's
 base64 output goes in the worker's `OMNI_STAGING_CONTROLS_PUBLIC_KEY`; never share the
-private key or the Mothership JWT with a worker. `OMNI_STAGING_CONTROLS_URL` stays the
+private key or the relay token with a worker. `OMNI_STAGING_CONTROLS_URL` stays the
 loopback relay address. Use the reviewed full SHA for `OMNI_AUTONOMY_REVIEWED_RELEASE`.
 No keys are generated or installed by this document or migration.
 
-Until the snapshot migration, manual activation and separate key provisioning are complete, the
+Until the snapshot migration, edge deployment and separate key provisioning are complete, the
 relay serves nothing and the worker stays Stopped. Step B's owner-managed admission
 records are separate work; do not populate permissive lists in this Step A function.
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every

@@ -1045,11 +1045,15 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
+      - name: Check edge function with Deno
+        env:
+          DENO_NO_PACKAGE_JSON: "1"
+        run: npx --yes deno@2.9.6 check --no-lock --node-modules-dir=none --quiet supabase/functions/omni-controls-snapshot/index.ts
       - run: echo "$(pg_config --bindir)" >> "$GITHUB_PATH"
       - name: Verify snapshot privileges and worker contract on disposable PostgreSQL only
         env:
           OMNI_SNAPSHOT_SQL_TEST: "1"
-        run: node --test tests/omni-staging-snapshot-sql.test.mjs
+        run: node --test tests/omni-staging-snapshot-sql.test.mjs tests/omni-controls-edge.test.mjs
   activation-sql:
     if: github.event_name != 'workflow_dispatch' || (!inputs.host_only && !inputs.namespace_trace)
     runs-on: ubuntu-22.04

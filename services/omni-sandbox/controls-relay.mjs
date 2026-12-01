@@ -84,28 +84,24 @@ export function createControlsRelay({
 }
 
 /**
- * Read-only Mothership reader. It calls one SECURITY DEFINER snapshot function with a key that
- * can call only that application function in the dedicated omni_controls schema. Until it exists the
- * call fails, the relay serves nothing, and the worker stays Stopped.
+ * The edge endpoint reads the fixed snapshot under the restricted database role.
  */
-export function mothershipControlsReader({ baseUrl, readOnlyKey, fetchImpl = globalThis.fetch }) {
-  const target = new URL("/rest/v1/rpc/omni_staging_controls_snapshot", baseUrl);
+export function mothershipControlsReader({ baseUrl, relayToken, fetchImpl = globalThis.fetch }) {
+  const target = new URL("/functions/v1/omni-controls-snapshot", baseUrl);
   if (target.protocol !== "https:") throw new Error("The Mothership URL must use https.");
-  if (typeof readOnlyKey !== "string" || readOnlyKey.length < 32)
-    throw new Error("A read-only Mothership key is required.");
+  if (typeof relayToken !== "string" || relayToken.length < 32)
+    throw new Error("A Mothership relay token is required.");
   return async () => {
     const response = await fetchImpl(target, {
       method: "POST",
       signal: AbortSignal.timeout(2000),
+      redirect: "error",
       headers: {
-        apikey: readOnlyKey,
-        authorization: `Bearer ${readOnlyKey}`,
-        "content-type": "application/json",
-        "Content-Profile": "omni_controls",
+        authorization: `Bearer ${relayToken}`,
       },
-      body: "{}",
     });
-    if (!response.ok) throw new Error(`Mothership controls read failed (HTTP ${response.status}).`);
+    if (response.status !== 200)
+      throw new Error(`Mothership controls read failed (HTTP ${response.status}).`);
     return response.json();
   };
 }
