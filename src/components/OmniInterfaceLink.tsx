@@ -1,5 +1,6 @@
 import { ExternalLink } from "lucide-react";
 import type { ComponentProps } from "react";
+import { OmniInterfaceNotConfigured } from "@/components/OmniInterfaceNotConfigured";
 import {
   OMNI_INTERFACE_URL,
   omniWorkloadDestination,
@@ -14,8 +15,10 @@ export function OmniInterfaceLink({
   destination?: OmniWorkloadView;
   label?: string;
 }) {
+  const href = destination ? omniWorkloadDestination(destination) : OMNI_INTERFACE_URL;
+  if (!href) return <OmniInterfaceNotConfigured className={props.className} />;
   return (
-    <a {...props} href={destination ? omniWorkloadDestination(destination) : OMNI_INTERFACE_URL}>
+    <a {...props} href={href}>
       <ExternalLink size={15} aria-hidden />
       <span>{label}</span>
     </a>
