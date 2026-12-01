@@ -28,7 +28,7 @@ jobs:
           release_root="/opt/omni-releases/$(git rev-parse HEAD)"
           sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/scripts/omni-sandbox"
           sudo cp services/omni-sandbox/*.mjs "$release_root/services/omni-sandbox/"
-          sudo cp scripts/omni-sandbox/run-step9-gate.sh scripts/omni-sandbox/step9-gate-fixture.mjs "$release_root/scripts/omni-sandbox/"
+          sudo cp scripts/omni-sandbox/step9-gate-fixture.mjs "$release_root/scripts/omni-sandbox/"
           sudo install -m 644 /dev/null "$release_root/scripts/omni-sandbox/.step9-ci-fixture"
           sudo chown -R root:root "$release_root"
           sudo chmod -R go-w "$release_root"
@@ -40,16 +40,11 @@ jobs:
           sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
           sudo install -d /run/systemd/system/omni-workspace@ci9.service.d
           printf '%s\n' '[Service]' 'EnvironmentFile=' 'LoadCredential=' \
-            'Environment=GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted OMNI_STEP9_CI_FIXTURE=1' \
-            'ExecStart=' 'ExecStart=/usr/bin/bash /opt/omni-workspace-current/scripts/omni-sandbox/run-step9-gate.sh' \
+            'Environment=OMNI_STEP9_CI_FIXTURE=1' \
+            'ExecStart=' 'ExecStart=/usr/local/bin/omni-step9-node /opt/omni-workspace-current/scripts/omni-sandbox/step9-gate-fixture.mjs' \
             | sudo tee /run/systemd/system/omni-workspace@ci9.service.d/fixture.conf >/dev/null
           sudo apparmor_parser -r services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
             services/omni-sandbox/apparmor/omni-workspace-host
           sudo systemctl daemon-reload
-          unit=omni-workspace@ci9.service
-          trap 'sudo systemctl stop "$unit" 2>/dev/null || true; sudo journalctl --no-pager -u "$unit"' EXIT
-          sudo systemctl start "$unit"
-          while [ "$(systemctl show -p ActiveState --value "$unit")" = active ]; do sleep 0.2; done
-          test "$(systemctl show -p Result --value "$unit")" = success
-          sudo journalctl --no-pager -u "$unit" | grep -Fx 'STEP9 GATE PASS' || \
-            sudo journalctl --no-pager -u "$unit" -o cat | grep -Fx 'STEP9 GATE PASS'
+          sudo env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted OMNI_STEP9_CI_FIXTURE=1 \
+            bash scripts/omni-sandbox/run-step9-gate.sh

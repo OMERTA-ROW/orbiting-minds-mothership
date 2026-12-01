@@ -16,16 +16,21 @@ import {
 
 const root = process.env.OMNI_SANDBOX_ROOT;
 assert.equal(root, "/var/lib/omni-workspace-ci9");
+assert.equal(process.env.OMNI_STEP9_CI_FIXTURE, "1");
 const uid = process.getuid();
 const gid = process.getgid();
+assert.ok(uid && gid);
 const parent = delegateWorkerCgroup();
 const secret = randomBytes(32).toString("hex");
-const config = loadConfig({
-  OMNI_SANDBOX_CLIENT_ID: "step9-fixture",
-  OMNI_SANDBOX_HMAC_SECRET: secret,
-  OMNI_SANDBOX_ROOT: root,
-  OMNI_REPO_ALLOWLIST: "example/fixture",
-}, { gidBase: gid });
+const config = loadConfig(
+  {
+    OMNI_SANDBOX_CLIENT_ID: "step9-fixture",
+    OMNI_SANDBOX_HMAC_SECRET: secret,
+    OMNI_SANDBOX_ROOT: root,
+    OMNI_REPO_ALLOWLIST: "example/fixture",
+  },
+  { gidBase: gid },
+);
 config.cgroupParent = parent;
 config.limits.maxSessions = 1;
 const { privateKey, publicKey } = generateKeyPairSync("ed25519");
@@ -43,32 +48,49 @@ const snapshot = () => {
     issuedAt: now,
     expiresAt: now + 2500,
     emergencyStop: { engaged: false, revision: 1 },
-    spend: { day: new Date().toISOString().slice(0, 10), dayUsd: current.day, totalUsd: current.day },
+    spend: {
+      day: new Date().toISOString().slice(0, 10),
+      dayUsd: current.day,
+      totalUsd: current.day,
+    },
     repoAllowlist: [repo],
-    approvals: [{
-      jobId: current.jobId,
-      ownerId,
-      sessionId,
-      repository: repo,
-      commandDigest: commandDigest("true"),
-      maxCallUsd: current.call,
-      maxJobUsd: current.job,
-      expiresAt: now + 60000,
-    }],
-    leases: [{
-      jobId: current.jobId,
-      workerId,
-      leaseId: `lease-${current.jobId}`,
-      sequence,
-      active: true,
-      expiresAt: now + 1500,
-    }],
+    approvals: [
+      {
+        jobId: current.jobId,
+        ownerId,
+        sessionId,
+        repository: repo,
+        commandDigest: commandDigest("true"),
+        maxCallUsd: current.call,
+        maxJobUsd: current.job,
+        expiresAt: now + 60000,
+      },
+    ],
+    leases: [
+      {
+        jobId: current.jobId,
+        workerId,
+        leaseId: `lease-${current.jobId}`,
+        sequence,
+        active: true,
+        expiresAt: now + 1500,
+      },
+    ],
   });
 };
 current = { jobId: randomUUID(), call: 0.01, job: 0.01, day: 0 };
-const controls = createStagingControls({ publicKey, fetchSnapshot: async () => snapshot(), pollMs: 100 });
+const controls = createStagingControls({
+  publicKey,
+  fetchSnapshot: async () => snapshot(),
+  pollMs: 100,
+});
 await controls.start();
-const admission = createStagingAdmission({ controls, workerId, repoAllowlist: [repo], executionEnabled: true });
+const admission = createStagingAdmission({
+  controls,
+  workerId,
+  repoAllowlist: [repo],
+  executionEnabled: true,
+});
 let launches = 0;
 const sandbox = createSandbox(config, {
   network: "isolated",
@@ -97,12 +119,17 @@ async function post(body) {
       "x-omni-timestamp": timestamp,
       "x-omni-nonce": nonce,
       "x-omni-signature": createHmac("sha256", secret)
-        .update(`${CONTRACT}\nPOST\n${PATH}\n${timestamp}\n${nonce}\n${digest}`).digest("hex"),
+        .update(`${CONTRACT}\nPOST\n${PATH}\n${timestamp}\n${nonce}\n${digest}`)
+        .digest("hex"),
     },
   });
   const text = await response.text();
-  assert.equal(response.headers.get("x-omni-proof"),
-    createHmac("sha256", secret).update(`${CONTRACT}\nresponse\n${nonce}\n${response.status}\n${text}`).digest("hex"));
+  assert.equal(
+    response.headers.get("x-omni-proof"),
+    createHmac("sha256", secret)
+      .update(`${CONTRACT}\nresponse\n${nonce}\n${response.status}\n${text}`)
+      .digest("hex"),
+  );
   return { status: response.status, body: JSON.parse(text) };
 }
 try {
@@ -118,7 +145,14 @@ try {
     binding = { jobId: current.jobId, ownerId, sessionId, repository: repo, command: "true" };
     assert.equal((await post({ action: "command.run", ...binding })).status, 200, label);
     await controls.refresh();
-    const result = await post({ action: "step.decide", ownerId, sessionId, jobId: current.jobId, stepId: "cmd", approve: true });
+    const result = await post({
+      action: "step.decide",
+      ownerId,
+      sessionId,
+      jobId: current.jobId,
+      stepId: "cmd",
+      approve: true,
+    });
     if (label !== "allowed") {
       assert.equal(result.status, 409, label);
       assert.equal(result.body.refused, true, label);
@@ -130,7 +164,8 @@ try {
     const deadline = Date.now() + 5000;
     let status;
     while (Date.now() < deadline) {
-      status = (await post({ action: "events.poll", ownerId, sessionId, jobId: current.jobId })).body.job?.status;
+      status = (await post({ action: "events.poll", ownerId, sessionId, jobId: current.jobId }))
+        .body.job?.status;
       if (["done", "failed", "stopped"].includes(status)) break;
       await delay(25);
     }
