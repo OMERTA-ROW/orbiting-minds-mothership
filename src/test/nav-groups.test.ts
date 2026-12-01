@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { LEGACY_OMNI_CHAT_PATHS } from "@/lib/omni-interface";
 import { NAV_STATUS, navGroups, navItems } from "@/components/nav-groups";
 import { retiredArea, retiredAreas, savedBrowserRecords } from "@/lib/retired-areas";
 
@@ -75,7 +76,14 @@ const OLD_MENU = [
 describe("grouped navigation", () => {
   it("accounts for every page from the old menu", () => {
     const paths = new Set<string>(navItems.map((n) => n.to));
-    expect(OLD_MENU.filter((p) => !paths.has(p) && !retiredArea(p))).toEqual([]);
+    expect(
+      OLD_MENU.filter(
+        (p) =>
+          !paths.has(p) &&
+          !retiredArea(p) &&
+          !(LEGACY_OMNI_CHAT_PATHS as readonly string[]).includes(p),
+      ),
+    ).toEqual([]);
   });
   it("lists each page once", () => {
     const all = navItems.map((n) => n.to);
@@ -143,7 +151,11 @@ describe("demo mode is removed", () => {
     expect(navItems.filter((n) => retiredArea(n.to))).toEqual([]);
   });
   it("every 'use instead' link points to a working menu page or sign-in", () => {
-    const paths = new Set<string>([...navItems.map((n) => n.to), "/auth"]);
+    const paths = new Set<string>([
+      ...navItems.map((n) => n.to),
+      ...LEGACY_OMNI_CHAT_PATHS,
+      "/auth",
+    ]);
     for (const a of retiredAreas) if ("instead" in a) expect(paths.has(a.instead.to)).toBe(true);
   });
   it("saved browser records exclude sign-in data", () => {

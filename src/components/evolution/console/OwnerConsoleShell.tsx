@@ -51,6 +51,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { navGroups } from "@/components/nav-groups";
 
 export type ConsoleArea = "home" | "developer" | "development" | "cloud" | "agents";
@@ -102,7 +103,6 @@ const developmentNavigation = [
 
 const agentNavigation = [
   { label: "OMNI Terminal", to: "/omni-terminal", icon: Terminal },
-  { label: "OMNI Chat", to: "/beta-omni", icon: Bot },
   { label: "OMNI Dock", to: "/omni-dock", icon: Boxes },
   { label: "Neuro Intelligence", to: "/neuro", icon: Sparkles },
   { label: "Observatory & History", to: "/omni-razul", icon: Activity },
@@ -203,6 +203,10 @@ function Navigation({
                 ? "AI & agent workspace"
                 : "Owner workspace"}
       </p>
+      <OmniInterfaceLink
+        onClick={onNavigate}
+        className="mb-2 flex min-h-10 items-center gap-3 rounded-lg px-3 text-xs text-gold-light hover:bg-console-raised"
+      />
       <ul className="space-y-1">
         {entries.map((item) => {
           const Icon = item.icon;
@@ -370,6 +374,9 @@ function ServiceSwitcher({ area }: { area: ConsoleArea }) {
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
           Switch service
         </DropdownMenuLabel>
+        <DropdownMenuItem asChild>
+          <OmniInterfaceLink className="gap-3 py-2.5" />
+        </DropdownMenuItem>
         {services.map((service) => {
           const Icon = service.icon;
           return (

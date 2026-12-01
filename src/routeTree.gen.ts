@@ -19,6 +19,7 @@ import { Route as AngelTechRouteImport } from './routes/angel-tech'
 import { Route as ApprovalLedgerRouteImport } from './routes/approval-ledger'
 import { Route as ArenaRouteImport } from './routes/arena'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as BetaOmniRouteImport } from './routes/beta-omni'
 import { Route as CareRouteImport } from './routes/care'
 import { Route as CareAgentRouteImport } from './routes/care-agent'
 import { Route as CartoonGalaxyRouteImport } from './routes/cartoon-galaxy'
@@ -50,6 +51,7 @@ import { Route as OmniRouteImport } from './routes/omni'
 import { Route as OmniAgentsRouteImport } from './routes/omni-agents'
 import { Route as OmniApiKeysRouteImport } from './routes/omni-api-keys'
 import { Route as OmniAuthorizeRouteImport } from './routes/omni-authorize'
+import { Route as OmniChatRouteImport } from './routes/omni-chat'
 import { Route as OmniDockRouteImport } from './routes/omni-dock'
 import { Route as OmniGatewayRouteImport } from './routes/omni-gateway'
 import { Route as OmniLegalRouteImport } from './routes/omni-legal'
@@ -84,7 +86,6 @@ import { Route as VoiceRouteImport } from './routes/voice'
 import { Route as AuthenticatedAccountSecurityRouteImport } from './routes/_authenticated/account-security'
 import { Route as AuthenticatedActionsRouteImport } from './routes/_authenticated/actions'
 import { Route as AuthenticatedBetaRouteImport } from './routes/_authenticated/beta'
-import { Route as AuthenticatedBetaOmniRouteImport } from './routes/_authenticated/beta-omni'
 import { Route as AuthenticatedBranchesRouteImport } from './routes/_authenticated/branches'
 import { Route as AuthenticatedCloudServicesRouteImport } from './routes/_authenticated/cloud-services'
 import { Route as AuthenticatedCodeSearchRouteImport } from './routes/_authenticated/code-search'
@@ -207,6 +208,11 @@ const ArenaRoute = ArenaRouteImport.update({
 const AuthRoute = AuthRouteImport.update({
   id: '/auth',
   path: '/auth',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BetaOmniRoute = BetaOmniRouteImport.update({
+  id: '/beta-omni',
+  path: '/beta-omni',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CareRoute = CareRouteImport.update({
@@ -362,6 +368,11 @@ const OmniApiKeysRoute = OmniApiKeysRouteImport.update({
 const OmniAuthorizeRoute = OmniAuthorizeRouteImport.update({
   id: '/omni-authorize',
   path: '/omni-authorize',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OmniChatRoute = OmniChatRouteImport.update({
+  id: '/omni-chat',
+  path: '/omni-chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const OmniDockRoute = OmniDockRouteImport.update({
@@ -533,11 +544,6 @@ const AuthenticatedActionsRoute = AuthenticatedActionsRouteImport.update({
 const AuthenticatedBetaRoute = AuthenticatedBetaRouteImport.update({
   id: '/beta',
   path: '/beta',
-  getParentRoute: () => AuthenticatedRouteRoute,
-} as any)
-const AuthenticatedBetaOmniRoute = AuthenticatedBetaOmniRouteImport.update({
-  id: '/beta-omni',
-  path: '/beta-omni',
   getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedBranchesRoute = AuthenticatedBranchesRouteImport.update({
@@ -948,6 +954,7 @@ export interface FileRoutesByFullPath {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -979,6 +986,7 @@ export interface FileRoutesByFullPath {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1013,7 +1021,6 @@ export interface FileRoutesByFullPath {
   '/account-security': typeof AuthenticatedAccountSecurityRoute
   '/actions': typeof AuthenticatedActionsRoute
   '/beta': typeof AuthenticatedBetaRoute
-  '/beta-omni': typeof AuthenticatedBetaOmniRoute
   '/branches': typeof AuthenticatedBranchesRoute
   '/cloud-services': typeof AuthenticatedCloudServicesRoute
   '/code-search': typeof AuthenticatedCodeSearchRoute
@@ -1099,6 +1106,7 @@ export interface FileRoutesByTo {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -1130,6 +1138,7 @@ export interface FileRoutesByTo {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1164,7 +1173,6 @@ export interface FileRoutesByTo {
   '/account-security': typeof AuthenticatedAccountSecurityRoute
   '/actions': typeof AuthenticatedActionsRoute
   '/beta': typeof AuthenticatedBetaRoute
-  '/beta-omni': typeof AuthenticatedBetaOmniRoute
   '/branches': typeof AuthenticatedBranchesRoute
   '/cloud-services': typeof AuthenticatedCloudServicesRoute
   '/code-search': typeof AuthenticatedCodeSearchRoute
@@ -1248,6 +1256,7 @@ export interface FileRoutesById {
   '/approval-ledger': typeof ApprovalLedgerRoute
   '/arena': typeof ArenaRoute
   '/auth': typeof AuthRoute
+  '/beta-omni': typeof BetaOmniRoute
   '/care': typeof CareRoute
   '/care-agent': typeof CareAgentRoute
   '/cartoon-galaxy': typeof CartoonGalaxyRoute
@@ -1279,6 +1288,7 @@ export interface FileRoutesById {
   '/omni-agents': typeof OmniAgentsRoute
   '/omni-api-keys': typeof OmniApiKeysRoute
   '/omni-authorize': typeof OmniAuthorizeRoute
+  '/omni-chat': typeof OmniChatRoute
   '/omni-dock': typeof OmniDockRoute
   '/omni-gateway': typeof OmniGatewayRoute
   '/omni-legal': typeof OmniLegalRoute
@@ -1313,7 +1323,6 @@ export interface FileRoutesById {
   '/_authenticated/account-security': typeof AuthenticatedAccountSecurityRoute
   '/_authenticated/actions': typeof AuthenticatedActionsRoute
   '/_authenticated/beta': typeof AuthenticatedBetaRoute
-  '/_authenticated/beta-omni': typeof AuthenticatedBetaOmniRoute
   '/_authenticated/branches': typeof AuthenticatedBranchesRoute
   '/_authenticated/cloud-services': typeof AuthenticatedCloudServicesRoute
   '/_authenticated/code-search': typeof AuthenticatedCodeSearchRoute
@@ -1401,6 +1410,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1432,6 +1442,7 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1466,7 +1477,6 @@ export interface FileRouteTypes {
     | '/account-security'
     | '/actions'
     | '/beta'
-    | '/beta-omni'
     | '/branches'
     | '/cloud-services'
     | '/code-search'
@@ -1552,6 +1562,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1583,6 +1594,7 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1617,7 +1629,6 @@ export interface FileRouteTypes {
     | '/account-security'
     | '/actions'
     | '/beta'
-    | '/beta-omni'
     | '/branches'
     | '/cloud-services'
     | '/code-search'
@@ -1700,6 +1711,7 @@ export interface FileRouteTypes {
     | '/approval-ledger'
     | '/arena'
     | '/auth'
+    | '/beta-omni'
     | '/care'
     | '/care-agent'
     | '/cartoon-galaxy'
@@ -1731,6 +1743,7 @@ export interface FileRouteTypes {
     | '/omni-agents'
     | '/omni-api-keys'
     | '/omni-authorize'
+    | '/omni-chat'
     | '/omni-dock'
     | '/omni-gateway'
     | '/omni-legal'
@@ -1765,7 +1778,6 @@ export interface FileRouteTypes {
     | '/_authenticated/account-security'
     | '/_authenticated/actions'
     | '/_authenticated/beta'
-    | '/_authenticated/beta-omni'
     | '/_authenticated/branches'
     | '/_authenticated/cloud-services'
     | '/_authenticated/code-search'
@@ -1853,6 +1865,7 @@ export interface RootRouteChildren {
   ApprovalLedgerRoute: typeof ApprovalLedgerRoute
   ArenaRoute: typeof ArenaRoute
   AuthRoute: typeof AuthRoute
+  BetaOmniRoute: typeof BetaOmniRoute
   CareRoute: typeof CareRoute
   CareAgentRoute: typeof CareAgentRoute
   CartoonGalaxyRoute: typeof CartoonGalaxyRoute
@@ -1884,6 +1897,7 @@ export interface RootRouteChildren {
   OmniAgentsRoute: typeof OmniAgentsRoute
   OmniApiKeysRoute: typeof OmniApiKeysRoute
   OmniAuthorizeRoute: typeof OmniAuthorizeRoute
+  OmniChatRoute: typeof OmniChatRoute
   OmniDockRoute: typeof OmniDockRoute
   OmniGatewayRoute: typeof OmniGatewayRoute
   OmniLegalRoute: typeof OmniLegalRoute
@@ -2022,6 +2036,13 @@ declare module '@tanstack/react-router' {
       path: '/auth'
       fullPath: '/auth'
       preLoaderRoute: typeof AuthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/beta-omni': {
+      id: '/beta-omni'
+      path: '/beta-omni'
+      fullPath: '/beta-omni'
+      preLoaderRoute: typeof BetaOmniRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/care': {
@@ -2239,6 +2260,13 @@ declare module '@tanstack/react-router' {
       path: '/omni-authorize'
       fullPath: '/omni-authorize'
       preLoaderRoute: typeof OmniAuthorizeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/omni-chat': {
+      id: '/omni-chat'
+      path: '/omni-chat'
+      fullPath: '/omni-chat'
+      preLoaderRoute: typeof OmniChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/omni-dock': {
@@ -2477,13 +2505,6 @@ declare module '@tanstack/react-router' {
       path: '/beta'
       fullPath: '/beta'
       preLoaderRoute: typeof AuthenticatedBetaRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/beta-omni': {
-      id: '/_authenticated/beta-omni'
-      path: '/beta-omni'
-      fullPath: '/beta-omni'
-      preLoaderRoute: typeof AuthenticatedBetaOmniRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/branches': {
@@ -3063,7 +3084,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountSecurityRoute: typeof AuthenticatedAccountSecurityRoute
   AuthenticatedActionsRoute: typeof AuthenticatedActionsRoute
   AuthenticatedBetaRoute: typeof AuthenticatedBetaRoute
-  AuthenticatedBetaOmniRoute: typeof AuthenticatedBetaOmniRoute
   AuthenticatedBranchesRoute: typeof AuthenticatedBranchesRoute
   AuthenticatedCloudServicesRoute: typeof AuthenticatedCloudServicesRoute
   AuthenticatedCodeSearchRoute: typeof AuthenticatedCodeSearchRoute
@@ -3093,7 +3113,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountSecurityRoute: AuthenticatedAccountSecurityRoute,
   AuthenticatedActionsRoute: AuthenticatedActionsRoute,
   AuthenticatedBetaRoute: AuthenticatedBetaRoute,
-  AuthenticatedBetaOmniRoute: AuthenticatedBetaOmniRoute,
   AuthenticatedBranchesRoute: AuthenticatedBranchesRoute,
   AuthenticatedCloudServicesRoute: AuthenticatedCloudServicesRoute,
   AuthenticatedCodeSearchRoute: AuthenticatedCodeSearchRoute,
@@ -3168,6 +3187,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApprovalLedgerRoute: ApprovalLedgerRoute,
   ArenaRoute: ArenaRoute,
   AuthRoute: AuthRoute,
+  BetaOmniRoute: BetaOmniRoute,
   CareRoute: CareRoute,
   CareAgentRoute: CareAgentRoute,
   CartoonGalaxyRoute: CartoonGalaxyRoute,
@@ -3199,6 +3219,7 @@ const rootRouteChildren: RootRouteChildren = {
   OmniAgentsRoute: OmniAgentsRoute,
   OmniApiKeysRoute: OmniApiKeysRoute,
   OmniAuthorizeRoute: OmniAuthorizeRoute,
+  OmniChatRoute: OmniChatRoute,
   OmniDockRoute: OmniDockRoute,
   OmniGatewayRoute: OmniGatewayRoute,
   OmniLegalRoute: OmniLegalRoute,

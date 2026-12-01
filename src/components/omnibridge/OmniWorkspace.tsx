@@ -8,12 +8,10 @@ import {
   KeyRound,
   OctagonX,
   Power,
-  Send,
   TerminalSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   decideStep,
@@ -48,16 +46,8 @@ import {
   type AgentAction,
   type Provider,
 } from "@/lib/omni-workspace";
-import { OmniOrb } from "./OmniOrb";
-import { OrbVoiceControls } from "./OrbVoiceControls";
-import { useOrbVoice } from "@/hooks/use-orb-voice";
-import {
-  orbState,
-  speakableText,
-  stepSpeaker,
-  terminalIntro,
-  unreadReplies,
-} from "@/lib/omni-voice";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
+import { stepSpeaker } from "@/lib/omni-voice";
 
 type Snap = Awaited<ReturnType<typeof readWorkspace>>;
 type Step = Snap["steps"][number];
@@ -120,7 +110,6 @@ export function OmniWorkspace() {
   const [steps, setSteps] = useState<Step[]>([]);
   const [agentId, setAgentId] = useState("omni");
   const [auditAgent, setAuditAgent] = useState<string>("");
-  const [chatText, setChatText] = useState("");
   const [cmdText, setCmdText] = useState("");
   const [history, setHistory] = useState<string[]>([]);
   const [histIdx, setHistIdx] = useState(-1);
@@ -132,12 +121,6 @@ export function OmniWorkspace() {
   const [prTitle, setPrTitle] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const termRef = useRef<HTMLDivElement>(null);
-  const orbVoice = useOrbVoice((spoken) =>
-    setChatText((prev) => (prev ? prev.trimEnd() + " " : "") + spoken),
-  );
-  const spokenSteps = useRef<Set<string>>(new Set());
-  const lastSpeaker = useRef<string | null>(null);
-
   const refresh = useCallback(async () => {
     const s = await read({
       data: { agentFilter: auditAgent || undefined, sessionId: sessionId ?? undefined },
@@ -241,34 +224,13 @@ export function OmniWorkspace() {
     () => steps.filter((s) => s.kind === "command" || s.kind === "output" || s.kind === "result"),
     [steps],
   );
-  const chatCards = useMemo(() => steps.filter((s) => s.kind !== "output"), [steps]);
-
-  // Voice: the speaking agent is the open session's enrolled agent, else the selected one.
-  const speakerAgentId = session?.agent_id ?? agentId;
-  const speakerName = snap ? stepSpeaker(speakerAgentId, snap.agents) : speakerAgentId;
-  const terminalLive = gateOpen && !!session;
-  const { say, speech: dictation, output: voiceOut } = orbVoice;
-  useEffect(() => {
-    if (!snap) return;
-    if (lastSpeaker.current !== null && lastSpeaker.current !== speakerAgentId) {
-      voiceOut.cancel();
-      dictation.stop();
-      say(terminalIntro(speakerName, terminalLive));
-    }
-    lastSpeaker.current = speakerAgentId;
-  }, [speakerAgentId, Boolean(snap)]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    spokenSteps.current = new Set(steps.map((s) => s.id));
-  }, [sessionId]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => {
-    const fresh = unreadReplies(steps, spokenSteps.current);
-    fresh.forEach((s) => spokenSteps.current.add(s.id));
-    const last = fresh[fresh.length - 1];
-    if (!last || !terminalLive || !snap) return;
-    const who =
-      last.agent_id === speakerAgentId ? "" : `${stepSpeaker(last.agent_id, snap.agents)}: `;
-    say(who + speakableText(last.body));
-  }, [steps]); // eslint-disable-line react-hooks/exhaustive-deps
+  const stepCards = useMemo(
+    () =>
+      steps.filter(
+        (s) => s.kind !== "output" && (s.kind !== "message" || s.status === "pending_approval"),
+      ),
+    [steps],
+  );
 
   if (!snap) {
     return (
@@ -728,77 +690,24 @@ export function OmniWorkspace() {
         </form>
       )}
 
-      {/* Chat + terminal */}
+      {/* Session evidence + terminal; conversations live in the separate OMNI app. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <div className="flex min-h-[420px] flex-col rounded border border-border">
           <div className="border-b border-border px-3 py-2 text-sm font-medium">
-            Chat with {speakerName}
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
-              via OMNI terminal (Railway) ·{" "}
-              {!gateOpen ? "not connected" : session ? "session open" : "no session"}
-            </span>
+            Session steps &amp; approvals
           </div>
-          <div className="flex flex-col items-center gap-2 border-b border-border p-3">
-            <OmniOrb
-              compact
-              agentName={speakerName}
-              muted={!orbVoice.voiceOn}
-              level={orbVoice.level}
-              state={
-                gateOpen
-                  ? orbState({
-                      agentConnected: true,
-                      listening: dictation.listening,
-                      speaking: voiceOut.speaking,
-                      busy,
-                    })
-                  : "unavailable"
-              }
-              statusText={
-                !gateOpen
-                  ? "OMNI terminal not connected"
-                  : !session
-                    ? "Connected · start a session to talk"
-                    : undefined
-              }
-            />
-            <OrbVoiceControls
-              dictationSupported={dictation.supported}
-              listening={dictation.listening}
-              micDisabled={!sessionId || !gateOpen || busy}
-              onToggleMic={() => (dictation.listening ? dictation.stop() : dictation.start())}
-              voiceSupported={voiceOut.supported}
-              voiceOn={orbVoice.voiceOn}
-              onToggleVoice={() => orbVoice.toggleVoice(terminalIntro(speakerName, terminalLive))}
-              speaking={voiceOut.speaking}
-              onStopSpeaking={voiceOut.cancel}
-            />
-            {dictation.error && (
-              <p role="status" className="text-xs text-warning">
-                {dictation.error}
-              </p>
-            )}
-            {!gateOpen && (
-              <ul className="w-full list-disc space-y-0.5 pl-5 text-xs text-muted-foreground">
-                {snap.gate.blockers.map((b) => (
-                  <li key={b}>{b}</li>
-                ))}
-              </ul>
-            )}
-            <p className="text-center text-[11px] text-muted-foreground">
-              Spoken words go into the message box for review; nothing is sent automatically. Voice
-              replies use your browser's built-in voice and only read real OMNI terminal replies.
-            </p>
+          <div className="border-b border-border p-3">
+            <Button asChild variant="outline" size="sm">
+              <OmniInterfaceLink className="gap-2" />
+            </Button>
           </div>
           <ol className="flex-1 space-y-2 overflow-auto p-3 text-sm" aria-live="polite">
-            {!chatCards.length && (
+            {!stepCards.length && (
               <li className="text-muted-foreground">
-                {gateOpen
-                  ? "Start a session, then describe what you want built."
-                  : "Locked until connected."}
+                {gateOpen ? "No session steps recorded." : "Locked until connected."}
               </li>
             )}
-            {chatCards.map((s) => (
+            {stepCards.map((s) => (
               <li key={s.id} className="rounded border border-border p-2">
                 <div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
                   <span className="uppercase tracking-wide">
@@ -852,32 +761,6 @@ export function OmniWorkspace() {
               </li>
             ))}
           </ol>
-          <form
-            className="flex gap-2 border-t border-border p-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!sessionId || !chatText.trim()) return;
-              const text = chatText;
-              setChatText("");
-              void act("Message", () => fns.chat({ data: { sessionId, text } }));
-            }}
-          >
-            <Textarea
-              aria-label={`Message ${speakerName}`}
-              rows={2}
-              disabled={!sessionId || !gateOpen}
-              value={chatText}
-              onChange={(e) => setChatText(e.target.value)}
-              placeholder={`Ask ${speakerName} to build, fix or explain…`}
-            />
-            <Button
-              type="submit"
-              disabled={!sessionId || !gateOpen || busy}
-              aria-label="Send message"
-            >
-              <Send size={14} />
-            </Button>
-          </form>
         </div>
 
         <div className="flex min-h-[420px] flex-col rounded border border-border bg-background">

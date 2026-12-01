@@ -42,7 +42,7 @@ describe("Homepage social preview", () => {
 });
 
 import { searchPolicy } from "@/lib/search-policy";
-import { Route as BetaOmniRoute } from "@/routes/_authenticated/beta-omni";
+import { Route as BetaOmniRoute } from "@/routes/beta-omni";
 import { Route as QuantumRoute } from "@/routes/_authenticated/quantum-studio";
 import { Route as KnowledgeRoute } from "@/routes/_authenticated/knowledge-brief";
 

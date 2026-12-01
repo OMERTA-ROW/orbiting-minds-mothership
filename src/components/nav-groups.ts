@@ -79,12 +79,6 @@ export const navGroups = [
     blurb: "OMNI and the agents it coordinates.",
     items: [
       {
-        to: "/beta-omni",
-        label: "OMNI chat",
-        status: "account",
-        note: "Text chat, after owner approval of AI access.",
-      },
-      {
         to: "/omni-terminal",
         label: "OMNI Terminal",
         status: "owner",

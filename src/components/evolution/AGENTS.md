@@ -1,2 +1,3 @@
 - Developer Center uses validated repository/provider/page URL state and owner-scoped query keys; server reads recheck inventory, why: section navigation must retain selection without showing stale cross-repository records or inferring grants.
 - Product areas (Repos/Sites/Servers/GPU Pods) use `areas/AreaFrame` (own top bar, left menu, area switcher) and bypass the shared console sidebar; Rio stays "setup required" until a real OMNI-backed engine exists, why: each area works like its own product and nothing is simulated.
+- External OMNI presentation links use `omni-interface.ts` through `OmniInterfaceLink`; legacy chat redirects are public and never call backend handlers, why: bookmarks should reach the separate app without changing Mothership control authority.

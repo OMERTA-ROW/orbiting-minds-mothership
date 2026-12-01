@@ -83,7 +83,7 @@ vi.mock("@/lib/omni-workspace.functions", () => {
 
 import { OmniWorkspace } from "@/components/omnibridge/OmniWorkspace";
 
-describe("OMNI terminal orb", () => {
+describe("OMNI terminal controls after chat separation", () => {
   it("does not present a Stop acknowledgement as verified remote cancellation", async () => {
     render(<OmniWorkspace />);
     fireEvent.click(await screen.findByRole("button", { name: "STOP" }));
@@ -92,25 +92,16 @@ describe("OMNI terminal orb", () => {
 
   it("shows the real terminal as not connected, with the recorded blockers", async () => {
     render(<OmniWorkspace />);
-    await waitFor(() => expect(screen.getByTestId("orb-status")).toBeInTheDocument());
-    expect(screen.getByTestId("orb-status").textContent).toContain("OMNI terminal not connected");
-    expect(screen.getByRole("img", { name: /voice orb/ }).getAttribute("data-state")).toBe(
-      "unavailable",
-    );
-    expect(
-      screen.getAllByText("Cloud sandbox settings are missing or invalid.").length,
-    ).toBeGreaterThan(0);
-    expect(screen.getByRole("button", { name: /Microphone not supported/ })).toBeDisabled();
-    expect(screen.getByLabelText("Message OMNI")).toBeDisabled();
+    expect(await screen.findByLabelText("Terminal command")).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Check health connectivity" })).toBeDisabled();
   });
 
-  it("names the selected enrolled agent everywhere when switching, never as OMNI", async () => {
+  it("keeps owner agent selection available without admitting a disconnected session", async () => {
     render(<OmniWorkspace />);
-    await waitFor(() => expect(screen.getByTestId("orb-agent-name")).toBeInTheDocument());
-    expect(screen.getByTestId("orb-agent-name").textContent).toBe("OMNI");
+    await waitFor(() => expect(screen.getByLabelText("Agent")).toBeInTheDocument());
     fireEvent.change(screen.getByLabelText("Agent"), { target: { value: "jackboy" } });
-    expect(screen.getByTestId("orb-agent-name").textContent).toBe("Jackboy");
-    expect(screen.getByText(/Chat with Jackboy/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Message Jackboy")).toBeDisabled();
+    expect(screen.getByLabelText("Agent")).toHaveValue("jackboy");
+    expect(screen.getByRole("button", { name: "Start session" })).toBeDisabled();
   });
 });

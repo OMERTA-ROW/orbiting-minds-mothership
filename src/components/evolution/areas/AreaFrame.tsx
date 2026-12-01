@@ -13,6 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { productAreas, type ProductAreaId } from "./areas";
+import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { RioButton } from "./RioPanel";
 
 export type AreaMenuItem = { label: string; to: string; icon: LucideIcon; exact?: boolean };
@@ -27,8 +28,9 @@ export function AreaFrame({
   menu: readonly AreaMenuItem[];
   children: ReactNode;
 }) {
-  const current = productAreas.find((a) => a.id === area)!;
+  const current = productAreas.find((a) => a.id === area);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  if (!current) return null;
   const Icon = current.icon;
   return (
     <div className="owner-console evolution-console-theme min-h-screen text-foreground">
@@ -55,6 +57,9 @@ export function AreaFrame({
                 </Link>
               </DropdownMenuItem>
             ))}
+            <DropdownMenuItem asChild>
+              <OmniInterfaceLink className="gap-2" />
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem asChild>
               <Link to="/" className="gap-2">

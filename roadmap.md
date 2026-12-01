@@ -1,3 +1,8 @@
+## Separate OMNI chat interface (2026-12-01, preview only)
+
+- [x] Replace hosted `/beta-omni` conversation and embedded terminal chat composer/orb with external OMNI links; retain session steps, diffs, approvals and terminal. Public redirects: `/beta-omni`, `/omni-chat`, `/omni`, `/omnibridge`, `/voice` → `OMNI_INTERFACE_URL` in `src/lib/omni-interface.ts` (separate OMNI production root), preserving query/hash except authentication/delegation credentials.
+- [x] 51 focused tests passed, focused lint and preview build OK; five HTTP redirects plus browser bookmark navigation and desktop/mobile external-link menus verified with no page errors. Existing owner/MFA gate remained locked in the browser; positive unlocked terminal acceptance unverified. Backend handlers, secrets, Stop, passkeys, Jackboy, activation and execution settings untouched; not published.
+
 # Staged interface production-readiness overhaul (2026-11-27)
 
 ## Complete Evolution platform revamp (2026-11-28, preview only)
