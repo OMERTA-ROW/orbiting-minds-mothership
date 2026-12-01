@@ -21,6 +21,13 @@ enable it on production first.
 
 The packaged worker (`host-service.mjs`) now wires these controls into the real request path.
 Command admission stays quarantined unless `OMNI_STAGING_EXECUTION=enabled`, which is off by default.
+The host worker declares its job network `isolated`: the unchanged unit permits only host
+loopback, and each bubblewrap job has its own loopback-only namespace with IP sockets denied
+by AppArmor. CI observes both properties under the enforcing profiles with differing UID/GID.
+`session.start` also requires a signed job-bound admission: send `jobId`, `repository` and
+`command` alongside `ownerId`/`sessionId`, matching a current lease and approval. Stop,
+allowlists, caps and the execution flag must all allow it; starting a session does not
+authorize a later command, which is independently rechecked at `step.decide`.
 
 - **Release pin.** The worker refuses to start unless `/opt/omni-workspace-current` resolves to
   `/opt/omni-releases/$OMNI_AUTONOMY_REVIEWED_RELEASE` and its own code is loaded from there.

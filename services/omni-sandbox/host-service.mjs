@@ -75,10 +75,10 @@ const admission = createStagingAdmission({
   executionEnabled: process.env.OMNI_STAGING_EXECUTION === "enabled",
   log: (entry) => console.error(`Staging admission refused: ${JSON.stringify(entry)}`),
 });
-// Admission stays quarantined. Do not run the historical root-only readiness probe;
+// Admission stays control-gated. Do not run the historical root-only readiness probe;
 // health evidence comes from a fixed, read-only bubblewrap probe in its own job cgroup.
 const sandbox = createSandbox(config, {
-  network: "open",
+  network: "isolated",
   admission,
   healthProbe: () =>
     bubblewrapHealthProbe({

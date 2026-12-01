@@ -124,14 +124,28 @@ export function isolationProofCommand({ enforcing, hiddenPids = [], hold = false
     'echo "net=$(readlink /proc/self/ns/net)"',
     'echo "mnt=$(readlink /proc/self/ns/mnt)"',
     "env",
-    // The job's network namespace has only loopback and no routes except via loopback. (Socket
-    // probes are not used: AppArmor audits its explicit inet/inet6 deny, and the job must log no
-    // events.)
+    // The job's network namespace has only loopback and no routes except via loopback.
     'test "$(ip -o link show | wc -l)" = 1',
     "ip -o link show | grep -q ': lo:'",
     'test -z "$(ip -4 route show | grep -vE "dev lo( |$)")"',
     'test -z "$(ip -6 route show | grep -vE "dev lo( |$)")"',
     "echo NETWORK_BLOCKED",
+    ...(enforcing
+      ? [
+          // Explicit AppArmor deny rules refuse socket creation without audit noise.
+          `python3 -c 'import errno, socket
+for family in (socket.AF_INET, socket.AF_INET6):
+ for kind in (socket.SOCK_STREAM, socket.SOCK_DGRAM):
+  try:
+   s = socket.socket(family, kind)
+  except OSError as error:
+   assert error.errno in (errno.EACCES, errno.EPERM), error
+  else:
+   s.close()
+   raise AssertionError("IP socket creation was allowed")
+print("IP_SOCKETS_REFUSED")'`,
+        ]
+      : []),
     ...(hold
       ? [
           `echo ${GATE_HOLD_MARKER}`,
@@ -175,6 +189,7 @@ export function assertIsolationProof({ stdout, uid, gid, enforcing, work, hold =
   for (const name of environment)
     assert.ok(["PATH", "HOME", "LANG", "TERM", "PWD", "SHLVL", "_"].includes(name), name);
   assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, 1);
+  if (enforcing) assert.ok(lines.includes("IP_SOCKETS_REFUSED"));
   if (hold) assert.ok(lines.includes(GATE_HOLD_MARKER));
   assert.equal(lines.at(-1), "WORKER_ISOLATED");
   assert.equal(fs.statSync(path.join(work, "identity-proof")).uid, uid);
