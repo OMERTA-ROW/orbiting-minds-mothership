@@ -155,7 +155,17 @@ test(
       control.child.stderr.on("data", (chunk) => {
         stderr += chunk;
       });
-      assert.equal((await completed).code, 0, stderr);
+      // Any mount over part of the worker's /proc makes the kernel refuse the job's fresh
+      // procfs as "too revealing"; name them if that happens.
+      const procOvermounts = fs
+        .readFileSync("/proc/self/mountinfo", "utf8")
+        .split("\n")
+        .filter((line) => /^\S+ \S+ \S+ \S+ \/proc(\/|\s)/.test(line));
+      assert.equal(
+        (await completed).code,
+        0,
+        `${stderr}\nworker /proc mounts:\n${procOvermounts.join("\n")}`,
+      );
       const lines = stdout.trim().split("\n");
       assert.equal(Number(lines[0]), uid);
       assert.equal(Number(lines[1]), gid);
