@@ -1,6 +1,6 @@
 import { verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
 
-function renewableAuthority(secret, binding, verify, permanentRevocation = false) {
+export function renewableAuthority(secret, binding, verify, permanentRevocation = false) {
   let sequence = -1;
   let deadline = 0;
   let revoked = false;

@@ -14,6 +14,7 @@ import { trackReplayEvidence } from "./health-evidence.mjs";
 import { launchWorkspaceJob } from "./workspace-command.mjs";
 
 export const CONTRACT = "omni.workspace/v1";
+const SUPERVISE_INTERVAL_MS = 250;
 export const PATH = "/api/public/omni/workspace";
 const VERSION = "0.1.0";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -316,6 +317,9 @@ function probe(c, net) {
 
 export function createSandbox(c, opts = {}) {
   const net = opts.network ?? detectNetwork(c);
+  // Staging Steps 3–5: only a wired admission gate with execution explicitly enabled opens the
+  // command path, and then only for a few actions. Everything else stays quarantined.
+  const gated = opts.admission?.executionEnabled === true;
   const sessions = new Map();
   const status = {
     providers: {},
@@ -464,8 +468,27 @@ export function createSandbox(c, opts = {}) {
           .run(Date.now(), job.id);
         if (updated.changes !== 1) throw new Error("Workspace termination could not be recorded.");
       },
+      ...(opts.startCommand ? [opts.startCommand] : []),
     );
   }
+
+  // Running gated jobs stop as soon as Stop is engaged or unverified, or their lease lapses.
+  const supervisor = gated
+    ? setInterval(() => {
+        for (const s of sessions.values())
+          for (const job of s.jobs.values()) {
+            if (job.state !== "running" || typeof job.supervise !== "function") continue;
+            const reason = job.supervise();
+            if (!reason) continue;
+            job.supervise = null;
+            job.events.push({ stream: "system", text: `Stopped: ${reason}.` });
+            void killJob(job, reason).catch((error) =>
+              console.error("Workspace termination was not confirmed:", error.message),
+            );
+          }
+      }, SUPERVISE_INTERVAL_MS)
+    : null;
+  supervisor?.unref();
 
   // -------------------------------------------------------------- git
 
@@ -859,8 +882,11 @@ export function createSandbox(c, opts = {}) {
     return { job: { status: st, cursor: job.cursor }, steps };
   }
 
+  const gatedActions = gated ? ["session.start", "command.run", "step.decide", "events.poll"] : [];
   async function handle(action, b) {
-    if (!["health.check", "job.stop", "agent.stop", "session.end"].includes(action)) {
+    if (
+      !["health.check", "job.stop", "agent.stop", "session.end", ...gatedActions].includes(action)
+    ) {
       throw new Refusal(
         "Workspace execution is disabled: filesystem/PID isolation, descendant cancellation and durable replay protection are not verified.",
       );
@@ -991,10 +1017,13 @@ export function createSandbox(c, opts = {}) {
         const s = getSession(b.sessionId);
         const command = String(b.command ?? "").slice(0, 2000);
         if (!command.trim()) throw new Refusal("Empty command.");
+        const repository = String(b.repository ?? "");
+        if (gated && !REPO.test(repository))
+          throw new Refusal("A target repository (owner/name) is required.");
         const job = newJob(s, b.jobId, "command");
         if (job.state === "queued") {
           // Never runs on arrival: the owner approves each command (autonomy is ignored).
-          job.pending = { kind: "command", command };
+          job.pending = { kind: "command", command, repository };
           job.steps.push({
             id: "cmd",
             kind: "command",
@@ -1024,9 +1053,24 @@ export function createSandbox(c, opts = {}) {
         const job = boundDecision(c.projectId, s, b);
         const want = job.pending.kind === "pr" ? "pr" : "cmd";
         if (b.stepId !== want) throw new Refusal("That step is not waiting.");
-        // Do not consume an approval until a real supervisor can accept it.
-        if (b.approve && job.pending.kind === "command")
-          throw new Refusal("The isolated workspace command supervisor is unavailable.");
+        // Do not consume an approval until a real supervisor can accept it, and never before the
+        // staging admission gate (Stop, lease, allowlist, owner approval, spend caps) passes.
+        let admitted;
+        if (b.approve && job.pending.kind === "command") {
+          if (!gated)
+            throw new Refusal("The isolated workspace command supervisor is unavailable.");
+          admitted = opts.admission.admit({
+            jobId: job.id,
+            ownerId: s.ownerId,
+            sessionId: s.id,
+            repository: job.pending.repository,
+            command: job.pending.command,
+          });
+          if (!admitted.ok)
+            throw new Refusal(
+              `Staging admission refused: ${admitted.reason}. Nothing was started.`,
+            );
+        }
         if (
           b.approve &&
           job.pending.kind === "command" &&
@@ -1060,6 +1104,7 @@ export function createSandbox(c, opts = {}) {
         else {
           const { command } = job.pending;
           job.pending = null;
+          job.supervise = admitted.supervise;
           run(s, job, command);
         }
         return jobReply(job);
@@ -1206,6 +1251,7 @@ export function createSandbox(c, opts = {}) {
     verifyProviders,
     close: async () => {
       clearInterval(reaper);
+      clearInterval(supervisor);
       server.close();
       const results = await Promise.allSettled(
         [...sessions.values()].map((s) => endSession(s, "shutdown")),
