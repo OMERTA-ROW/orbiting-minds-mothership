@@ -56,30 +56,72 @@ the total includes the entire ledger. This migration alone authorizes **no jobs*
 The migration creates `omni_controls_reader` as a NOLOGIN, non-inheriting, non-bypass role
 with USAGE on the new `omni_controls` schema and one explicit EXECUTE grant, no public-schema
 USAGE or table grants. `anon`, `authenticated`, `service_role` and PUBLIC cannot execute
-the snapshot RPC. `authenticator` may select the reader role for the relay's independently
-issued JWT. Existing role/schema names cause refusal rather than trusting their contents.
+the snapshot RPC. **Installation does not grant reader membership to `authenticator`**:
+even a correctly signed reader JWT cannot select this role through the API yet.
+The migration has no privilege guard or `RAISE`, so inherited PUBLIC access does not block
+installation. Ordinary DDL errors (missing prerequisites, insufficient ownership, existing
+role/schema names) can still fail an application; this is not an unconditional deploy guarantee.
+Existing principals are never silently reused or replaced.
 
-**Privilege prerequisite:** the reader must already lack effective USAGE on `public`.
-PostgreSQL inherits PUBLIC's schema privileges even with NOINHERIT, and a per-role REVOKE
-cannot deny them. A database with default PUBLIC USAGE therefore **refuses installation**.
-The migration does not revoke or re-grant any existing public-schema or public-function
-privileges: changing those could break internal roles. Have the database owner separately
-review that prerequisite; do not broaden reader grants to make installation pass.
-Installation also refuses application-table privileges, application-schema CREATE or
-effective access (schema USAGE **and** function EXECUTE) to any other application routine.
-Standard PostgreSQL built-ins are excluded; their EXECUTE privileges are not a claim of
-application access. PUBLIC EXECUTE on a public function may remain true, but the missing
-public-schema USAGE must prevent invocation, including SECURITY DEFINER functions.
-Review any later privilege/schema changes against the same boundary, including newly
-created routines in `omni_controls`; this install-time guard is not a continuous monitor.
+#### How migrations are applied: repository evidence
 
-After an explicitly authorized deployment, add `omni_controls` to the API's **exposed
+The tracked Railway path does **not** apply migrations: `package.json`'s `build:railway`
+only runs Vite and `start` only launches the Nitro server. The default Lovable `build`
+also only runs Vite. Neither the tracked Vite/server entrypoints nor the installed Lovable
+Vite wrapper invoke a migration runner. `.github/workflows/railway-startup.yml` builds and
+tests these paths; its jobs do not deploy or apply hosted migrations. SQL integration jobs
+apply reviewed SQL only to disposable local PostgreSQL clusters.
+
+`drizzle.config.ts` configures `./drizzle/migrations` and the operator-supplied
+`LOVABLE_DB_MIGRATION_URL`; there is no tracked migration command or deployment hook.
+Existing runbooks (`docs/OMNI-NATIVE-MIGRATION-RECOVERY.md`, `docs/OMNI-OWNER-DELEGATION.md`)
+describe separately authorized database application. **Lovable's external migration trigger
+and any provider-side deployment overrides are not visible in this checkout and remain
+unverified.** No live provider/database settings were queried. A Git push or successful web
+build alone must not be reported as proof that a migration was or was not applied externally.
+
+#### Separate manual activation (owner only)
+
+After an explicitly authorized migration application, the database owner reviews and runs
+`scripts/omni-sandbox/activate-controls-reader.sql` through an approved owner connection:
+
+```sh
+psql -X --set=ON_ERROR_STOP=1 \
+  --file=scripts/omni-sandbox/activate-controls-reader.sql \
+  '<approved-owner-connection>'
+```
+
+Never add this file to Drizzle's migration directory, CI deployment hooks or web startup.
+The guard and `GRANT omni_controls_reader TO authenticator` are one atomic statement.
+Only a clean check grants membership. Refusal lists **every** matching item in the SQL
+error's DETAIL: qualified name, kind and `SECURITY DEFINER=yes/no`. Schema privileges use
+`schema.*`; routine signatures distinguish overloads. Non-routines show `no`.
+Standard PostgreSQL built-ins and extension-owned objects are excluded, using each object's
+catalog extension membership, not its containing schema. Application objects inside an
+extension-owned schema are still checked.
+
+**Activation prerequisite:** the reader must lack effective USAGE on `public`.
+PostgreSQL inherits PUBLIC's schema privileges even with NOINHERIT; a per-role REVOKE cannot
+deny them. Default PUBLIC USAGE therefore refuses **activation, not installation**.
+The guard also refuses application-table privileges, application-schema CREATE and effective
+access (schema USAGE **and** function EXECUTE) to another application routine. PUBLIC EXECUTE
+on a public function can remain true, but missing schema USAGE must prevent invocation,
+including SECURITY DEFINER functions. Neither installation nor activation rewrites existing
+public-schema/function ACLs; changing them could break internal roles. Review each reported
+exposure separately rather than broadening reader access.
+
+The script is not a continuous monitor and a refused rerun does not revoke membership
+previously granted. Revoke active membership separately before reassessing changed
+privileges; review later schema changes, including new `omni_controls` routines, against
+the same boundary. Keep relay credentials unprovisioned until manual activation succeeds.
+
+After clean activation, add `omni_controls` to the API's **exposed
 schemas** (PostgREST `db-schemas` / the project's API settings) and refresh its schema cache.
 The relay sends `Content-Profile: omni_controls` on
 `POST /rest/v1/rpc/omni_staging_controls_snapshot`; it has no public-schema fallback.
 An unexposed schema or any failed RPC withdraws the snapshot and leaves the worker Stopped.
 
-After review and an explicitly authorized migration deployment, have the project's trusted
+After review and successful manual activation, have the project's trusted
 JWT signer mint a short-lived backend-only key with claims such as
 `{"role":"omni_controls_reader","iss":"supabase","iat":<issued-at>,"exp":<expiry>}`.
 Use that project's approved JWT signing process, not a new account password or an
@@ -105,7 +147,7 @@ private key or the Mothership JWT with a worker. `OMNI_STAGING_CONTROLS_URL` sta
 loopback relay address. Use the reviewed full SHA for `OMNI_AUTONOMY_REVIEWED_RELEASE`.
 No keys are generated or installed by this document or migration.
 
-Until the snapshot migration and separate key provisioning are explicitly deployed, the
+Until the snapshot migration, manual activation and separate key provisioning are complete, the
 relay serves nothing and the worker stays Stopped. Step B's owner-managed admission
 records are separate work; do not populate permissive lists in this Step A function.
 Releases are staged only with `scripts/omni-sandbox/stage-release.sh`. It creates every

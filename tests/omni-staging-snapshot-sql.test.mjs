@@ -72,7 +72,7 @@ test(
           allowed instanceof RegExp ? allowed : /42501.*permission denied/,
         );
       }
-      return result.stdout.trim();
+      return allowed === true ? result.stdout.trim() : result.stderr;
     };
     const read = () =>
       JSON.parse(
@@ -118,13 +118,29 @@ test(
           AS $$ SELECT pg_catalog.count(*) FROM public.omni_spend_ledger $$;
         GRANT EXECUTE ON FUNCTION public.reader_public_probe(), public.reader_definer_probe()
           TO PUBLIC;
+        CREATE FUNCTION public.reader_extension_probe() RETURNS integer
+          LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$;
+        ALTER EXTENSION plpgsql ADD FUNCTION public.reader_extension_probe();
+        CREATE SCHEMA fixture_extension;
+        GRANT USAGE, CREATE ON SCHEMA fixture_extension TO PUBLIC;
+        CREATE TABLE fixture_extension.ignored_table(id integer);
+        GRANT SELECT ON fixture_extension.ignored_table TO PUBLIC;
+        CREATE FUNCTION fixture_extension.ignored_probe() RETURNS integer
+          LANGUAGE sql SECURITY DEFINER AS $$ SELECT 1 $$;
+        ALTER EXTENSION plpgsql ADD SCHEMA fixture_extension;
+        ALTER EXTENSION plpgsql ADD TABLE fixture_extension.ignored_table;
+        ALTER EXTENSION plpgsql ADD FUNCTION fixture_extension.ignored_probe();
       `);
       const migration = fs.readFileSync(
         "drizzle/migrations/0083_omni_staging_controls_snapshot.sql",
         "utf8",
       );
-      const guard = migration.match(/DO \$\$[\s\S]*?\$\$;/)?.[0];
-      assert.ok(guard, "installation privilege guard exists");
+      const activation = fs.readFileSync(
+        "scripts/omni-sandbox/activate-controls-reader.sql",
+        "utf8",
+      );
+      const activated = () =>
+        sql("SELECT pg_catalog.pg_has_role('authenticator', 'omni_controls_reader', 'MEMBER');");
       const publicAcls = () =>
         sql(`SELECT nspacl::text FROM pg_catalog.pg_namespace WHERE nspname='public';
           SELECT p.oid, p.proacl::text FROM pg_catalog.pg_proc AS p
@@ -132,39 +148,125 @@ test(
           WHERE n.nspname='public' ORDER BY p.oid;`);
 
       await t.test(
-        "installation refuses inherited public USAGE without changing existing ACLs",
+        "migration installs a dormant reader despite PUBLIC USAGE, without changing public ACLs",
         () => {
+          sql(activation, /activation refused: required roles are missing/);
           const before = publicAcls();
-          sql(migration, /Controls reader would inherit public USAGE/);
+          sql(migration);
           assert.equal(
-            sql(`SELECT pg_catalog.to_regrole('omni_controls_reader') IS NULL
-            AND pg_catalog.to_regnamespace('omni_controls') IS NULL;`),
+            sql(`SELECT pg_catalog.has_schema_privilege(
+              'omni_controls_reader', 'public', 'USAGE');`),
             "t",
-            "refused installation rolls back the role, schema and RPC",
+            "inherited privileges do not block installation",
           );
           assert.equal(publicAcls(), before);
+          assert.equal(activated(), "f");
+          sql("SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;", false);
+          assert.deepEqual(read().approvals, []);
         },
       );
+
+      await t.test("manual activation lists every public exposure and grants nothing", () => {
+        const before = publicAcls();
+        const refusal = sql(activation, /activation refused: exposed application privileges/);
+        assert.match(refusal, /public\.\* \| kind=schema USAGE \| SECURITY DEFINER=no/);
+        assert.match(
+          refusal,
+          /public\.reader_public_probe\(\) \| kind=function \| SECURITY DEFINER=no/,
+        );
+        assert.match(
+          refusal,
+          /public\.reader_definer_probe\(\) \| kind=function \| SECURITY DEFINER=yes/,
+        );
+        assert.doesNotMatch(
+          refusal,
+          /pg_catalog\.|fixture_extension\.|public\.reader_extension_probe/,
+        );
+        assert.equal(refusal.split("\n").filter((line) => line.includes("| kind=")).length, 3);
+        assert.equal(publicAcls(), before);
+        assert.equal(activated(), "f");
+        sql("SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;", false);
+      });
 
       // This is a disposable database's pre-existing policy, not migration remediation.
       sql(`REVOKE USAGE ON SCHEMA public FROM PUBLIC;
         GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;`);
 
       await t.test(
-        "installation refuses another callable application routine outside public",
+        "manual activation reports all schema, table and routine exposures, excluding extension members",
         () => {
           sql(`CREATE SCHEMA fixture_exposed;
-          GRANT USAGE ON SCHEMA fixture_exposed TO PUBLIC;
-          CREATE FUNCTION fixture_exposed.probe() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;`);
-          sql(migration, /other callable application routines/);
-          assert.equal(sql("SELECT pg_catalog.to_regrole('omni_controls_reader') IS NULL;"), "t");
-          sql("DROP FUNCTION fixture_exposed.probe(); DROP SCHEMA fixture_exposed;");
+            GRANT USAGE, CREATE ON SCHEMA fixture_exposed TO PUBLIC;
+            CREATE TABLE fixture_exposed.visible_table(id integer);
+            GRANT SELECT ON fixture_exposed.visible_table TO PUBLIC;
+            CREATE FUNCTION fixture_exposed.invoker_probe() RETURNS integer
+              LANGUAGE sql AS $$ SELECT 1 $$;
+            CREATE FUNCTION fixture_exposed.definer_probe() RETURNS bigint
+              LANGUAGE sql SECURITY DEFINER SET search_path = ''
+              AS $$ SELECT pg_catalog.count(*) FROM public.omni_spend_ledger $$;
+            CREATE FUNCTION fixture_extension.application_probe() RETURNS integer
+              LANGUAGE sql AS $$ SELECT 1 $$;`);
+          const refusal = sql(activation, /activation refused: exposed application privileges/);
+          const listed = refusal
+            .split("\n")
+            .filter((line) => line.includes("| kind="))
+            .map((line) => line.replace(/^DETAIL:\s+/, "").trim());
+          assert.deepEqual(listed, [
+            "fixture_exposed.* | kind=schema CREATE | SECURITY DEFINER=no",
+            "fixture_exposed.definer_probe() | kind=function | SECURITY DEFINER=yes",
+            "fixture_exposed.invoker_probe() | kind=function | SECURITY DEFINER=no",
+            "fixture_exposed.visible_table | kind=table | SECURITY DEFINER=no",
+            "fixture_extension.application_probe() | kind=function | SECURITY DEFINER=no",
+          ]);
+          assert.equal(activated(), "f");
+          sql(`DROP FUNCTION fixture_exposed.invoker_probe(), fixture_exposed.definer_probe(),
+              fixture_extension.application_probe();
+            DROP TABLE fixture_exposed.visible_table; DROP SCHEMA fixture_exposed;`);
         },
       );
 
-      const before = publicAcls();
-      sql(migration);
-      assert.equal(publicAcls(), before, "installation must not change existing public ACLs");
+      await t.test(
+        "manual activation refuses a callable snapshot overload without granting",
+        () => {
+          const refusal = sql(
+            `BEGIN;
+            CREATE FUNCTION omni_controls.omni_staging_controls_snapshot(integer) RETURNS integer
+              LANGUAGE sql AS $$ SELECT 1 $$;
+            ${activation} COMMIT;`,
+            /activation refused: exposed application privileges/,
+          );
+          assert.match(
+            refusal,
+            /omni_controls\.omni_staging_controls_snapshot\(integer\) \| kind=function \| SECURITY DEFINER=no/,
+          );
+          assert.equal(activated(), "f");
+          assert.equal(
+            sql(
+              "SELECT pg_catalog.to_regprocedure('omni_controls.omni_staging_controls_snapshot(integer)') IS NULL;",
+            ),
+            "t",
+          );
+        },
+      );
+
+      await t.test(
+        "only clean manual activation lets authenticator select the snapshot role",
+        () => {
+          const before = publicAcls();
+          sql(activation);
+          assert.equal(publicAcls(), before, "activation must not change existing public ACLs");
+          assert.equal(activated(), "t");
+          assert.deepEqual(
+            JSON.parse(
+              sql(`SET SESSION AUTHORIZATION authenticator; SET ROLE omni_controls_reader;
+            SELECT omni_controls.omni_staging_controls_snapshot();`),
+            ),
+            read(),
+          );
+          for (const role of ["anon", "authenticated", "service_role"])
+            sql(`SET SESSION AUTHORIZATION ${role}; SET ROLE omni_controls_reader;`, false);
+        },
+      );
 
       await t.test(
         "reader cannot invoke PUBLIC-executable or SECURITY DEFINER public functions",
@@ -194,29 +296,6 @@ test(
           }
         },
       );
-
-      await t.test("privilege guard refuses newly callable routines or public USAGE", () => {
-        sql(
-          `BEGIN; GRANT USAGE ON SCHEMA public TO omni_controls_reader;
-          ${guard} COMMIT;`,
-          /Controls reader would inherit public USAGE/,
-        );
-        assert.equal(
-          sql("SELECT pg_catalog.has_schema_privilege('omni_controls_reader', 'public', 'USAGE');"),
-          "f",
-        );
-        sql(
-          `BEGIN;
-          CREATE FUNCTION omni_controls.unexpected_probe() RETURNS integer
-            LANGUAGE sql AS $$ SELECT 1 $$;
-          ${guard} COMMIT;`,
-          /other callable application routines/,
-        );
-        assert.equal(
-          sql("SELECT pg_catalog.to_regprocedure('omni_controls.unexpected_probe()') IS NULL;"),
-          "t",
-        );
-      });
 
       await t.test(
         "reader can call only the snapshot application RPC, not access any app table",
@@ -250,7 +329,12 @@ test(
               JOIN pg_catalog.pg_namespace AS n ON n.oid=p.pronamespace
               WHERE n.nspname !~ '^pg_' AND n.nspname <> 'information_schema'
                 AND pg_catalog.has_schema_privilege('omni_controls_reader', n.oid, 'USAGE')
-                AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE');`),
+                AND pg_catalog.has_function_privilege('omni_controls_reader', p.oid, 'EXECUTE')
+                AND NOT EXISTS (
+                  SELECT 1 FROM pg_catalog.pg_depend AS d
+                  WHERE d.classid='pg_catalog.pg_proc'::pg_catalog.regclass AND d.objid=p.oid
+                    AND d.deptype='e' AND d.refclassid='pg_catalog.pg_extension'::pg_catalog.regclass
+                );`),
             "1",
           );
           assert.equal(
