@@ -31,7 +31,7 @@ READY_TIMEOUT=90
 FINISH_TIMEOUT=120
 SMOKE_TIMEOUT=60
 # Only these pre-existing host-service reads may be refused in the smoke phase (PR #59).
-SMOKE_PINNED='operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"'
+SMOKE_PINNED_TARGET='class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"'
 EVENT_FILTER='profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"'
 
 SCRIPT_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -323,11 +323,14 @@ SMOKE_WAIT_PID=""
 [[ "$smoke_status" -eq 0 ]] || fail "systemctl start --wait exited $smoke_status"
 [[ "$(unit_prop Result)" == success ]] || fail "smoke unit Result=$(unit_prop Result)"
 
-expected_action=DENIED
-[[ "$MODE" == complain ]] && expected_action=ALLOWED
+# Enforcing: the open is refused (DENIED). Complain: the open is logged as ALLOWED and, because
+# it then succeeds, so is the follow-up read on that descriptor (file_perm) of the same file.
+pinned="apparmor=\"DENIED\" operation=\"open\" $SMOKE_PINNED_TARGET"
+[[ "$MODE" == complain ]] &&
+  pinned="apparmor=\"ALLOWED\" operation=\"(open|file_perm)\" $SMOKE_PINNED_TARGET"
 smoke_events="$(worker_events_since "$SMOKE_CURSOR")"
-SMOKE_PINNED_COUNT="$(grep -cE "apparmor=\"$expected_action\" $SMOKE_PINNED" <<<"$smoke_events" || true)"
-unexpected="$(grep -vE "apparmor=\"$expected_action\" $SMOKE_PINNED" <<<"$smoke_events" | grep . || true)"
+SMOKE_PINNED_COUNT="$(grep -cE "$pinned" <<<"$smoke_events" || true)"
+unexpected="$(grep -vE "$pinned" <<<"$smoke_events" | grep . || true)"
 SMOKE_UNEXPECTED="$(grep -c . <<<"$unexpected" || true)"
 if [[ "$SMOKE_UNEXPECTED" -ne 0 ]]; then
   printf '%s\n' "$unexpected" >&2
