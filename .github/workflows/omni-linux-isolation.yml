@@ -587,10 +587,126 @@ jobs:
           # The unit no longer sets ProtectHostname=; workers must still not change the host name.
           test "$(hostname)" = "$HOST_HOSTNAME"
           test "$(cat /proc/sys/kernel/hostname)" = "$HOST_HOSTNAME"
+  workspace-step2-gate:
+    if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Run the Step 2 staging gate end-to-end on a disposable host
+        run: |
+          set -euo pipefail
+          git rev-parse HEAD
+          uname -a
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor apparmor-utils bubblewrap iproute2
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          # Staging runs node from /usr/bin/node; the unit and the Gate 4 entry exec that path.
+          sudo install -m 0755 "$(command -v node)" /usr/bin/node
+          gate=scripts/omni-sandbox/run-step2-gate.sh
+          test "$(git ls-files -s -- "$gate" | cut -d' ' -f1)" = 100755
+          expect_refusal() {
+            local pattern="$1" output status
+            shift
+            set +e
+            output="$(sudo "$gate" "$@" 2>&1)"
+            status=$?
+            set -e
+            printf '%s\n' "$output"
+            test "$status" -ne 0
+            grep -q -- "$pattern" <<<"$output"
+            grep -q '^STEP2 GATE FAIL ' <<<"$output"
+          }
+          set +e
+          sudo "$gate" bogus
+          usage_status=$?
+          set -e
+          test "$usage_status" -eq 2
+          expect_refusal 'refusing to run on host' enforce
+
+          # CI-only fake hostname override: the gate and its helpers require Omni-Staging.
+          echo '127.0.1.1 Omni-Staging' | sudo tee -a /etc/hosts >/dev/null
+          sudo hostname Omni-Staging
+          test "$(hostname)" = Omni-Staging
+
+          # Staging-like provisioning. The worker's UID and primary GID differ (staging: 993/979).
+          sudo groupadd --gid 21979 omni-worker-1
+          sudo useradd --uid 21993 --gid 21979 --no-create-home --shell /usr/sbin/nologin omni-worker-1
+          test "$(id -u omni-worker-1)" != "$(id -g omni-worker-1)"
+          release_sha="$(git rev-parse HEAD)"
+          release_root="/opt/omni-releases/$release_sha"
+          sudo install -d -m 755 "$release_root/services/omni-sandbox" /etc/omni-workspace/credentials
+          sudo cp services/omni-sandbox/*.mjs "$release_root/services/omni-sandbox/"
+          sudo chown -R root:root /opt/omni-releases
+          sudo chmod -R go-w /opt/omni-releases
+          sudo ln -s "$release_root" /opt/omni-workspace-current
+          printf '%s\n' tttttttttttttttttttttttttttttttttttttttttttttttt \
+            | sudo tee /etc/omni-workspace/credentials/workspace-route-hmac >/dev/null
+          sudo chmod 0400 /etc/omni-workspace/credentials/workspace-route-hmac
+          printf 'PORT=18801\nOMNI_SANDBOX_CLIENT_ID=mothership-test\n' \
+            | sudo tee /etc/omni-workspace/worker-1.env >/dev/null
+          sudo chmod 0600 /etc/omni-workspace/worker-1.env
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /etc/systemd/system/
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /etc/systemd/system/
+          sudo apparmor_parser -r -C \
+            services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
+            services/omni-sandbox/apparmor/omni-workspace-host
+          sudo systemctl daemon-reload
+
+          # Executor not masked: refused, and the profiles are (re)set to complain.
+          expect_refusal 'not masked' enforce
+          sudo systemctl mask omni-executor.service
+
+          # Release symlink must match the checked-out commit.
+          sudo ln -sfn /opt/omni-releases/0000000000000000000000000000000000000000 /opt/omni-workspace-current
+          expect_refusal 'does not match checked-out commit' complain
+          sudo ln -sfn "$release_root" /opt/omni-workspace-current
+
+          sudo "$gate" complain | tee "$RUNNER_TEMP/gate-complain.log"
+          grep -E '^STEP2 GATE PASS mode=complain sha='"$release_sha"' stage=done gate_events=0 smoke_pinned=[0-9]+ smoke_unexpected=0$' \
+            "$RUNNER_TEMP/gate-complain.log"
+          sudo "$gate" enforce | tee "$RUNNER_TEMP/gate-enforce.log"
+          grep -E '^STEP2 GATE PASS mode=enforce sha='"$release_sha"' stage=done gate_events=0 smoke_pinned=[0-9]+ smoke_unexpected=0$' \
+            "$RUNNER_TEMP/gate-enforce.log"
+          for profile in omni-workspace-bubblewrap omni-workspace-host; do
+            sudo grep -qx "$profile (enforce)" /sys/kernel/security/apparmor/profiles
+          done
+          grep -q 'verify-step2-job.sh passed with all 4 host-path checks' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'PASS: prohibited host paths are absent' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'GATE_IDENTITY uid=21993 gid=21979 mode=enforce' "$RUNNER_TEMP/gate-enforce.log"
+          grep -q 'GATE_SMOKE_PASS' "$RUNNER_TEMP/gate-enforce.log"
+
+          # Cleanup always runs: no drop-in, control dir or root work dir remains.
+          test ! -e /run/systemd/system/omni-workspace@1.service.d/zz-omni-step2-gate.conf
+          test -z "$(sudo find /var/lib/omni-workspace-1 -maxdepth 1 -name '.gate4-control-*')"
+          test -z "$(sudo find /run -maxdepth 1 -name 'omni-step2-gate.*')"
+          if systemctl show omni-workspace@1.service -p DropInPaths --value | grep -q zz-omni-step2-gate; then
+            echo 'The gate drop-in is still loaded' >&2
+            exit 1
+          fi
+          test "$(systemctl show omni-workspace@1.service -p ActiveState --value)" = inactive
+
+          # A failure after a passing enforce run returns both profiles to complain.
+          sudo systemctl unmask omni-executor.service
+          expect_refusal 'not masked' enforce
+          for profile in omni-workspace-bubblewrap omni-workspace-host; do
+            sudo grep -qx "$profile (complain)" /sys/kernel/security/apparmor/profiles
+          done
   workspace-host-gate:
     if: always() && (github.event_name != 'workflow_dispatch' || !inputs.namespace_trace)
     needs:
-      [workspace-host-historical, workspace-host-workers, workspace-watchdog, workspace-lifecycle]
+      [
+        workspace-host-historical,
+        workspace-host-workers,
+        workspace-watchdog,
+        workspace-lifecycle,
+        workspace-step2-gate,
+      ]
     runs-on: ubuntu-22.04
     steps:
       - name: Require both historical and hardened worker evidence
@@ -599,7 +715,8 @@ jobs:
           WORKERS: ${{ needs.workspace-host-workers.result }}
           WATCHDOG: ${{ needs.workspace-watchdog.result }}
           LIFECYCLE: ${{ needs.workspace-lifecycle.result }}
-        run: test "$HISTORICAL" = success && test "$WORKERS" = success && test "$WATCHDOG" = success && test "$LIFECYCLE" = success
+          STEP2_GATE: ${{ needs.workspace-step2-gate.result }}
+        run: test "$HISTORICAL" = success && test "$WORKERS" = success && test "$WATCHDOG" = success && test "$LIFECYCLE" = success && test "$STEP2_GATE" = success
   workspace-image-historical:
     if: github.event_name == 'workflow_dispatch' && inputs.unsupported_docker_diagnostics
     runs-on: ubuntu-22.04

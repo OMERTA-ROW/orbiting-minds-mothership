@@ -111,3 +111,38 @@ SQLite state and worker state directory. Never unmask `omni-executor.service`.
 3. Approve deployment separately.
 4. Approve one no-op verification job separately.
 5. Keep execution disabled after verification until later owner-approval/spend/project gates pass.
+
+## Running the Step 2 gate
+
+The Step 2 staging gate is one reviewed command, run as root from a clean checkout of the
+released commit on Omni-Staging:
+
+```
+sudo scripts/omni-sandbox/run-step2-gate.sh complain   # first pass
+sudo scripts/omni-sandbox/run-step2-gate.sh enforce    # then enforce
+```
+
+It refuses to run unless the host is `Omni-Staging`, `/opt/omni-workspace-current` resolves to
+`/opt/omni-releases/<checked-out SHA>`, `omni-executor.service` is masked and
+`omni-workspace@1` is inactive. Root-side files are copied from the checkout into a root-only
+`/run` directory only after their git blob hashes match the checked-out commit.
+
+1. It loads both OMNI AppArmor profiles in the requested mode.
+2. It installs the harness in `/var/lib/omni-workspace-1/.gate4-control-<uuid>/` (root-owned,
+   mode 0750, group = the worker's primary GID). It then adds a temporary drop-in that runs
+   it through `gate4-worker-entry.sh` and confirms `LoadState=loaded` and the listed drop-in.
+3. It starts the unit with `--no-block` and waits for the harness's `GATE_READY job_pid=<pid>`
+   journal line. It then runs `verify-step2-job.sh` against the live job, requiring all four
+   host-path checks to run, releases the job, and requires `ExecMainStatus=0`.
+4. With the drop-in removed, it runs the packaged ExecStart via `systemctl start --wait`. It
+   sends a freshly signed request (refused, 409) and its replay (rejected, 401), then stops
+   the unit.
+5. It requires 0 AppArmor ALLOWED/DENIED events in the gate window. In the smoke window it
+   allows only the three pinned host-service reads (DENIED when enforcing, ALLOWED in complain
+   mode).
+
+The harness runs the same isolation proof as CI (`services/omni-sandbox/isolation-proof.mjs`).
+Cleanup always removes the drop-in and control directory and reloads systemd. On any failure
+both profiles return to complain mode, except when the refusal is that another run is in
+progress (active worker or stale drop-in). The last line is a single
+`STEP2 GATE PASS|FAIL ...` summary.
