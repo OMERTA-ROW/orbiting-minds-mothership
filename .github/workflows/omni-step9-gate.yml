@@ -1,0 +1,50 @@
+name: OMNI Step 9 spend gate
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  step9-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22"
+      - name: Run signed spend-cap gate in a disposable delegated worker
+        run: |
+          set -euo pipefail
+          # An unmarked invocation must refuse without creating any fixture state.
+          if bash scripts/omni-sandbox/run-step9-gate.sh >"$RUNNER_TEMP/refusal" 2>/dev/null; then exit 1; fi
+          grep -Fx 'STEP9 GATE FAIL' "$RUNNER_TEMP/refusal"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap
+          test ! -u /usr/bin/bwrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          release_root="/opt/omni-releases/$(git rev-parse HEAD)"
+          sudo install -d -m 755 "$release_root/services/omni-sandbox" "$release_root/scripts/omni-sandbox"
+          sudo cp services/omni-sandbox/*.mjs "$release_root/services/omni-sandbox/"
+          sudo cp scripts/omni-sandbox/step9-gate-fixture.mjs "$release_root/scripts/omni-sandbox/"
+          sudo install -m 644 /dev/null "$release_root/scripts/omni-sandbox/.step9-ci-fixture"
+          sudo chown -R root:root "$release_root"
+          sudo chmod -R go-w "$release_root"
+          sudo ln -s "$release_root" /opt/omni-workspace-current
+          sudo install -m 755 "$(command -v node)" /usr/local/bin/omni-step9-node
+          sudo groupadd --gid 20909 omni-worker-ci9
+          sudo useradd --uid 21009 --gid 20909 --no-create-home --shell /usr/sbin/nologin omni-worker-ci9
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace.slice /run/systemd/system/
+          sudo install -m 644 services/omni-sandbox/systemd/omni-workspace@.service /run/systemd/system/
+          sudo install -d /run/systemd/system/omni-workspace@ci9.service.d
+          printf '%s\n' '[Service]' 'EnvironmentFile=' 'LoadCredential=' \
+            'Environment=OMNI_STEP9_CI_FIXTURE=1' \
+            'ExecStart=' 'ExecStart=/usr/local/bin/omni-step9-node /opt/omni-workspace-current/scripts/omni-sandbox/step9-gate-fixture.mjs' \
+            | sudo tee /run/systemd/system/omni-workspace@ci9.service.d/fixture.conf >/dev/null
+          sudo apparmor_parser -r services/omni-sandbox/apparmor/omni-workspace-bubblewrap \
+            services/omni-sandbox/apparmor/omni-workspace-host
+          sudo systemctl daemon-reload
+          sudo env GITHUB_ACTIONS=true RUNNER_ENVIRONMENT=github-hosted OMNI_STEP9_CI_FIXTURE=1 \
+            bash scripts/omni-sandbox/run-step9-gate.sh
