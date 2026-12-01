@@ -320,13 +320,22 @@ export function createSandbox(c, opts = {}) {
   // Staging Steps 3–5: only a wired admission gate with execution explicitly enabled opens the
   // command path, and then only for a few actions. Everything else stays quarantined.
   const gated = opts.admission?.executionEnabled === true;
+  const singleIdentityWorker = opts.singleIdentityWorker === true;
+  if (singleIdentityWorker && (!process.getuid?.() || !process.getgid?.()))
+    throw new Error("A single-identity worker requires a non-root UID and GID.");
   const sessions = new Map();
   const status = {
     providers: {},
     github: { configured: Boolean(c.githubToken), repositories: [], checkedAt: null },
   };
   fs.mkdirSync(c.root, { recursive: true, mode: 0o711 });
+  const rootPath = fs.realpathSync(c.root);
+  if (fs.lstatSync(c.root).isSymbolicLink()) throw new Error("Sandbox root must not be a symlink.");
   fs.mkdirSync(path.join(c.root, ".mirrors"), { recursive: true, mode: 0o700 });
+  if (fs.lstatSync(path.join(c.root, ".mirrors")).isSymbolicLink())
+    throw new Error("Sandbox mirror root must not be a symlink.");
+  let staleSession =
+    singleIdentityWorker && fs.readdirSync(c.root).some((entry) => UUID.test(entry));
   const stateDir = path.join(c.root, ".state");
   fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
   const stateInfo = fs.lstatSync(stateDir);
@@ -346,6 +355,19 @@ export function createSandbox(c, opts = {}) {
       seen_at INTEGER NOT NULL
     ) WITHOUT ROWID;
   `);
+  if (singleIdentityWorker) {
+    nonceStore.exec(`
+      CREATE TABLE IF NOT EXISTS host_active_session (
+        singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+        session_id TEXT NOT NULL
+      )
+    `);
+    staleSession ||= Boolean(nonceStore.prepare("SELECT 1 FROM host_active_session").get());
+    if (staleSession && !c.cgroupParent) {
+      nonceStore.close();
+      throw new Error("A previous session requires verified cleanup.");
+    }
+  }
   const replayHealth = trackReplayEvidence(nonceStore, path.join(stateDir, "nonces.sqlite"));
   const claimDecision = createDecisionClaims(nonceStore);
   createWorkspaceJournal(nonceStore);
@@ -373,23 +395,23 @@ export function createSandbox(c, opts = {}) {
   }
   let recoveryState = c.cgroupParent ? "pending" : "ready";
   const ready = c.cgroupParent
-    ? recoverWorkspaceJobs(nonceStore, c.cgroupParent, c.projectId).then(
-        () => {
+    ? recoverWorkspaceJobs(nonceStore, c.cgroupParent, c.projectId)
+        .then(() => {
+          if (staleSession) throw new Error("A previous session requires verified cleanup.");
           recoveryState = "ready";
-        },
-        (error) => {
+        })
+        .catch((error) => {
           recoveryState = "failed";
           console.error("Workspace startup recovery failed:", error.message);
           throw error;
-        },
-      )
+        })
     : Promise.resolve();
   void ready.catch(() => {});
   const stopNonces = nonceReconciler(path.join(stateDir, "nonces.sqlite"), 100);
   const requestNonces = nonceReconciler(path.join(stateDir, "nonces.sqlite"), 5000);
 
   const slotFree = () => {
-    for (let i = 1; i <= c.limits.maxSessions; i++)
+    for (let i = 1; i <= (singleIdentityWorker ? 1 : c.limits.maxSessions); i++)
       if (![...sessions.values()].some((s) => s.slot === i)) return i;
     return null;
   };
@@ -406,10 +428,30 @@ export function createSandbox(c, opts = {}) {
   }
   function endSession(s, reason) {
     return (s.ending ??= (async () => {
-      for (const j of s.jobs.values()) await killJob(j, reason);
-      fs.rmSync(s.dir, { recursive: true, force: true });
-      fs.rmSync(s.mirror, { recursive: true, force: true });
-      sessions.delete(s.id);
+      try {
+        for (const j of s.jobs.values()) await killJob(j, reason);
+        if (fs.lstatSync(c.root).isSymbolicLink() || fs.realpathSync(c.root) !== rootPath)
+          throw new Error("Sandbox root changed during cleanup.");
+        const info = fs.lstatSync(s.dir);
+        if (!info.isDirectory() || info.isSymbolicLink())
+          throw new Error("Session workspace is not a real directory.");
+        const mirrors = fs.lstatSync(path.join(c.root, ".mirrors"));
+        if (!mirrors.isDirectory() || mirrors.isSymbolicLink())
+          throw new Error("Sandbox mirror root is not a real directory.");
+        fs.rmSync(s.dir, { recursive: true });
+        fs.rmSync(s.mirror, { recursive: true, force: true });
+        if (
+          singleIdentityWorker &&
+          nonceStore
+            .prepare("DELETE FROM host_active_session WHERE singleton = 1 AND session_id = ?")
+            .run(s.id).changes !== 1
+        )
+          throw new Error("Session cleanup could not be durably recorded.");
+        sessions.delete(s.id);
+      } catch (error) {
+        console.error("Session cleanup failed; session remains unusable:", error.message);
+        throw error;
+      }
     })());
   }
   const reaper = setInterval(() => {
@@ -482,8 +524,9 @@ export function createSandbox(c, opts = {}) {
             if (!reason) continue;
             job.supervise = null;
             job.events.push({ stream: "system", text: `Stopped: ${reason}.` });
-            void killJob(job, reason).catch((error) =>
-              console.error("Workspace termination was not confirmed:", error.message),
+            void (singleIdentityWorker ? endSession(s, reason) : killJob(job, reason)).catch(
+              (error) =>
+                console.error("Workspace termination or wipe was not confirmed:", error.message),
             );
           }
       }, SUPERVISE_INTERVAL_MS)
@@ -985,16 +1028,30 @@ export function createSandbox(c, opts = {}) {
         let s = sessions.get(b.sessionId);
         if (s && s.ownerId !== b.ownerId)
           throw new Refusal("Session belongs to a different owner.");
+        if (s?.ending) throw new Refusal("Session is unavailable pending cleanup.");
         if (!s) {
           const slot = slotFree();
-          if (!slot) throw new Refusal(`At most ${c.limits.maxSessions} sessions at once.`);
-          const uid = c.uidBase + slot;
-          const gid = c.gidBase + slot;
+          if (!slot)
+            throw new Refusal(
+              `At most ${singleIdentityWorker ? 1 : c.limits.maxSessions} sessions at once.`,
+            );
+          const uid = singleIdentityWorker ? process.getuid() : c.uidBase + slot;
+          const gid = singleIdentityWorker ? process.getgid() : c.gidBase + slot;
           const dir = path.join(c.root, b.sessionId);
+          if (singleIdentityWorker) {
+            try {
+              nonceStore
+                .prepare("INSERT INTO host_active_session (singleton, session_id) VALUES (1, ?)")
+                .run(b.sessionId);
+            } catch (error) {
+              console.error("Session reservation failed; work refused:", error.message);
+              throw new Refusal("Session reservation is unavailable.");
+            }
+          }
           fs.mkdirSync(dir, { mode: 0o700 });
           const work = path.join(dir, "work");
           fs.mkdirSync(work, { mode: 0o700 });
-          spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);
+          if (!singleIdentityWorker) spawnSync("chown", ["-R", `${uid}:${gid}`, dir]);
           const provider = ["openai", "anthropic"].includes(b.provider) ? b.provider : "none";
           s = {
             id: b.sessionId,
@@ -1127,14 +1184,19 @@ export function createSandbox(c, opts = {}) {
       }
       case "job.stop": {
         const s = sessions.get(b.sessionId);
-        if (s)
-          for (const j of s.jobs.values())
-            if (!b.jobId || j.id === b.jobId) await killJob(j, "owner");
+        if (s && (!b.jobId || s.jobs.has(b.jobId))) {
+          if (singleIdentityWorker) await endSession(s, "owner");
+          else
+            for (const j of s.jobs.values())
+              if (!b.jobId || j.id === b.jobId) await killJob(j, "owner");
+        }
         return {};
       }
       case "agent.stop": {
-        for (const s of sessions.values())
-          for (const j of s.jobs.values()) await killJob(j, "owner");
+        for (const s of sessions.values()) {
+          if (singleIdentityWorker) await endSession(s, "owner");
+          else for (const j of s.jobs.values()) await killJob(j, "owner");
+        }
         return {};
       }
       case "session.end": {
@@ -1268,11 +1330,6 @@ export function createSandbox(c, opts = {}) {
         [...sessions.values()].map((s) => endSession(s, "shutdown")),
       );
       const failures = results.filter((result) => result.status === "rejected");
-      if (failures.length)
-        throw new AggregateError(
-          failures.map((result) => result.reason),
-          "Workspace shutdown cleanup is unconfirmed.",
-        );
       await Promise.all([stopNonces.close(), requestNonces.close()]);
       const closeStores = () => {
         nonceStore.close();
@@ -1280,6 +1337,11 @@ export function createSandbox(c, opts = {}) {
       };
       if (recoveryState === "pending") await ready.then(closeStores, closeStores);
       else closeStores();
+      if (failures.length)
+        throw new AggregateError(
+          failures.map((result) => result.reason),
+          "Workspace shutdown cleanup is unconfirmed.",
+        );
     },
   };
 }

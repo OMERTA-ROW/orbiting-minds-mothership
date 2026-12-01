@@ -40,7 +40,10 @@ capacity on the actual serving runtime; these are not established by local tests
 primary GID `OMNI_SANDBOX_GID_BASE + N`. The GID is never derived from the UID, because worker
 accounts may have different values (for example UID 993 / GID 979). The service refuses to start
 if the variable is missing or is not a positive integer. The non-root host worker
-(`host-service.mjs`) instead uses its own account's primary GID.
+(`host-service.mjs`) instead uses its own UID and primary GID and permits one active session.
+Isolation relies on user, PID and mount namespaces and the stacked AppArmor profiles, not separate
+UIDs. Stop or lease loss wipes that session only after cgroup cleanup; an unverified wipe refuses
+further work, and a leftover session directory refuses worker startup pending verified cleanup.
 
 If nonce reconciliation fails, a fresh, correctly signed `agent.stop` or `job.stop` for the configured
 project has already been attempted as a safety reduction. The service responds 503, not a successful or

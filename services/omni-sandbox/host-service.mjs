@@ -46,6 +46,7 @@ fs.writeFileSync(path.join(parent, "cgroup.subtree_control"), "+cpu +memory +pid
 
 const config = loadConfig(process.env, { gidBase: workerGid });
 config.cgroupParent = parent;
+config.limits.maxSessions = 1;
 
 // Emergency Stop, approvals, spend ledger, allowlist and leases come only from the relay's signed
 // snapshot. No key or no relay means Stopped: every job is refused (fail closed).
@@ -80,6 +81,7 @@ const admission = createStagingAdmission({
 const sandbox = createSandbox(config, {
   network: "isolated",
   admission,
+  singleIdentityWorker: true,
   healthProbe: () =>
     bubblewrapHealthProbe({
       parent,
