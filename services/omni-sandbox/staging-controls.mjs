@@ -342,7 +342,8 @@ export function createStagingAdmission({
         }
       }
 
-      if (record && controls.snapshot() !== record) reasons.splice(0, reasons.length, "controls_unavailable");
+      if (record && controls.snapshot() !== record)
+        reasons.splice(0, reasons.length, "controls_unavailable");
       if (executionEnabled !== true) reasons.push("execution_disabled");
       if (reasons.length) {
         log({ reasons });

@@ -654,7 +654,11 @@ test("each refusal through step.decide starts nothing and leaves the decision un
           authorize(m.state, request);
         },
       ],
-      ["controls_unavailable", (m) => void (m.state.readable = false), (m) => void (m.state.readable = true)],
+      [
+        "controls_unavailable",
+        (m) => void (m.state.readable = false),
+        (m) => void (m.state.readable = true),
+      ],
       ["no_lease", (m) => void (m.state.leases = []), null],
       ["not_approved", (m) => void (m.state.approvals = []), null],
       [

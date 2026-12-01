@@ -50,8 +50,7 @@ const { refused, reasons } = JSON.parse(text);
 assert.ok(refused === true && Array.isArray(reasons), "expected structured refusal");
 if (mode === "--quarantine-only")
   assert.ok(reasons.includes("execution_disabled"), "expected execution-disabled refusal");
-else
-  assert.ok(reasons[0] === "stopped", "expected verified Emergency Stop refusal first");
+else assert.ok(reasons[0] === "stopped", "expected verified Emergency Stop refusal first");
 assert.equal(
   claim.headers.get("x-omni-proof"),
   createHmac("sha256", secret)

@@ -893,7 +893,14 @@ export function createSandbox(c, opts = {}) {
   const gatedActions = gated ? ["command.run", "step.decide", "events.poll"] : [];
   async function handle(action, b) {
     if (
-      !["health.check", "job.stop", "agent.stop", "session.end", "session.start", ...gatedActions].includes(action)
+      ![
+        "health.check",
+        "job.stop",
+        "agent.stop",
+        "session.end",
+        "session.start",
+        ...gatedActions,
+      ].includes(action)
     ) {
       throw new Refusal(
         "Workspace execution is disabled: filesystem/PID isolation, descendant cancellation and durable replay protection are not verified.",

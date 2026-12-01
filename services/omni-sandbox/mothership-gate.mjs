@@ -13,9 +13,9 @@ function refused(job, reason, deps) {
 export function withinSandboxSpendLimits(spend) {
   return Boolean(
     spend &&
-      Object.entries(SPEND_LIMITS).every(
-        ([key, limit]) => Number.isFinite(spend[key]) && spend[key] >= 0 && spend[key] <= limit,
-      ),
+    Object.entries(SPEND_LIMITS).every(
+      ([key, limit]) => Number.isFinite(spend[key]) && spend[key] >= 0 && spend[key] <= limit,
+    ),
   );
 }
 
