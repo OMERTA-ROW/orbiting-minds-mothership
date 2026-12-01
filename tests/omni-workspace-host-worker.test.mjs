@@ -27,7 +27,11 @@ test(
     assert.match(status, /^NoNewPrivs:\s+1$/m);
     assert.match(status, /^CapEff:\s+0+$/m);
     const foreignPid = Number(process.env.OMNI_FOREIGN_PID ?? "0");
-    if (process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1") {
+    // The first CI pass loads the profiles in complain mode, where even explicitly denied
+    // operations are logged as ALLOWED. Probes that exercise a denial therefore run only in
+    // the enforcing pass, where explicit deny rules are silent.
+    const enforcing = process.env.OMNI_EXPECT_FOREIGN_PROC_DENIAL === "1";
+    if (enforcing) {
       assert.ok(Number.isSafeInteger(foreignPid) && foreignPid > 1);
       // The worker sees a full procfs (no ProtectProc=invisible), so the foreign process is
       // visible and AppArmor's explicit deny, not hiding, must refuse its command and environment.
@@ -117,8 +121,8 @@ test(
           "exec 3<>/tmp/full-pipe",
           "timeout 1 cat /dev/zero >&3 || true",
           ...[
-            ["id", "/usr/bin/id"],
-            ["ls", "/usr/bin/ls /usr"],
+            ["id", "/usr/bin/id -u"],
+            ["ls", "/usr/bin/ls /work"],
             ["bash", "/usr/bin/bash --noprofile --norc -c 'echo blocked'"],
           ].map(
             ([util, launch]) =>
@@ -130,11 +134,15 @@ test(
           ),
           "exec 3>&-",
           "echo PROC_SELF_EXE_MATCHES",
-          ...["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"].map(
-            (tunable) => `if (printf 1 > /proc/sys/${tunable}) 2>/dev/null; then exit 83; fi`,
-          ),
-          "if (printf h > /proc/sysrq-trigger) 2>/dev/null; then exit 84; fi",
-          "echo PROC_SYS_WRITE_REFUSED",
+          ...(enforcing
+            ? [
+                ...["kernel/ns_last_pid", "kernel/hostname", "vm/drop_caches"].map(
+                  (tunable) => `if (printf 1 > /proc/sys/${tunable}) 2>/dev/null; then exit 83; fi`,
+                ),
+                "if (printf h > /proc/sysrq-trigger) 2>/dev/null; then exit 84; fi",
+                "echo PROC_SYS_WRITE_REFUSED",
+              ]
+            : []),
           "grep -Eq '^CapEff:[[:space:]]+0+$' /proc/self/status",
           "grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/self/status",
           "echo PAYLOAD_CAPABILITIES_DROPPED",
@@ -145,10 +153,12 @@ test(
           'echo "net=$(readlink /proc/self/ns/net)"',
           'echo "mnt=$(readlink /proc/self/ns/mnt)"',
           "env",
-          ...["127.0.0.1/18801", "169.254.169.254/80", "10.0.0.1/80", "1.1.1.1/443"].map(
-            (address) =>
-              `if timeout 1 bash -c 'exec 3<>/dev/tcp/${address}' 2>/dev/null; then exit 77; else echo NETWORK_BLOCKED; fi`,
-          ),
+          ...(enforcing
+            ? ["127.0.0.1/18801", "169.254.169.254/80", "10.0.0.1/80", "1.1.1.1/443"].map(
+                (address) =>
+                  `if timeout 1 bash -c 'exec 3<>/dev/tcp/${address}' 2>/dev/null; then exit 77; else echo NETWORK_BLOCKED; fi`,
+              )
+            : []),
           "printf WORKER_ISOLATED",
         ].join("; "),
       });
@@ -191,7 +201,7 @@ test(
       for (const util of ["id", "ls", "bash"])
         assert.ok(lines.includes(`RUNNING_EXE_MATCHES ${util}`), util);
       assert.ok(lines.includes("PROC_SELF_EXE_MATCHES"));
-      assert.ok(lines.includes("PROC_SYS_WRITE_REFUSED"));
+      if (enforcing) assert.ok(lines.includes("PROC_SYS_WRITE_REFUSED"));
       assert.ok(lines.includes("PAYLOAD_CAPABILITIES_DROPPED"));
       for (const kind of ["pid", "net", "mnt"]) {
         const value = lines.find((line) => line.startsWith(`${kind}=`))?.slice(kind.length + 1);
@@ -204,7 +214,7 @@ test(
         .filter((name) => !["pid", "net", "mnt"].includes(name));
       for (const name of environment)
         assert.ok(["PATH", "HOME", "LANG", "TERM", "PWD", "SHLVL", "_"].includes(name), name);
-      assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, 4);
+      assert.equal(lines.filter((line) => line === "NETWORK_BLOCKED").length, enforcing ? 4 : 0);
       assert.equal(lines.at(-1), "WORKER_ISOLATED");
       assert.equal(fs.statSync(path.join(work, "identity-proof")).uid, uid);
       assert.equal(fs.statSync(path.join(work, "identity-proof")).gid, gid);
