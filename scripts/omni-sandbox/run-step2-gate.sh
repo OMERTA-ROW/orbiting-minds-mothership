@@ -234,6 +234,35 @@ systemctl daemon-reload
 [[ " $(unit_prop DropInPaths) " == *" $DROPIN "* ]] || fail "$UNIT does not list $DROPIN"
 log "drop-in active: $DROPIN"
 
+# systemd reports only status=203/EXEC when it cannot execve the ExecStart binary, so print the
+# drop-in's ExecStart and check every link of its exec chain before starting the unit.
+STAGE=exec-preflight
+exec_line="$(sed -n 's/^ExecStart=+//p' "$DROPIN")"
+log "drop-in ExecStart=+$exec_line"
+log "systemd ExecStart: $(unit_prop ExecStart)"
+read -r exec_bin _ exec_harness <<<"$exec_line"
+[[ -n "$exec_bin" && -n "$exec_harness" ]] || fail "could not parse ExecStart from $DROPIN"
+log "ExecStart binary: $(stat -c '%A %U:%G %n' -- "$exec_bin" 2>&1)"
+log "ExecStart harness: $(stat -c '%A %U:%G %n' -- "$exec_harness" 2>&1)"
+[[ -f "$exec_bin" && ! -L "$exec_bin" ]] ||
+  fail "ExecStart binary $exec_bin is missing or not a regular file"
+[[ -x "$exec_bin" ]] || fail "ExecStart binary $exec_bin is not executable"
+exec_mount="$(findmnt -no OPTIONS -T "$exec_bin")"
+[[ ",$exec_mount," != *,noexec,* ]] ||
+  fail "ExecStart binary $exec_bin is on a noexec mount ($exec_mount)"
+[[ "$(head -n 1 -- "$exec_bin")" == '#!/usr/bin/env bash' ]] ||
+  fail "ExecStart binary $exec_bin has an unexpected interpreter line"
+for tool in /usr/bin/env "$(command -v bash)" /usr/bin/setpriv /usr/bin/aa-exec /usr/bin/node; do
+  [[ -f "$tool" && -x "$tool" ]] || fail "ExecStart chain binary ${tool:-bash} is missing or not executable"
+done
+log "node: $(stat -c '%A %U:%G %n' -- /usr/bin/node) $(/usr/bin/node --version)"
+[[ -f "$exec_harness" && ! -L "$exec_harness" ]] ||
+  fail "ExecStart harness $exec_harness is missing or not a regular file"
+# The entry drops to the worker before node reads the harness, so check it as the worker.
+setpriv --reuid="$uid" --regid="$gid" --clear-groups -- test -r "$exec_harness" ||
+  fail "ExecStart harness $exec_harness is not readable by $WORKER"
+log "ExecStart chain present and executable"
+
 STAGE=harness
 UNIT_CURSOR="$(journal_cursor)"
 UNIT_STARTED=true
