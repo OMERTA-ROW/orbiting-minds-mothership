@@ -401,7 +401,12 @@ test("the loopback relay serves verifiable snapshots and withdraws them when rea
 
 // ------------------------------------------------------------------ real request path
 
-async function sandboxHarness({ executionEnabled = true, network = "isolated", now } = {}) {
+async function sandboxHarness({
+  executionEnabled = true,
+  network = "isolated",
+  now,
+  singleIdentityWorker = false,
+} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-staging-server-"));
   const secret = randomBytes(24).toString("hex");
   const config = loadConfig({
@@ -448,7 +453,7 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated", n
       },
     };
   };
-  const sandbox = createSandbox(config, { network, admission, startCommand });
+  const sandbox = createSandbox(config, { network, admission, startCommand, singleIdentityWorker });
   await sandbox.ready;
   await new Promise((resolve) => sandbox.server.listen(0, "127.0.0.1", resolve));
   const port = sandbox.server.address().port;
@@ -521,17 +526,177 @@ async function sandboxHarness({ executionEnabled = true, network = "isolated", n
     launches,
     ownerId,
     sessionId,
+    config,
     hasWorkspace: () => fs.existsSync(path.join(config.root, sessionId)),
     start,
     authorizeStart,
     controls,
     async close() {
       controls.stop();
-      await sandbox.close();
-      fs.rmSync(root, { recursive: true, force: true });
+      try {
+        await sandbox.close();
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+      }
     },
   };
 }
+
+test("single-identity worker refuses concurrent sessions and uses its own UID and GID", async () => {
+  const h = await sandboxHarness({ singleIdentityWorker: true });
+  try {
+    await h.authorizeStart();
+    assert.equal((await h.start()).status, 200);
+    const other = job();
+    authorize(h.m.state, other);
+    await h.controls.refresh();
+    const refused = await h.post({ action: "session.start", provider: "none", ...other });
+    assert.equal(refused.status, 409);
+    assert.match(refused.body.error, /At most 1 sessions/);
+    const request = await h.queue("true");
+    authorize(h.m.state, request);
+    await h.controls.refresh();
+    assert.equal((await h.decide(request)).status, 200);
+    await h.waitFor(request, "done", 2000);
+    assert.equal(h.launches[0].options.uid, process.getuid());
+    assert.equal(h.launches[0].options.gid, process.getgid());
+    assert.equal((await h.post({ action: "session.end", sessionId: h.sessionId })).status, 200);
+    assert.equal(h.hasWorkspace(), false);
+    assert.equal(
+      (await h.post({ action: "session.start", provider: "none", ...other })).status,
+      200,
+    );
+  } finally {
+    await h.close();
+  }
+});
+
+for (const [label, revoke] of [
+  [
+    "Stop",
+    (m) => {
+      m.state.engaged = true;
+    },
+  ],
+  [
+    "lease loss",
+    (m) => {
+      m.state.leases = [];
+    },
+  ],
+]) {
+  test(`single-identity worker wipes the session after ${label}`, async () => {
+    const h = await sandboxHarness({ singleIdentityWorker: true });
+    try {
+      await h.authorizeStart();
+      assert.equal((await h.start()).status, 200);
+      const request = await h.queue("sleep 600");
+      authorize(h.m.state, request);
+      await h.controls.refresh();
+      assert.equal((await h.decide(request)).status, 200);
+      await h.waitFor(request, "running", 1000);
+      revoke(h.m);
+      await h.controls.refresh();
+      const deadline = Date.now() + 4000;
+      while (h.hasWorkspace() && Date.now() < deadline) await delay(25);
+      assert.equal(h.launches[0].stopped, true);
+      assert.equal(h.hasWorkspace(), false);
+      h.m.state.engaged = false;
+      await h.authorizeStart();
+      assert.equal((await h.start()).status, 200);
+    } finally {
+      await h.close();
+    }
+  });
+}
+
+test("failed Stop cleanup preserves the target of a symlink and refuses further sessions", async () => {
+  const h = await sandboxHarness({ singleIdentityWorker: true });
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), "omni-stop-outside-"));
+  fs.writeFileSync(path.join(outside, "sentinel"), "keep");
+  let stopTriggered = false;
+  try {
+    await h.authorizeStart();
+    assert.equal((await h.start()).status, 200);
+    const request = await h.queue("sleep 600");
+    authorize(h.m.state, request);
+    await h.controls.refresh();
+    assert.equal((await h.decide(request)).status, 200);
+    await h.waitFor(request, "running", 1000);
+    const workspace = path.join(h.config.root, h.sessionId);
+    fs.renameSync(workspace, `${workspace}.displaced`);
+    fs.symlinkSync(outside, workspace);
+    h.m.state.engaged = true;
+    await h.controls.refresh();
+    stopTriggered = true;
+    const deadline = Date.now() + 4000;
+    while (!h.launches[0].stopped && Date.now() < deadline) await delay(25);
+    assert.equal(h.launches[0].stopped, true);
+    await delay(100);
+    assert.equal(fs.readFileSync(path.join(outside, "sentinel"), "utf8"), "keep");
+    h.m.state.engaged = false;
+    const other = job();
+    authorize(h.m.state, other);
+    await h.controls.refresh();
+    assert.equal(
+      (await h.post({ action: "session.start", provider: "none", ...other })).status,
+      409,
+    );
+    assert.equal((await h.post({ action: "command.run", ...request })).status, 409);
+    fs.unlinkSync(workspace);
+    fs.rmSync(`${workspace}.displaced`, { recursive: true });
+    assert.throws(
+      () => createSandbox(h.config, { network: "isolated", singleIdentityWorker: true }),
+      /previous session requires verified cleanup/,
+    );
+  } finally {
+    if (stopTriggered) await assert.rejects(h.close(), /cleanup is unconfirmed/);
+    else await h.close();
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test("a failed workspace wipe is logged and blocks the next session", async (t) => {
+  const h = await sandboxHarness({ singleIdentityWorker: true });
+  let patched = false;
+  try {
+    await h.authorizeStart();
+    assert.equal((await h.start()).status, 200);
+    const request = await h.queue("sleep 600");
+    authorize(h.m.state, request);
+    await h.controls.refresh();
+    assert.equal((await h.decide(request)).status, 200);
+    await h.waitFor(request, "running", 1000);
+    const workspace = path.join(h.config.root, h.sessionId);
+    const original = fs.rmSync;
+    t.mock.method(fs, "rmSync", (target, options) => {
+      if (target === workspace)
+        throw Object.assign(new Error("synthetic wipe failure"), { code: "EACCES" });
+      return original(target, options);
+    });
+    patched = true;
+    h.m.state.engaged = true;
+    await h.controls.refresh();
+    const deadline = Date.now() + 4000;
+    while (!h.launches[0].stopped && Date.now() < deadline) await delay(25);
+    assert.equal(h.launches[0].stopped, true);
+    await delay(100);
+    assert.equal(h.hasWorkspace(), true);
+    h.m.state.engaged = false;
+    const other = job();
+    authorize(h.m.state, other);
+    await h.controls.refresh();
+    assert.equal(
+      (await h.post({ action: "session.start", provider: "none", ...other })).status,
+      409,
+    );
+    assert.equal((await h.post({ action: "command.run", ...request })).status, 409);
+  } finally {
+    t.mock.restoreAll();
+    if (patched) await assert.rejects(h.close(), /cleanup is unconfirmed/);
+    else await h.close();
+  }
+});
 
 test("session.start reports signed Stop before execution disabled", async (t) => {
   for (const engaged of [true, false]) {

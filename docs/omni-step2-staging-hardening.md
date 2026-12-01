@@ -21,6 +21,13 @@ A dirty checkout, shortened SHA, mismatched release directory or worker-writable
 - Command admission remains quarantined. This package does not release Stop, enable execution,
   issue permits, change spend limits or bypass owner approval.
 
+The non-root host worker accepts at most one session at a time and uses its own UID and primary
+GID for that session. Isolation from the worker and its state relies on the job's user, PID and
+mount namespaces together with the stacked AppArmor profiles, not on separate UIDs. Stop or
+lease loss terminates the job and removes its cgroup before wiping the session workspace. A
+failed wipe leaves the session unavailable; a leftover session directory also refuses startup
+until its cleanup is verified. These changes do not authorize execution or deployment.
+
 ## Worker resource envelope
 
 The 950 MiB staging VM receives one worker capped at `MemoryHigh=320M`, `MemoryMax=384M`,
