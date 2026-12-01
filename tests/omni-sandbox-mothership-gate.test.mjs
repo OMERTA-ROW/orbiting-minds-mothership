@@ -39,6 +39,15 @@ test("refuses jobs while Mothership Stop is on", () => {
   assertRefused(checkSandboxJob(job, deps), logs, "stopped");
 });
 
+test("Stop takes precedence without reading approval or spend", () => {
+  const { deps, logs } = dependencies({
+    isStopped: () => true,
+    getApproval: () => assert.fail("approval must not be read while stopped"),
+    spend: () => assert.fail("spend must not be read while stopped"),
+  });
+  assertRefused(checkSandboxJob(job, deps), logs, "stopped");
+});
+
 for (const [key, limit] of Object.entries({
   callUsd: 0.5,
   jobUsd: 1,

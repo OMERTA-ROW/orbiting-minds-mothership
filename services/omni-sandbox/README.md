@@ -190,6 +190,10 @@ Its job filesystem uses `/work` and `/tmp` tmpfs mounts, not worker-owned disk d
 Memory, PID, CPU, wall-time and output bounds remain enforced; results are returned through the
 authenticated socket, not persisted from inside the job.
 
+The shared Mothership job gate checks Emergency Stop before approval or spend. Both the
+leased coordinator and staging server report `stopped` when controls are unreadable or
+Stop is engaged, even when approval is also missing; neither path starts work.
+
 The separate `leased-watchdog.mjs` service validates signed, renewable authority with a
 monotonic deadline. It uses exact-unit systemd authorization to stop socket activation, stop
 the complete worker cgroup, verify namespace destruction and start a different invocation.
