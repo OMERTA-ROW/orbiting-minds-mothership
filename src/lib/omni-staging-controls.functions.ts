@@ -58,7 +58,7 @@ export const changeStagingControl = createServerFn({ method: "POST" })
           return db.rpc("omni_staging_set_repo", {
             _repo: data.repo,
             _enabled: data.enabled,
-            _passkey_check_id: data.checkId ?? null,
+            ...(data.checkId ? { _passkey_check_id: data.checkId } : {}),
           });
       }
     };
