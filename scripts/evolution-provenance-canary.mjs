@@ -37,36 +37,46 @@ test("offline provenance canary verifies trusted bytes and build identity", () =
     builder: "https://example.invalid/evolution/canary-builder",
     run: "offline-canary-run",
   };
-  const payload = Buffer.from(JSON.stringify({
-    _type: statementType,
-    subject: [{ name: expected.artifactName, digest: { sha256: digest(artifact) } }],
-    predicateType,
-    predicate: {
-      buildDefinition: {
-        buildType: "https://example.invalid/evolution/offline-canary/v1",
-        externalParameters: {
-          repository: expected.repository,
-          commit: expected.commit,
-          workflow: expected.workflow,
+  const payload = Buffer.from(
+    JSON.stringify({
+      _type: statementType,
+      subject: [{ name: expected.artifactName, digest: { sha256: digest(artifact) } }],
+      predicateType,
+      predicate: {
+        buildDefinition: {
+          buildType: "https://example.invalid/evolution/offline-canary/v1",
+          externalParameters: {
+            repository: expected.repository,
+            commit: expected.commit,
+            workflow: expected.workflow,
+          },
+          resolvedDependencies: [],
         },
-        resolvedDependencies: [],
+        runDetails: {
+          builder: { id: expected.builder },
+          metadata: { invocationId: expected.run },
+        },
       },
-      runDetails: {
-        builder: { id: expected.builder },
-        metadata: { invocationId: expected.run },
-      },
-    },
-  }));
+    }),
+  );
   const bundle = { payload, signature: sign(null, payload, trusted.privateKey) };
 
   verifyCanary(artifact, bundle, trusted.publicKey, expected);
   const altered = Buffer.from(artifact);
   altered[0] ^= 1;
   assert.throws(() => verifyCanary(altered, bundle, trusted.publicKey, expected));
-  assert.throws(() => verifyCanary(artifact, bundle, trusted.publicKey, {
-    ...expected,
-    commit: "b".repeat(40),
-  }));
-  assert.throws(() => verifyCanary(artifact, bundle, unrelated.publicKey, expected), /Invalid signature/);
-  assert.throws(() => verifyCanary(artifact, undefined, trusted.publicKey, expected), /Missing provenance/);
+  assert.throws(() =>
+    verifyCanary(artifact, bundle, trusted.publicKey, {
+      ...expected,
+      commit: "b".repeat(40),
+    }),
+  );
+  assert.throws(
+    () => verifyCanary(artifact, bundle, unrelated.publicKey, expected),
+    /Invalid signature/,
+  );
+  assert.throws(
+    () => verifyCanary(artifact, undefined, trusted.publicKey, expected),
+    /Missing provenance/,
+  );
 });
