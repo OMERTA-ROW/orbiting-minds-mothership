@@ -73,6 +73,34 @@ test("staging worker uses the pinned release and credential file", () => {
   assert.doesNotMatch(workflow, /worker-ci1\.env[^\n]*OMNI_SANDBOX_HMAC_SECRET/);
 });
 
+test("CI session and smoke audits allow only pinned host read denials", () => {
+  const event =
+    'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="/etc/resolv.conf" pid=4207 comm="node" requested_mask="r" denied_mask="r"';
+  for (const phase of ["session", "smoke"]) {
+    const pattern = workflow.match(
+      new RegExp(`unexpected_${phase}_events="\\$\\(\\s*grep -vE '([^']+)'`),
+    )?.[1];
+    assert.ok(pattern, `${phase} audit filter exists`);
+    const allowed = new RegExp(pattern);
+    for (const name of [
+      "/etc/resolv.conf",
+      "/run/systemd/resolve/stub-resolv.conf",
+      "/etc/machine-id",
+      "/opt/hostedtoolcache/node/22.23.5/x64/bin/node",
+    ])
+      assert.match(event.replace("/etc/resolv.conf", name), allowed);
+    for (const unexpected of [
+      event.replace("/etc/resolv.conf", "/etc/shadow"),
+      event.replace("DENIED", "ALLOWED"),
+      event.replace('operation="open"', 'operation="file_perm"'),
+      event.replace('profile="omni-workspace-host"', 'profile="omni-workspace-bubblewrap"'),
+      event.replace('comm="node"', 'comm="bwrap"'),
+      event.replace('requested_mask="r"', 'requested_mask="rw"'),
+    ])
+      assert.doesNotMatch(unexpected, allowed);
+  }
+});
+
 test("worker resources leave room for Forgejo and prohibit worker swap", () => {
   for (const setting of [
     "MemoryHigh=320M",
