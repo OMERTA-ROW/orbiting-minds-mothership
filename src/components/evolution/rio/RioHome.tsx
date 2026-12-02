@@ -7,6 +7,7 @@ import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { useAccount } from "@/hooks/use-account";
 import { evolutionAccessQuery } from "@/lib/evolution-query";
 import { RioLogo } from "./RioLogo";
+import { RioParrotOrb } from "./RioParrotOrb";
 import { rioAccessState } from "./rio-access";
 
 /** Owner-only information and navigation. Conversations belong to the separate OMNI interface. */
@@ -71,9 +72,12 @@ export function RioHome() {
             This Mothership home provides information and status only. Talk to Rio in OMNI;
             Emergency Stop, approvals, passkeys, API keys and other owner controls stay here.
           </p>
-          <Button asChild>
-            <OmniInterfaceLink destination="chat" label="Talk to Rio" />
-          </Button>
+          <div className="flex items-center gap-3">
+            <RioParrotOrb />
+            <Button asChild>
+              <OmniInterfaceLink destination="chat" label="Talk to Rio" />
+            </Button>
+          </div>
         </div>
         <section className="rounded-xl border border-border p-6" aria-label="Rio connection status">
           <h2 className="font-semibold">Connection status</h2>
