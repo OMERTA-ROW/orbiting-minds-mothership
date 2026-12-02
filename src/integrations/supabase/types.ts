@@ -2931,6 +2931,118 @@ export type Database = {
           },
         ]
       }
+      omni_staging_job_approvals: {
+        Row: {
+          command_digest: string
+          created_at: string
+          decided_by: string
+          expires_at: string
+          job_id: string
+          max_job_usd: number
+          owner_id: string
+          passkey_check_id: string
+          repo: string
+          revoked_at: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          command_digest: string
+          created_at?: string
+          decided_by: string
+          expires_at: string
+          job_id: string
+          max_job_usd: number
+          owner_id: string
+          passkey_check_id: string
+          repo: string
+          revoked_at?: string | null
+        }
+        Update: {
+          command_digest?: string
+          created_at?: string
+          decided_by?: string
+          expires_at?: string
+          job_id?: string
+          max_job_usd?: number
+          owner_id?: string
+          passkey_check_id?: string
+          repo?: string
+          revoked_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "omni_staging_job_approvals_passkey_check_id_fkey"
+            columns: ["passkey_check_id"]
+            isOneToOne: true
+            referencedRelation: "omni_passkey_checks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      omni_staging_job_leases: {
+        Row: {
+          active: boolean
+          expires_at: string
+          job_id: string
+          lease_id: string
+          revoked_at: string | null
+          sequence: number
+          session_id: string
+          worker_id: string
+        }
+        ComputedFields: never
+        Insert: {
+          active?: boolean
+          expires_at: string
+          job_id: string
+          lease_id: string
+          revoked_at?: string | null
+          sequence: number
+          session_id: string
+          worker_id: string
+        }
+        Update: {
+          active?: boolean
+          expires_at?: string
+          job_id?: string
+          lease_id?: string
+          revoked_at?: string | null
+          sequence?: number
+          session_id?: string
+          worker_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "omni_staging_job_leases_job_id_fkey"
+            columns: ["job_id"]
+            isOneToOne: true
+            referencedRelation: "omni_staging_job_approvals"
+            referencedColumns: ["job_id"]
+          },
+        ]
+      }
+      omni_staging_repo_allowlist: {
+        Row: {
+          created_at: string
+          created_by: string
+          enabled: boolean
+          repo: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          created_by: string
+          enabled?: boolean
+          repo: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          enabled?: boolean
+          repo?: string
+        }
+        Relationships: []
+      }
       omni_stop_outbox: {
         Row: {
           created_at: string
@@ -5294,6 +5406,34 @@ export type Database = {
           isOneToOne: true
           isSetofReturn: false
         }
+      }
+      omni_staging_approve_job: {
+        Args: {
+          _command_digest: string
+          _expires_at: string
+          _job: string
+          _max_job_usd: number
+          _passkey_check_id: string
+          _repo: string
+        }
+        Returns: string
+      }
+      omni_staging_consume_approval_check: {
+        Args: { _passkey_check_id: string }
+        Returns: string
+      }
+      omni_staging_controls_list: {
+        Args: Record<PropertyKey, never>
+        Returns: Json
+      }
+      omni_staging_revoke_approval: {
+        Args: { _job: string; _passkey_check_id: string }
+        Returns: undefined
+      }
+      omni_staging_revoke_lease: { Args: { _job: string }; Returns: undefined }
+      omni_staging_set_repo: {
+        Args: { _enabled: boolean; _passkey_check_id?: string; _repo: string }
+        Returns: undefined
       }
       omni_stop_delivered: { Args: { _revision: number }; Returns: undefined }
       omni_stop_engaged: { Args: Record<PropertyKey, never>; Returns: boolean }
