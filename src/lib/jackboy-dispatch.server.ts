@@ -1,4 +1,11 @@
 import { z } from "zod";
+import {
+  STAGING_DISPATCH_CONTRACT,
+  stagingDispatchEnabled,
+  stagingDispatchRequest,
+  type StagingDispatchRequest,
+  type StagingOutcome,
+} from "./omni-staging-dispatch.ts";
 
 const CONTRACT = "jackboy.dispatch/v2";
 const PATH = "/api/public/jackboy/dispatch";
@@ -109,13 +116,35 @@ async function databaseStore(nonce: string, input: DispatchInput) {
   return z.object({ id: uuid, status: z.enum(["quarantined", "cancelled"]) }).parse(result.data);
 }
 
+export type StagingRunner = (
+  input: StagingDispatchRequest,
+  nonce: string,
+) => Promise<StagingOutcome>;
+
+async function liveStagingRunner(input: StagingDispatchRequest, nonce: string) {
+  const { liveStagingDeps, runStagingDispatch } = await import("./omni-staging-dispatch.server");
+  return runStagingDispatch(input, nonce, await liveStagingDeps());
+}
+
 export async function handleJackboyDispatch(
   request: Request,
   settings: Config | null = config(),
   store: Store = databaseStore,
+  staging: { enabled: boolean; run: StagingRunner } = {
+    enabled: stagingDispatchEnabled(process.env),
+    run: liveStagingRunner,
+  },
 ): Promise<Response> {
   const deny = (status: number, error: string) =>
     Response.json({ error }, { status, headers: { "Cache-Control": "no-store" } });
+  // C9: the staging contract rides the same signed link, credentials and checks. With its
+  // flag off (missing/invalid = off) it is refused here, before reading the body, any
+  // database, lease or worker call.
+  if (request.headers.get("x-jackboy-contract") === STAGING_DISPATCH_CONTRACT) {
+    if (!staging.enabled) return deny(503, "staging_dispatch_disabled");
+    if (!settings) return deny(503, "dispatch_disabled");
+    return handleStagingDispatch(request, settings, staging.run, deny);
+  }
   if (!settings) return deny(503, "dispatch_disabled");
   const url = new URL(request.url);
   if (url.protocol !== "https:" || url.pathname !== PATH || url.search || request.method !== "POST")
@@ -169,4 +198,65 @@ export async function handleJackboyDispatch(
   } catch {
     return deny(503, "dispatch_unavailable");
   }
+}
+
+/** Same authentication as v2 with the staging contract bound into the signed message. */
+async function handleStagingDispatch(
+  request: Request,
+  settings: Config,
+  run: StagingRunner,
+  deny: (status: number, error: string) => Response,
+): Promise<Response> {
+  const CONTRACT = STAGING_DISPATCH_CONTRACT;
+  const url = new URL(request.url);
+  if (url.protocol !== "https:" || url.pathname !== PATH || url.search || request.method !== "POST")
+    return deny(400, "https_post_required");
+  const client = request.headers.get("x-jackboy-client") || "";
+  const timestamp = request.headers.get("x-jackboy-timestamp") || "";
+  const nonce = request.headers.get("x-jackboy-nonce") || "";
+  const signature = request.headers.get("x-jackboy-signature") || "";
+  if (
+    client !== settings.clientId ||
+    !/^[0-9]{10}$/.test(timestamp) ||
+    Math.abs(Date.now() - Number(timestamp) * 1000) > 60_000 ||
+    !/^[a-f0-9]{32}$/.test(nonce)
+  )
+    return deny(401, "authentication_failed");
+  let raw: string;
+  try {
+    raw = await boundedBody(request);
+  } catch {
+    return deny(400, "invalid_body");
+  }
+  const expected = await dispatchHmac(
+    settings.secret,
+    `${CONTRACT}\nPOST\n${PATH}\n${client}\n${timestamp}\n${nonce}\n${raw}`,
+  );
+  if (!equalHex(signature, expected)) return deny(401, "authentication_failed");
+  let input: StagingDispatchRequest;
+  try {
+    input = stagingDispatchRequest.parse(JSON.parse(raw));
+  } catch {
+    return deny(400, "invalid_request");
+  }
+  let job: StagingOutcome;
+  try {
+    job = await run(input, nonce);
+  } catch {
+    return deny(503, "staging_dispatch_unavailable");
+  }
+  const status = 200;
+  const body = JSON.stringify({ contract: CONTRACT, requestNonce: nonce, job });
+  const proof = await dispatchHmac(
+    settings.secret,
+    `${CONTRACT}\nresponse\n${nonce}\n${status}\n${body}`,
+  );
+  return new Response(body, {
+    status,
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store",
+      "X-Jackboy-Proof": proof,
+    },
+  });
 }
