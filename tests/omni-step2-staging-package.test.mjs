@@ -28,6 +28,37 @@ const gateScripts = [
   "scripts/omni-sandbox/verify-step2-staging.sh",
 ];
 
+test("worker session and smoke audits pin both DNS configuration paths", () => {
+  const workersJob = workflow.slice(
+    workflow.indexOf("  workspace-host-workers:"),
+    workflow.indexOf("  workspace-step2-gate:"),
+  );
+  const patterns = [...workersJob.matchAll(/grep -vE '([^']+)' \\/g)].map((match) => match[1]);
+  assert.equal(patterns.length, 2);
+  const event = (name) =>
+    `apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="${name}" pid=4207 comm="node" requested_mask="r" denied_mask="r"`;
+  for (const pattern of patterns) {
+    const matches = (line) =>
+      execFileSync("grep", ["-E", "-c", pattern], { input: `${line}\n`, encoding: "utf8" }).trim();
+    for (const name of [
+      "/etc/machine-id",
+      "/etc/resolv.conf",
+      "/run/systemd/resolve/stub-resolv.conf",
+      "/opt/hostedtoolcache/node/22.23.5/x64/bin/node",
+    ])
+      assert.equal(matches(event(name)), "1", name);
+    for (const line of [
+      event("/etc/shadow"),
+      event("/etc/resolvXconf"),
+      event("/etc/resolv.conf").replace('requested_mask="r"', 'requested_mask="rw"'),
+      event("/etc/resolv.conf").replace('profile="omni-workspace-host"', 'profile="other"'),
+      event("/etc/resolv.conf").replace('comm="node"', 'comm="bwrap"'),
+      event("/etc/resolv.conf").replace('apparmor="DENIED"', 'apparmor="ALLOWED"'),
+    ])
+      assert.throws(() => matches(line), line);
+  }
+});
+
 test("Gate scripts are executable in git and stay executable in a staged release", () => {
   const indexEntries = execFileSync("git", ["ls-files", "--stage", "--", ...gateScripts], {
     encoding: "utf8",
