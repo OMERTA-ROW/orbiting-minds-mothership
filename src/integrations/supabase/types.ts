@@ -613,6 +613,85 @@ export type Database = {
         }
         Relationships: []
       }
+      evolution_site_versions: {
+        Row: {
+          created_at: string
+          id: string
+          note: string | null
+          owner_id: string
+          revision: number
+          site_id: string
+          snapshot: NonNullable<Json>
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          owner_id: string
+          revision: number
+          site_id: string
+          snapshot: NonNullable<Json>
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          note?: string | null
+          owner_id?: string
+          revision?: number
+          site_id?: string
+          snapshot?: NonNullable<Json>
+        }
+        Relationships: [
+          {
+            foreignKeyName: "evolution_site_versions_site_id_fkey"
+            columns: ["site_id"]
+            isOneToOne: false
+            referencedRelation: "evolution_sites"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      evolution_sites: {
+        Row: {
+          created_at: string
+          design: NonNullable<Json>
+          id: string
+          name: string
+          owner_id: string
+          pages: NonNullable<Json>
+          revision: number
+          settings: NonNullable<Json>
+          template: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          design?: NonNullable<Json>
+          id?: string
+          name: string
+          owner_id: string
+          pages?: NonNullable<Json>
+          revision?: number
+          settings?: NonNullable<Json>
+          template: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          design?: NonNullable<Json>
+          id?: string
+          name?: string
+          owner_id?: string
+          pages?: NonNullable<Json>
+          revision?: number
+          settings?: NonNullable<Json>
+          template?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       evolution_treasury_accounts: {
         Row: {
           created_at: string

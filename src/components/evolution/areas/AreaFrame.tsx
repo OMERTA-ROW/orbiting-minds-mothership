@@ -1,4 +1,5 @@
-import { Link, useRouterState } from "@tanstack/react-router";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
+import { Input } from "@/components/ui/input";
 import { ChevronDown, Home, type LucideIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { AccountButton } from "@/components/beta/AccountButton";
@@ -30,6 +31,7 @@ export function AreaFrame({
 }) {
   const current = productAreas.find((a) => a.id === area);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
   if (!current) return null;
   const Icon = current.icon;
   return (
@@ -68,7 +70,25 @@ export function AreaFrame({
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
-        <div className="ml-auto flex items-center gap-2">
+        <form
+          role="search"
+          className="ml-auto hidden max-w-xs flex-1 sm:block"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const q = String(new FormData(e.currentTarget).get("q") ?? "")
+              .trim()
+              .slice(0, 100);
+            void navigate({ to: current.to, search: q ? { q } : {} } as never);
+          }}
+        >
+          <Input
+            name="q"
+            placeholder={`Search ${current.short}`}
+            aria-label={`Search ${current.label}`}
+            className="h-8"
+          />
+        </form>
+        <div className="flex items-center gap-2">
           <RioButton />
           <AccountButton />
         </div>

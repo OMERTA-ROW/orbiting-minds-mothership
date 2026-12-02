@@ -23,7 +23,7 @@ const services = [
     title: "OMNI Block Developer Center",
     description:
       "Private repository visibility, saved project configuration and read-only integrity evidence.",
-    to: "/repositories",
+    to: "/repos",
     icon: Code2,
   },
   {

@@ -1,13 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RepositoryFeatures } from "@/components/evolution/RepositoryFeatures";
-import { seo } from "@/lib/seo";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { legacyRepoRedirect } from "@/lib/legacy-repo-redirect";
 
+/** Consolidated into Evolution Repos; old address kept as a redirect. */
 export const Route = createFileRoute("/_authenticated/tags")({
-  head: () =>
-    seo(
-      "Repository Tags",
-      "Evolution private Forgejo tag records through the owner-verified read-only OMNI Block gateway.",
-      { path: "/tags" },
-    ),
-  component: () => <RepositoryFeatures feature="tags" />,
+  beforeLoad: ({ search }) => {
+    throw redirect(legacyRepoRedirect(search as Record<string, unknown>, "releases"));
+  },
 });

@@ -1,12 +1,9 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { RepositoryFeatures } from "@/components/evolution/RepositoryFeatures";
-import { seo } from "@/lib/seo";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { legacyRepoRedirect } from "@/lib/legacy-repo-redirect";
+
+/** Consolidated into Evolution Repos; old address kept as a redirect. */
 export const Route = createFileRoute("/_authenticated/issues")({
-  head: () =>
-    seo(
-      "Issues",
-      "Evolution private repository issues: real provider reads and explicit setup blockers.",
-      { path: "/issues" },
-    ),
-  component: () => <RepositoryFeatures feature="issues" />,
+  beforeLoad: ({ search }) => {
+    throw redirect(legacyRepoRedirect(search as Record<string, unknown>, "issues"));
+  },
 });

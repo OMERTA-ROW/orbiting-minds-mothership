@@ -61,7 +61,6 @@ const homeNavigation = [
   { label: "Evolution Sites", to: "/sites", icon: Globe2 },
   { label: "Evolution Servers", to: "/servers", icon: Server },
   { label: "Evolution GPU Pods", to: "/gpus", icon: Cpu },
-  { label: "Developer Center", to: "/repositories", icon: Code2 },
   { label: "Development Workspace", to: "/projects", icon: FolderGit2 },
   { label: "Cloud Services", to: "/cloud-services", icon: Cloud },
   { label: "AI & Agent Workspace", to: "/omni-terminal", icon: Bot },
@@ -74,14 +73,8 @@ const homeNavigation = [
 ] as const;
 
 const developerNavigation = [
-  { label: "Repositories", to: "/repositories", icon: FolderGit2 },
-  { label: "Pull Requests", to: "/pull-requests", icon: GitPullRequest },
-  { label: "Issues", to: "/issues", icon: Boxes },
-  { label: "Branches", to: "/branches", icon: GitBranch },
-  { label: "Commits", to: "/commits", icon: GitCommitHorizontal },
-  { label: "Actions", to: "/actions", icon: Play },
+  { label: "Repositories", to: "/repos", icon: FolderGit2 },
   { label: "Releases", to: "/releases", icon: Tags },
-  { label: "Tags", to: "/tags", icon: Tags },
   { label: "Environments", to: "/environments", icon: Layers3 },
   { label: "Packages", to: "/packages", icon: Package },
   { label: "Code Search", to: "/code-search", icon: Braces },
@@ -153,7 +146,7 @@ const cloudNavigation = [
 
 const services = [
   { label: "Evolution Home", to: "/", icon: Home },
-  { label: "Developer Center", to: "/repositories", icon: Code2 },
+  { label: "Evolution Repos", to: "/repos", icon: Code2 },
   { label: "Development Workspace", to: "/projects", icon: FolderGit2 },
   { label: "Cloud Services", to: "/cloud-services", icon: Cloud },
   { label: "AI & Agent Workspace", to: "/omni-terminal", icon: Terminal },

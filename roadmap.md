@@ -1,3 +1,12 @@
+## Evolution product areas build-out (2026-12-02, preview only)
+
+- [x] Repos: home (counts, searchable list, private/mirror/last sync, activity) and `/repos/$owner/$name` tabs Code, Commits (+detail), Branches, Pull requests (+Conversation/Commits/Files split-unified, disabled Merge), Issues (+filters, detail), Actions/CI (+run detail), Releases & tags, Settings; missing gateway endpoints named in place. Old Developer Center section addresses redirect into Repos.
+- [x] Sites: owner/aal2 private drafts with version history (migration 0087), six templates, create flow, Pages/Editor (drag-and-drop, 12 blocks, style panel, device preview)/Design/Domains (live DNS read)/Settings/Versions; Publish disabled pending an approved hosting target.
+- [x] Servers and GPU Pods: lists, deploy pages and item tabs with honest "Not connected" states; power/start actions gated (provider, Emergency Stop, aal2, passkey; GPU spend cap) with tests.
+- [x] Rio side panel in every area top bar and item page with context chips and suggested prompts; Setup required, text-only, $0.50/$1/$5 caps.
+- [ ] Owner with fresh two-step sign-in creates and saves a site draft (the test session was refused, as designed).
+- [ ] Gateway file/diff/comment/Actions endpoints, server/GPU provider adapters + keys, OMNI Claude engine for Rio, and a hosting target for publishing.
+
 ## Rio dedicated home (2026-12-01, preview only)
 
 - [x] Restore `/rio` as an owner-only Evolution workspace with a route-scoped charcoal theme, compact sidebar, original provisional phoenix logo and draft-only prompt composer.

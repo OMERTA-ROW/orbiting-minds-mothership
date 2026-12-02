@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/sonner";
 import { repositorySelectionSearch } from "@/lib/repository-features";
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import {
@@ -237,6 +238,7 @@ function RootComponent() {
         <CommandPaletteProvider pages={navItems}>
           {/* Required: nested routes render here. Removing <Outlet /> breaks all child routes. */}
           <SiteShell path={path} omniArea={omniArea} />
+          <Toaster />
         </CommandPaletteProvider>
       </AccountProvider>
     </QueryClientProvider>

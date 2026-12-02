@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "created_at": "2026-10-22",
-  "updated_at": "2026-11-28T10:30:00Z",
+  "updated_at": "2026-12-02T11:10:00Z",
   "project_name": "Evolution Mothership",
   "canonical_plan_url": "https://app.notion.com/p/401c1161030681e68d29f9a4bf7c5dd6",
   "source_note_urls": [
@@ -30,7 +30,7 @@
     "evolution-infrastructure-foundation": {
       "command": "bunx vitest run; nix shell nixpkgs#postgresql_17 -c python3 src/test/test_evolution_configuration_sql.py; python3 src/test/test_completion_register.py; signed-in desktop/mobile Playwright",
       "result": "1515 app tests passed, 23 skipped; 34 disposable SQL checks passed including concurrent stale-save refusal; 3 register checks passed. Signed-in owner without aal2: all six workspace pages refused writes with remediation, mobile navigation passed; no page errors. Hosted grants verified anon denied and direct client writes denied.",
-      "runtime": "PR44 specification reviewed at cc3f245c9e6db738a388ed281e889341fbeabd2f. Evolution owner navigation/private records/configuration revisions implemented; migrations 0075\u20130077 installed. Positive owner UI writes, Git hosting/import/clone/push, builds/cancel, staging/rollback and project migration recovery are not verified. No publication or repository migration.",
+      "runtime": "PR44 specification reviewed at cc3f245c9e6db738a388ed281e889341fbeabd2f. Evolution owner navigation/private records/configuration revisions implemented; migrations 0075–0077 installed. Positive owner UI writes, Git hosting/import/clone/push, builds/cancel, staging/rollback and project migration recovery are not verified. No publication or repository migration.",
       "passed": true,
       "scope": "Bounded configuration/safety tests only; first end-to-end infrastructure milestone remains blocked.",
       "details": "docs/evolution-infrastructure-implementation.md"
@@ -540,6 +540,35 @@
           "missing_input": "Fresh configured-owner AAL2 browser session for positive Treasury UI acceptance.",
           "release_status": "Preview application only; additive shared-backend migrations installed, not published or externally deployed",
           "release_receipt": null
+        },
+        {
+          "id": "02.06",
+          "requirement": "Evolution Repos, Sites, Servers and GPU Pods as complete self-contained areas with a Rio context panel; honest not-connected states; gated actions.",
+          "status": "Implemented awaiting test",
+          "owner": "Lovable implementation; owner supplies fresh owner/AAL2 acceptance for the positive Treasury UI flow",
+          "dependencies": ["02.02", "02.03", "02.04"],
+          "changed_files": [
+            "src/components/evolution/areas/AreaFrame.tsx",
+            "src/components/evolution/areas/RioPanel.tsx",
+            "src/components/evolution/repos/RepoWorkspace.tsx",
+            "src/components/evolution/sites/SiteEditor.tsx",
+            "src/components/evolution/infra/InfraParts.tsx",
+            "src/lib/sites.functions.ts",
+            "src/lib/infra-gates.ts",
+            "drizzle/migrations/0087_evolution_sites_drafts.sql",
+            "roadmap.md"
+          ],
+          "commit": null,
+          "commit_note": "Preview application change with additive shared-backend ledger migrations 0081-0082; no publication, external write or production deployment.",
+          "verified_scope": "Area pages render signed in without page errors; gates, templates, redirects and Rio context unit-tested; site save correctly refused for a session without two-step sign-in.",
+          "test_command": "bunx vitest run",
+          "test_result": "Passed: 1,848 tests / 23 environment skips",
+          "evidence_ref": "evolution-platform-revamp",
+          "runtime_evidence": "Signed-in browser traversal of all area routes; owner aal2 draft save not exercised.",
+          "next_action": "Owner creates and saves a site draft with fresh two-step sign-in.",
+          "missing_input": "Gateway file/diff/comment/Actions endpoints, server/GPU provider adapters and keys, Rio engine, hosting target",
+          "release_status": "Not released",
+          "release_receipt": null
         }
       ]
     },
@@ -692,7 +721,7 @@
           "dependencies": ["02", "03"],
           "changed_files": [
             "src/lib/ai/omni-responses.server.ts",
-            "src/routes/_authenticated/beta-omni.tsx",
+            "src/routes/beta-omni.tsx",
             "src/lib/beta-auth.server.ts",
             ".lovable/omni-activation-verification.md",
             "src/lib/ai/omni-agent.server.ts",
@@ -729,7 +758,7 @@
           "owner": "Lovable implementation; founder supplies named approvals/accounts where required",
           "dependencies": ["02", "03"],
           "changed_files": [
-            "src/routes/_authenticated/beta-omni.tsx",
+            "src/routes/beta-omni.tsx",
             ".lovable/omni-activation-verification.md",
             "src/components/omnibridge/OmniAgentHistory.tsx",
             "src/lib/omni-agent.functions.ts",

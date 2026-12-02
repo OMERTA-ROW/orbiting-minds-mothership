@@ -16,7 +16,7 @@ describe("Mothership presentation cannot submit OMNI workloads", () => {
     ["components/omnibridge/OmniNoopWorker.tsx", ["enqueueNoopJob"]],
     ["components/omnibridge/FusionDuo.tsx", ["createFusionSession", "runFusionReply"]],
     ["components/omnibridge/RasulChat.tsx", ["askRazul", "useServerFn"]],
-    ["components/evolution/areas/RioPanel.tsx", ["useServerFn", "Sheet", "rioContextFor"]],
+    ["components/evolution/areas/RioPanel.tsx", ["useServerFn", "createServerFn", "fetch"]],
   ] as const) {
     it(`${path} has no workload handler admission`, () => {
       const text = source(path);

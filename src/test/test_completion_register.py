@@ -47,7 +47,7 @@ class CompletionRegisterTests(unittest.TestCase):
         self.register = json.loads((ROOT / "completion-register.json").read_text())
 
     def test_all_fifteen_milestones_and_ninety_seven_requirements_have_evidence_fields(self):
-        self.assertEqual(validate(self.register), 97)
+        self.assertEqual(validate(self.register), 98)
         self.assertEqual(len(self.register["blueprint_crosswalk"]), 26)
 
     def test_demo_or_blocked_item_prevents_whole_step_verification(self):

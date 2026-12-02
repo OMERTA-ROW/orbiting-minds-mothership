@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ForgejoRepos } from "@/components/evolution/ForgejoRepos";
-import { AreaHeading } from "@/components/evolution/areas/AreaFrame";
+import { z } from "zod";
+import { ReposHome } from "@/components/evolution/repos/ReposHome";
 import { seo } from "@/lib/seo";
 
 export const Route = createFileRoute("/_authenticated/repos/")({
+  validateSearch: z.object({ q: z.string().max(100).optional() }),
   head: () =>
     seo(
       "Evolution Repos",
@@ -14,13 +15,6 @@ export const Route = createFileRoute("/_authenticated/repos/")({
 });
 
 function Page() {
-  return (
-    <>
-      <AreaHeading
-        title="Repositories"
-        description="Private repositories on your own Forgejo, with GitHub mirrored in. Read-only until a write contract is approved."
-      />
-      <ForgejoRepos />
-    </>
-  );
+  const { q } = Route.useSearch();
+  return <ReposHome initialQuery={q ?? ""} />;
 }
