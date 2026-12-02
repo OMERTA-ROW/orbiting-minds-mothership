@@ -5426,6 +5426,23 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: Json
       }
+      omni_staging_issue_lease: {
+        Args: {
+          _job: string
+          _nonce: string
+          _session: string
+          _worker: string
+        }
+        Returns: Json
+      }
+      omni_staging_lease_stop_released: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      omni_staging_renew_lease: {
+        Args: { _job: string; _lease: string }
+        Returns: Json
+      }
       omni_staging_revoke_approval: {
         Args: { _job: string; _passkey_check_id: string }
         Returns: undefined
