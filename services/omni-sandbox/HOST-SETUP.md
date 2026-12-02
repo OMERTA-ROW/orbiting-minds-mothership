@@ -216,7 +216,7 @@ repository still requires owner/MFA access but no passkey, so reducing access ne
 a new granting approval.
 
 Only the trusted service-role lease issuer can insert/renew leases; the UI can view/revoke,
-never issue them. This migration adds **no issuer or dispatch path**. Each job has one
+never issue them. This migration adds **no issuer or dispatch path**. Migration 0086 (C9) later adds the only issuer: `omni_staging_issue_lease`/`omni_staging_renew_lease`, executable by service_role alone and called only by `src/lib/omni-staging-dispatch.server.ts`; it revokes service_role's direct lease-table writes (see `docs/OMNI-STAGING-DISPATCH.md`). Each job has one
 immutable lease/session/worker binding. Active leases expire within two seconds, renewal
 must increase the safe-integer sequence, and expired, inactive or revoked leases cannot
 revive. Neither ordinary owners nor the service role can bypass passkeys with direct
