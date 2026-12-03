@@ -128,7 +128,7 @@ test(
   "launcher socket enforces credentials, schema and cgroup lifecycle",
   { skip: !enabled, timeout: 30000 },
   async (t) => {
-    const directory = await fs.mkdtemp("/opt/omni-watchdog-fixture/launcher-");
+    const directory = await fs.mkdtemp("/run/omni-plan4-launcher-");
     await fs.chmod(directory, 0o755);
     const stub = `${directory}/stub`;
     const peer = `${directory}/peercred`;
