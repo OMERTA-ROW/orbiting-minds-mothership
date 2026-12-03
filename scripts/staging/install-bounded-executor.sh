@@ -22,8 +22,10 @@ systemctl is-active --quiet omni-gateway.service || fail "gateway is inactive"
 gateway_pid="$(systemctl show -p MainPID --value omni-gateway.service)"
 [[ "$gateway_pid" =~ ^[1-9][0-9]*$ ]] || fail "gateway process missing"
 [[ "$(stat -c '%u' "/proc/$gateway_pid")" == "$(id -u omni-gateway)" && "$(id -u omni-gateway)" != 0 ]] || fail "gateway process is not non-root"
-case "$(cat "/proc/$gateway_pid/attr/current")" in
-  'omni-gateway-staging (complain)'|'omni-gateway-staging (enforce)') ;;
+gateway_label="$(cat "/proc/$gateway_pid/attr/current")"
+case "$gateway_label" in
+  'omni-gateway-staging (complain)'|'omni-gateway-staging (enforce)'|\
+  'omni-gateway-staging//&unconfined (complain)'|'omni-gateway-staging//&unconfined (enforce)') ;;
   *) fail "gateway AppArmor profile is not active" ;;
 esac
 ss -H -ltn | grep -Eq '127\.0\.0\.1:8787([[:space:]]|$)' || fail "gateway loopback listener missing"

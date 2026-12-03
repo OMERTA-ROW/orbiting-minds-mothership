@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { createHmac, generateKeyPairSync, randomBytes } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { once } from "node:events";
+import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
 import test from "node:test";
 import { createExecutor, PATH, RELEASE } from "../services/omni-autonomous/executor.mjs";
@@ -14,6 +16,52 @@ import {
   createStagingControls,
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
+
+test("staging scripts accept only the two exact AppArmor label forms and modes", () => {
+  const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");
+  const verifier = readFileSync("scripts/staging/verify-bounded-executor.sh", "utf8");
+  const caseBody = (source, variable) => {
+    const match = source.match(new RegExp(`case "\\$${variable}" in\\n([\\s\\S]*?)\\nesac`));
+    assert.ok(match, `missing ${variable} check`);
+    return match[1];
+  };
+  const checks = [
+    { profile: "omni-gateway-staging", body: caseBody(installer, "gateway_label") },
+    { profile: "omni-bounded-inspect", body: caseBody(verifier, "inspect_label") },
+  ];
+  const profileCheck = verifier.match(
+    /grep -Fxq \\\n[\s\S]*?\/sys\/kernel\/security\/apparmor\/profiles/,
+  );
+  assert.ok(profileCheck);
+  const grep = profileCheck[0].replace("/sys/kernel/security/apparmor/profiles", "-");
+  const run = (script, label) =>
+    spawnSync("bash", ["-c", script, "label-test", label], { encoding: "utf8" }).status;
+
+  for (const { profile, body } of checks) {
+    const check = `fail() { exit 1; }; case "$1" in\n${body}\nesac`;
+    for (const stack of ["", "//&unconfined"]) {
+      for (const mode of ["complain", "enforce"]) {
+        const label = `${profile}${stack} (${mode})`;
+        assert.equal(run(check, label), 0, label);
+        if (profile === "omni-bounded-inspect")
+          assert.equal(run(`printf '%s\\n' "$1" | ${grep}`, label), 0, label);
+      }
+    }
+    for (const label of [
+      `x${profile} (complain)`,
+      `${profile}-other (complain)`,
+      `${profile}//&other (complain)`,
+      `${profile}//&unconfined//&other (complain)`,
+      `${profile} (complain) extra`,
+      `${profile} (unknown)`,
+      "unconfined",
+    ]) {
+      assert.equal(run(check, label), 1, label);
+      if (profile === "omni-bounded-inspect")
+        assert.equal(run(`printf '%s\\n' "$1" | ${grep}`, label), 1, label);
+    }
+  }
+});
 
 test("staging entry point refuses an enabled setting", async () => {
   const previous = process.env.OMNI_AUTONOMOUS_ENABLED;

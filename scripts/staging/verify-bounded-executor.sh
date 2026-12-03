@@ -8,9 +8,17 @@ case "$(systemctl is-active omni-executor.service 2>/dev/null || true)" in
   *) fail "legacy unit is not stopped" ;;
 esac
 systemctl is-active --quiet omni-bounded-inspect.service || fail "inspect service inactive"
-grep -Fxq 'omni-bounded-inspect (complain)' /sys/kernel/security/apparmor/profiles || fail "profile is not in complain mode"
+grep -Fxq \
+  -e 'omni-bounded-inspect (complain)' -e 'omni-bounded-inspect (enforce)' \
+  -e 'omni-bounded-inspect//&unconfined (complain)' -e 'omni-bounded-inspect//&unconfined (enforce)' \
+  /sys/kernel/security/apparmor/profiles || fail "inspect AppArmor profile is not loaded"
 pid="$(systemctl show --property MainPID --value omni-bounded-inspect.service)"
 [[ "$pid" =~ ^[1-9][0-9]*$ ]] || fail "service process missing"
-[[ "$(cat "/proc/$pid/attr/current")" == 'omni-bounded-inspect (complain)' ]] || fail "service profile mismatch"
-printf 'Service active; AppArmor complain mode; legacy unit masked.\n'
+inspect_label="$(cat "/proc/$pid/attr/current")"
+case "$inspect_label" in
+  'omni-bounded-inspect (complain)'|'omni-bounded-inspect//&unconfined (complain)') mode=complain ;;
+  'omni-bounded-inspect (enforce)'|'omni-bounded-inspect//&unconfined (enforce)') mode=enforce ;;
+  *) fail "service profile mismatch" ;;
+esac
+printf 'Service active; AppArmor %s mode; legacy unit masked.\n' "$mode"
 node /opt/omni-bounded-inspect-current/services/omni-autonomous/verify-staging-inspect.mjs
