@@ -13,14 +13,14 @@ const state = {
   executionReady: false,
   expiresAt: null,
   operationId: null,
-  executorRelease: "omni-bounded-plan-2",
+  executorRelease: "omni-bounded-plan-3",
   executorOrigin: null,
   running: false,
   cancellationPending: false,
 };
 const release = {
-  expected: "omni-bounded-plan-2",
-  jackboyRelease: "omni-bounded-plan-2",
+  expected: "omni-bounded-plan-3",
+  jackboyRelease: "omni-bounded-plan-3",
   jackboyMatches: true,
   mothershipPinned: true,
 };

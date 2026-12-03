@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import http from "node:http";
 import { pathToFileURL } from "node:url";
 
-export const RELEASE = "omni-bounded-plan-3-unreviewed";
+export const RELEASE = "omni-bounded-plan-3";
 /** Jackboy runs on a serverless host whose cold replies can take about 3 s. */
 export const PERMISSION_TIMEOUT_MS = 6000;
 export const PERMISSION_MAX_AGE_MS = 6000;

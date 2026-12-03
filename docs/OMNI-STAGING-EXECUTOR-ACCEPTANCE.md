@@ -29,7 +29,7 @@ $0. The Stop drill was then done (disarm, revoke, lock restored) and the debug f
 ## Step by step
 
 1. Check the three systems agree on shared values (see "Values that must match").
-2. Staging executor host: plan-2 executor code, isolation files verified, lock on, disarmed.
+2. Staging executor host: plan-3 executor code (`omni-bounded-plan-3`), isolation files verified, lock on, disarmed.
 3. Jackboy: save a link approval (passkey) in the "OMNI link values for Railway" panel.
 4. Mothership: Step 9 live signed link, then confirm Jackboy's Step 8 self-test is green.
 5. Mothership: press Verify executor. Jackboy only counts a verify for 15 minutes.
@@ -51,7 +51,9 @@ $0. The Stop drill was then done (disarm, revoke, lock restored) and the debug f
 | `OMNI_LINK_HMAC_SECRET`, `OMNI_LINK_BOOTSTRAP_KEY` | Mothership, Jackboy |
 | `OMNI_EXECUTOR_PERMISSION_SECRET`, `OMNI_EXECUTOR_PERMISSION_TOKEN` | executor host, Jackboy only |
 | `OMNI_EXECUTOR_CONTROL_SECRET` | Mothership, executor host |
-| `OMNI_AUTONOMY_REVIEWED_RELEASE` | all three (`omni-bounded-plan-2`) |
+| `OMNI_AUTONOMY_REVIEWED_RELEASE` | all three (`omni-bounded-plan-3`) |
+
+The owner-reviewed release is `omni-bounded-plan-3`. Setting `OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-3` on Mothership, Jackboy and the executor at the same time is an owner action and was not done in the release-label change.
 
 Not shared: `OMNI_API_KEY`, `OMNI_CALLBACK_SECRET`, `OMNI_LINK_AUDIT_DIR`, `OMNI_ALLOWED_REPOS`.
 Compare lengths, never values, when checking.

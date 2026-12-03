@@ -61,11 +61,14 @@ All items below require separate, explicit owner authorization and remain
    autonomy disabled until all required controls and a separate release
    decision are satisfied.
 
-The executor source now identifies itself as `omni-bounded-plan-3-unreviewed`.
-Existing activation and Jackboy gates still expect `omni-bounded-plan-2`, so
-this revision must not be armed by reusing the prior release approval. A
-reviewed release requires coordinated upstream compatibility, independent
-review and new host evidence before those gates can be updated.
+The owner-reviewed executor release is `omni-bounded-plan-3` (approved by the
+owner on 2026-12-03 after independent review of plan-2 -> plan-3, which added
+only fail-closed checks). Mothership activation gates, Jackboy and the executor
+all require that exact string; older releases (`omni-bounded-plan-2`, `-1`,
+`-0`) and `omni-bounded-plan-3-unreviewed` are rejected. As an owner action not
+performed here, `OMNI_AUTONOMY_REVIEWED_RELEASE` must be set to
+`omni-bounded-plan-3` on Mothership, Jackboy and the executor at the same time;
+until then the mismatch keeps execution refused.
 
 The normal Vitest suite exercises portable executor and workspace
 decision/lease lifecycle tests with synthetic authority, and discovers the

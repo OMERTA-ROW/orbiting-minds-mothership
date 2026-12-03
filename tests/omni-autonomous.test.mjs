@@ -65,11 +65,13 @@ test("disabled, expired, unbounded and shell plans never run", async () => {
     },
   );
   await assert.rejects(executor.runPlan(plan()), /disabled/);
-  const priorRelease = createExecutor(
-    { ...config, reviewedRelease: "omni-bounded-plan-2" },
-    { run: async () => calls++ },
-  );
-  await assert.rejects(priorRelease.runPlan(plan()), /disabled/);
+  for (const stale of ["omni-bounded-plan-2", "omni-bounded-plan-1", "omni-bounded-plan-0", "omni-bounded-plan-3-unreviewed"]) {
+    const priorRelease = createExecutor(
+      { ...config, reviewedRelease: stale },
+      { run: async () => calls++ },
+    );
+    await assert.rejects(priorRelease.runPlan(plan()), /disabled/);
+  }
   assert.throws(() => parsePlan({ ...plan(), expiresAt: "invalid" }));
   assert.throws(() =>
     parsePlan({ ...plan(), commands: [{ argv: ["/bin/sh", "-c", "true"], timeoutMs: 1000 }] }),
@@ -419,7 +421,7 @@ test("signed stale safety responses are denied; completion retains the approved 
 });
 
 test("permission replies stamped within the window are accepted; older ones are denied", async () => {
-  assert.equal(RELEASE, "omni-bounded-plan-3-unreviewed");
+  assert.equal(RELEASE, "omni-bounded-plan-3");
   assert.equal(PERMISSION_TIMEOUT_MS, 6000);
   assert.equal(PERMISSION_MAX_AGE_MS, 6000);
   const value = plan();

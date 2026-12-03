@@ -13,8 +13,8 @@ const ATTEMPTS = {
 };
 const ENABLED = {
   ok: true as const,
-  release: "omni-bounded-plan-2",
-  reviewedRelease: "omni-bounded-plan-2",
+  release: "omni-bounded-plan-3",
+  reviewedRelease: "omni-bounded-plan-3",
   enabled: true,
 };
 
@@ -121,7 +121,7 @@ describe("combined activation sequencing", () => {
 describe("executor owner action", () => {
   it("asks for the Vultr reviewed-release setting before the enable switch", () => {
     const action = executorOwnerAction({ ...ENABLED, reviewedRelease: null, enabled: false }, true);
-    expect(action).toContain("OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-2");
+    expect(action).toContain("OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-3");
     expect(action).toContain("env file on the Vultr server");
     expect(action).toContain("restart omni-executor.service");
     expect(action).not.toMatch(/Railway|secret value/i);
@@ -153,7 +153,7 @@ function ready(over: Partial<ReadinessInput> = {}): ReadinessInput {
       running: false,
       emergencyStop: false,
       killSwitch: false,
-      executorRelease: "omni-bounded-plan-2",
+      executorRelease: "omni-bounded-plan-3",
       cancellationPending: false,
     },
     executor: ENABLED,
