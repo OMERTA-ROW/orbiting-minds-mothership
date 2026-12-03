@@ -4,6 +4,8 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { createJobCgroup } from "../omni-sandbox/cgroup.mjs";
+import { requireSynchronizedClock } from "./plan4-clock.mjs";
+import { openLauncherState } from "./plan4-launcher-state.mjs";
 import { createLauncherWatchdog } from "./plan4-launcher-watchdog.mjs";
 import { verifyForwardedLease, verifyPlanAgainstLease } from "./plan4-launcher-verify.mjs";
 
@@ -114,6 +116,36 @@ function peerUid(socket, executable) {
   });
 }
 
+async function checkStaleSocket(socketPath) {
+  let info;
+  try {
+    info = fs.lstatSync(socketPath);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+  if (!info.isSocket() || info.uid !== 0) throw new Error("Untrusted launcher socket.");
+  await new Promise((resolve, reject) => {
+    const socket = net.createConnection(socketPath);
+    const timer = setTimeout(() => {
+      socket.destroy();
+      reject(new Error("Cannot establish that launcher socket is stale."));
+    }, 500);
+    socket.once("connect", () => {
+      clearTimeout(timer);
+      socket.destroy();
+      reject(new Error("Another launcher is listening."));
+    });
+    socket.once("error", (error) => {
+      clearTimeout(timer);
+      socket.destroy();
+      if (error.code === "ECONNREFUSED") resolve();
+      else reject(error);
+    });
+  });
+  return info;
+}
+
 export async function createLauncherServer({
   directory,
   executorUid,
@@ -126,6 +158,8 @@ export async function createLauncherServer({
   peercredPath,
   limits,
   notify,
+  stateDirectory = "/var/lib/omni-plan4",
+  checkClock = requireSynchronizedClock,
 }) {
   if (
     process.platform !== "linux" ||
@@ -136,7 +170,8 @@ export async function createLauncherServer({
     !Number.isSafeInteger(executorGid) ||
     executorGid <= 0 ||
     typeof permissionSecret !== "string" ||
-    permissionSecret.length < 32
+    permissionSecret.length < 32 ||
+    typeof checkClock !== "function"
   )
     throw new Error("Invalid launcher configuration.");
   trustedFile(stubPath);
@@ -162,13 +197,65 @@ export async function createLauncherServer({
   fs.chownSync(directory, 0, executorGid);
   fs.chmodSync(directory, 0o750);
   const socketPath = path.join(directory, "launcher.sock");
+  let staleSocket;
+  const state = await openLauncherState({
+    directory: stateDirectory,
+    parent,
+    checkSocket: async () => {
+      staleSocket = await checkStaleSocket(socketPath);
+    },
+  });
+  try {
+    if (staleSocket) {
+      const current = fs.lstatSync(socketPath);
+      if (current.ino !== staleSocket.ino || current.dev !== staleSocket.dev)
+        throw new Error("Launcher socket changed during recovery.");
+      fs.unlinkSync(socketPath);
+    }
+  } catch (error) {
+    state.close();
+    throw error;
+  }
   const watchdog = createLauncherWatchdog({ parent, relayPublicKey, maxStopAgeMs, notify });
   let active;
   let fatal;
   let closing = false;
   const connections = new Set();
-  const usedJobs = new Set();
   const log = (message) => console.error(`plan4-launcher: ${message}`);
+  let clockCheck;
+  let clockValidUntil = 0;
+  function synchronizedClock() {
+    if (clockCheck) return clockCheck;
+    let timer;
+    clockCheck = Promise.race([
+      Promise.resolve().then(() => checkClock()),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Clock check timed out.")), 500);
+      }),
+    ])
+      .then(() => {
+        clockValidUntil = performance.now() + 500;
+      })
+      .catch((error) => {
+        clockValidUntil = 0;
+        throw error;
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        clockCheck = undefined;
+      });
+    return clockCheck;
+  }
+  const clockTimer = setInterval(() => {
+    if (!active || active.cleanup) return;
+    void synchronizedClock().catch(() => {
+      if (active && !active.cleanup) {
+        active.reason = "clock synchronization lost";
+        void active.terminate().catch(() => {});
+      }
+    });
+  }, 200);
+  clockTimer.unref();
 
   async function cleanup(job) {
     if (job.cleanup) return job.cleanup;
@@ -197,6 +284,8 @@ export async function createLauncherServer({
         job.group.remove();
       }
       if (job.workspace) fs.rmSync(job.workspace, { recursive: true, force: true });
+      if (job.journaled)
+        state.end(job.plan.jobId, job.reason ?? job.outcome ?? "connection closed");
       if (active === job) active = undefined;
     })().catch((error) => {
       fatal = error;
@@ -224,6 +313,7 @@ export async function createLauncherServer({
     function disconnect() {
       disconnected = true;
       connections.delete(socket);
+      if (job && !job.cleanup && !job.reason) job.reason = "connection closed";
       if (job?.child && job.child.exitCode === null && job.child.signalCode === null)
         job.child.kill("SIGKILL");
       if (job && !job.starting) void cleanup(job).catch(() => {});
@@ -243,7 +333,13 @@ export async function createLauncherServer({
       return current.finishPromise;
     };
     const check = (current) => {
-      if (disconnected || closing || current.cleanup || Date.now() >= current.expiresAt)
+      if (
+        disconnected ||
+        closing ||
+        current.cleanup ||
+        Date.now() >= current.expiresAt ||
+        performance.now() >= clockValidUntil
+      )
         throw new Error("Job was terminated.");
       if (current.monitor) current.monitor.assertReady();
     };
@@ -311,11 +407,15 @@ export async function createLauncherServer({
         current.monitor = await watchdog.startJob(initial);
         current.monitor.done
           .then(
-            () => finish(current, "cancelled"),
+            ({ reason }) => {
+              if (!current.cleanup) current.reason = reason;
+              return finish(current, "cancelled");
+            },
             () => finish(current, "cancelled"),
           )
           .catch(() => socket.destroy());
       }
+      await synchronizedClock();
       check(current);
       current.commandTimer = setTimeout(() => {
         void finish(current, "failed");
@@ -369,6 +469,8 @@ export async function createLauncherServer({
       }
       if (message.type === "start") {
         if (active || fatal || closing || disconnected) throw new Error("Launcher unavailable.");
+        await synchronizedClock();
+        if (active || fatal || closing || disconnected) throw new Error("Launcher unavailable.");
         const bytes = Buffer.from(message.planBytes, "base64");
         if (
           !bytes.length ||
@@ -388,13 +490,21 @@ export async function createLauncherServer({
           expectedNonce: message.nonce,
         });
         const plan = verifyPlanAgainstLease(bytes, lease);
-        if (usedJobs.has(identity.jobId)) throw new Error("Job already admitted.");
-        usedJobs.add(identity.jobId);
+        if (state.used.has(identity.jobId)) throw new Error("Job already admitted.");
         job = { starting: true, plan, outputs: [], expiresAt: Date.parse(plan.expiresAt) };
+        job.terminate = () => finish(job, "cancelled");
         active = job;
         try {
+          try {
+            state.start(identity.jobId);
+          } catch (error) {
+            fatal = error;
+            throw error;
+          }
+          job.journaled = true;
           job.group = createJobCgroup(parent, identity.jobId, limits);
-          job.workspace = fs.mkdtempSync("/run/omni-plan4-work-");
+          job.workspace = path.join(state.workspaces, identity.jobId);
+          fs.mkdirSync(job.workspace, { mode: 0o700 });
           fs.chownSync(job.workspace, 65534, 65534);
           fs.chmodSync(job.workspace, 0o700);
           const currentJob = job;
@@ -413,6 +523,7 @@ export async function createLauncherServer({
           void runRemaining(currentJob, first).catch(() => socket.destroy());
         } catch (error) {
           job.starting = false;
+          job.reason ??= "start refused";
           await cleanup(job);
           throw error;
         }
@@ -489,19 +600,23 @@ export async function createLauncherServer({
     });
   } catch (error) {
     if (server.listening) server.close();
+    clearInterval(clockTimer);
     await watchdog.close();
+    state.close();
     throw error;
   }
   return {
     socketPath,
     async close() {
       closing = true;
+      clearInterval(clockTimer);
       for (const socket of connections) socket.destroy();
       if (active) await cleanup(active);
       await new Promise((resolve, reject) =>
         server.close((error) => (error ? reject(error) : resolve())),
       );
       await watchdog.close();
+      state.close();
       if (fatal) throw fatal;
     },
   };

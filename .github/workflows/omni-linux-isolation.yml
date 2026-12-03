@@ -1044,7 +1044,7 @@ jobs:
           git rev-parse HEAD
           sudo install -d -m 755 /opt/omni-watchdog-fixture/services/{omni-sandbox,omni-autonomous} /opt/omni-watchdog-fixture/tests/fixtures
           sudo install -m 644 services/omni-sandbox/{cgroup,worker-leases,worker-watchdog,worker-authority,staging-controls,mothership-gate}.mjs /opt/omni-watchdog-fixture/services/omni-sandbox/
-          sudo install -m 644 services/omni-autonomous/{executor,executor-plan4,plan4-job-runner,plan4-cgroup-safety,plan4-cgroup-watchdog,plan4-lease,plan4-unreviewed,plan4-launcher-verify,plan4-launcher-watchdog,plan4-launcher,plan4-launcher-client}.mjs /opt/omni-watchdog-fixture/services/omni-autonomous/
+          sudo install -m 644 services/omni-autonomous/{executor,executor-plan4,plan4-job-runner,plan4-cgroup-safety,plan4-cgroup-watchdog,plan4-lease,plan4-unreviewed,plan4-launcher-verify,plan4-launcher-watchdog,plan4-launcher,plan4-launcher-client,plan4-clock,plan4-recovery,plan4-launcher-state}.mjs /opt/omni-watchdog-fixture/services/omni-autonomous/
           sudo install -m 644 services/omni-autonomous/{plan4-stub,plan4-peercred}.c /opt/omni-watchdog-fixture/services/omni-autonomous/
           sudo install -m 644 tests/omni-plan4-{executor,stub,launcher-watchdog,launcher}-linux.test.mjs /opt/omni-watchdog-fixture/tests/
           sudo install -m 644 tests/fixtures/{omni-worker-watchdog-process,omni-plan4-executor-process}.mjs /opt/omni-watchdog-fixture/tests/fixtures/

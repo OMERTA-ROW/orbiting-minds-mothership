@@ -6,6 +6,7 @@ import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createLauncherServer } from "../services/omni-autonomous/plan4-launcher.mjs";
+import { createJobCgroup } from "../services/omni-sandbox/cgroup.mjs";
 import {
   CONTROLS_CONTRACT,
   signControlsSnapshot,
@@ -148,7 +149,34 @@ test(
       ]);
     }
     const keys = generateKeyPairSync("ed25519");
-    const server = await createLauncherServer({
+    let synced = true;
+    const socketDirectory = `${directory}/socket`;
+    const stateDirectory = `${directory}/state`;
+    await fs.mkdir(socketDirectory);
+    await fs.mkdir(stateDirectory, { mode: 0o711 });
+    await fs.mkdir(`${stateDirectory}/workspaces`, { mode: 0o711 });
+    const recoveredId = randomUUID();
+    const group = createJobCgroup(parent, recoveredId, limits);
+    const orphan = spawn("/usr/bin/sleep", ["30"], { stdio: "ignore" });
+    const orphanExited = once(orphan, "exit");
+    group.attach(orphan.pid);
+    await fs.mkdir(`${stateDirectory}/workspaces/${recoveredId}`);
+    await fs.writeFile(
+      `${stateDirectory}/journal`,
+      `${JSON.stringify({ jobId: recoveredId, event: "start", reason: "admitted", at: new Date().toISOString() })}\n`,
+      { mode: 0o600 },
+    );
+    const stale = spawn(process.execPath, [
+      "-e",
+      'require("node:net").createServer().listen(process.argv[1], () => console.log("ready"))',
+      `${socketDirectory}/launcher.sock`,
+    ]);
+    const staleExited = once(stale, "exit");
+    await once(stale.stdout, "data");
+    stale.kill("SIGKILL");
+    await staleExited;
+    await fs.writeFile(`${stateDirectory}/workspaces/unexpected`, "");
+    const options = {
       directory: `${directory}/socket`,
       executorUid: 65534,
       executorGid: 65534,
@@ -160,10 +188,32 @@ test(
       peercredPath: peer,
       limits,
       notify: () => {},
-    });
+      stateDirectory,
+      checkClock: async () => {
+        if (!synced) throw new Error("Clock not synchronized.");
+      },
+    };
+    await assert.rejects(createLauncherServer(options), /Unexpected launcher workspace/);
+    assert.equal((await orphanExited)[1], "SIGKILL");
+    await assert.rejects(fs.stat(group.path), { code: "ENOENT" });
+    assert.ok((await fs.lstat(`${socketDirectory}/launcher.sock`)).isSocket());
+    await fs.unlink(`${stateDirectory}/workspaces/unexpected`);
+    const server = await createLauncherServer(options);
     t.after(async () => {
       await server.close();
       await fs.rm(directory, { recursive: true, force: true });
+    });
+    assert.deepEqual(await fs.readdir(`${stateDirectory}/workspaces`), []);
+    const records = (await fs.readFile(`${stateDirectory}/journal`, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    assert.equal(records.at(-1).jobId, recoveredId);
+    assert.equal(records.at(-1).reason, "killed by restart/reboot");
+    assert.equal((await fs.stat(`${stateDirectory}/journal`)).mode & 0o777, 0o600);
+    await t.test("concurrent launcher cannot recover active state", async () => {
+      await assert.rejects(createLauncherServer(options));
+      assert.equal((await fs.stat(server.socketPath)).isSocket(), true);
     });
     const dirStat = await fs.stat(`${directory}/socket`);
     const socketStat = await fs.stat(server.socketPath);
@@ -201,6 +251,38 @@ test(
       assert.equal((await c.response()).ok, false);
       await c.exited;
       await assert.rejects(fs.stat(`${parent}/job-${jobId}`), { code: "ENOENT" });
+    });
+    await t.test("unsynchronized clock refuses a start", async () => {
+      synced = false;
+      try {
+        const c = client(server.socketPath, 65534);
+        const { message, jobId } = request(keys);
+        c.send(message);
+        assert.equal((await c.response()).ok, false);
+        await c.exited;
+        await assert.rejects(fs.stat(`${parent}/job-${jobId}`), { code: "ENOENT" });
+      } finally {
+        synced = true;
+      }
+    });
+    await t.test("loss of synchronization kills the running job", async () => {
+      const c = client(server.socketPath, 65534);
+      const { message, jobId } = request(keys);
+      c.send(message);
+      assert.equal((await c.response()).status, "running");
+      synced = false;
+      try {
+        const result = await c.response();
+        assert.equal(result.event, "finished");
+        assert.equal(result.outcome, "cancelled");
+        await assert.rejects(fs.stat(`${parent}/job-${jobId}`), { code: "ENOENT" });
+        const journal = await fs.readFile(`${directory}/state/journal`, "utf8");
+        assert.ok(journal.includes('"reason":"clock synchronization lost"'));
+      } finally {
+        synced = true;
+        c.child.kill("SIGKILL");
+        await c.exited;
+      }
     });
     await t.test("valid start drops privilege and disconnect kills cgroup", async () => {
       const c = client(server.socketPath, 65534);

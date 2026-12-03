@@ -84,6 +84,8 @@ test(
       peercredPath: peer,
       limits,
       notify: () => {},
+      stateDirectory: `${directory}/state`,
+      checkClock: async () => {},
     });
     t.after(async () => {
       if (server) await server.close();
@@ -146,13 +148,11 @@ test(
           const pids = (await fs.readFile(`${parent}/job-${jobId}/cgroup.procs`, "utf8"))
             .trim()
             .split("\n");
-          const workspaces = (await fs.readdir("/run")).filter((name) =>
-            name.startsWith("omni-plan4-work-"),
-          );
+          const workspaces = await fs.readdir(`${directory}/state/workspaces`);
           let marker = false;
           for (const workspace of workspaces) {
             try {
-              await fs.stat(`/run/${workspace}/child-ready`);
+              await fs.stat(`${directory}/state/workspaces/${workspace}/child-ready`);
               marker = true;
               break;
             } catch (error) {
@@ -175,9 +175,7 @@ test(
     await t.test(
       "real commands run in order as 65534 and share only their fresh workspace",
       async () => {
-        const before = (await fs.readdir("/run")).filter((name) =>
-          name.startsWith("omni-plan4-work-"),
-        );
+        const before = await fs.readdir(`${directory}/state/workspaces`);
         const p = plan([
           command([
             "/usr/bin/python3",
@@ -193,10 +191,7 @@ test(
         assert.match(result.outputs[1].output, /^ok\n$/);
         await task.exited;
         await empty(p.jobId);
-        assert.deepEqual(
-          (await fs.readdir("/run")).filter((name) => name.startsWith("omni-plan4-work-")),
-          before,
-        );
+        assert.deepEqual(await fs.readdir(`${directory}/state/workspaces`), before);
       },
     );
     await t.test("first failing command skips the rest", async () => {
