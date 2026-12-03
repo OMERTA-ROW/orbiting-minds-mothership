@@ -1,0 +1,20 @@
+#include <tunables/global>
+
+profile omni-bounded-inspect flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  network inet stream,
+  network inet6 stream,
+  network unix stream,
+  /usr/** r,
+  /usr/bin/node mix,
+  /usr/lib/** mr,
+  /lib{,32,64}/** mr,
+  /opt/omni-bounded-inspect-releases/** r,
+  /opt/omni-bounded-inspect-current/** r,
+  /run/credentials/omni-bounded-inspect.service/** r,
+  owner /proc/[0-9]*/** r,
+  deny /proc/[0-9]*/{cmdline,environ} r,
+  deny /root/** rwklx,
+  deny /home/** rwklx,
+  deny /sys/firmware/** rwklx,
+}

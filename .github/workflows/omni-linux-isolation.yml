@@ -1111,10 +1111,16 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "26"
+      - name: Verify the inspect-only staging boundary
+        run: node --test tests/omni-staging-inspect.test.mjs
       - name: Install the worker's declared Linux isolation dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap util-linux python3
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap util-linux python3
+      - name: Check staging service scripts and AppArmor syntax
+        run: |
+          bash -n scripts/staging/install-bounded-executor.sh scripts/staging/verify-bounded-executor.sh
+          apparmor_parser -Q services/omni-autonomous/omni-bounded-inspect.apparmor
       - name: Verify real namespaces and process cancellation in this disposable VM
         run: |
           set -euo pipefail

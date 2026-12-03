@@ -1,0 +1,84 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+fail() { printf 'Installation refused: %s\n' "$1" >&2; exit 1; }
+[[ ${EUID} -eq 0 ]] || fail "run as root"
+[[ "$(hostname)" == "Omni-Staging" && "$(hostnamectl --static)" == "Omni-Staging" ]] || fail "not Omni-Staging"
+system_environment="$(systemctl show-environment)" || fail "cannot inspect system environment"
+fqdn="$(hostname --fqdn)" || fail "cannot inspect hostname"
+if { env; printf '%s\n%s\n' "$system_environment" "$fqdn"; } | grep -Ei '(^|[=_/-])(prod|production)([=_/.-]|$)' >/dev/null; then
+  fail "production indicator in environment"
+fi
+[[ $# -eq 1 && "$1" =~ ^[0-9a-f]{40}$ ]] || fail "supply the reviewed full commit SHA"
+sha="$1"
+root="$(git rev-parse --show-toplevel)" || fail "not a checkout"
+cd "$root"
+[[ "$(git rev-parse HEAD)" == "$sha" ]] || fail "checkout does not match approved SHA"
+[[ -z "$(git status --porcelain --untracked-files=normal)" ]] || fail "checkout is not clean"
+[[ "$(git rev-parse "$sha:services/omni-autonomous/executor.mjs")" == 500f25cde988ff8ec962d3c53bece16d51002f03 ]] || fail "unexpected executor source"
+[[ "$(systemctl is-enabled omni-executor.service 2>/dev/null || true)" == masked ]] || fail "legacy executor is not masked"
+case "$(systemctl is-active omni-executor.service 2>/dev/null || true)" in
+  inactive|failed|unknown) ;;
+  *) fail "legacy executor is not stopped" ;;
+esac
+secret=/etc/omni-bounded-inspect/control-secret
+[[ -d /etc/omni-bounded-inspect && ! -L /etc/omni-bounded-inspect && "$(stat -c '%U:%G:%a' /etc/omni-bounded-inspect)" == root:root:700 ]] || fail "credential directory is not root-only"
+[[ -f "$secret" && ! -L "$secret" && "$(stat -c '%U:%G:%a' "$secret")" == root:root:600 ]] || fail "root-only staging control credential required"
+for cmd in node apparmor_parser systemctl ss git tar; do command -v "$cmd" >/dev/null || fail "required tool missing"; done
+[[ -r /sys/kernel/security/apparmor/profiles ]] || fail "AppArmor unavailable"
+release="/opt/omni-bounded-inspect-releases/$sha"
+current=/opt/omni-bounded-inspect-current
+unit=/etc/systemd/system/omni-bounded-inspect.service
+profile=/etc/apparmor.d/omni-bounded-inspect
+if systemctl is-active --quiet omni-bounded-inspect.service; then
+  [[ "$(readlink -f "$current")" == "$release" ]] || fail "another release is active"
+  exec bash "$root/scripts/staging/verify-bounded-executor.sh"
+fi
+[[ -z "$(ss -H -ltn 'sport = :8080')" ]] || fail "port 8080 already in use"
+install -d -o root -g root -m 0755 /opt/omni-bounded-inspect-releases
+[[ ! -L /opt/omni-bounded-inspect-releases && "$(stat -c '%U:%G:%a' /opt/omni-bounded-inspect-releases)" == root:root:755 ]] || fail "release parent is not trusted"
+files=(services/omni-autonomous/executor.mjs services/omni-autonomous/staging-inspect.mjs
+  services/omni-autonomous/verify-staging-inspect.mjs services/omni-autonomous/omni-bounded-inspect.service
+  services/omni-autonomous/omni-bounded-inspect.apparmor)
+if [[ ! -e "$release" && ! -L "$release" ]]; then
+  install -d -o root -g root -m 0755 "$release/services/omni-autonomous"
+fi
+[[ -d "$release" && ! -L "$release" ]] || fail "release is not a directory"
+[[ -z "$(find "$release" \( -type l -o ! -user root -o -perm /022 \) -print -quit)" ]] || fail "release is not root-owned and immutable"
+for file in "${files[@]}"; do
+  if [[ ! -e "$release/$file" && ! -L "$release/$file" ]]; then
+    tmp="$(mktemp "$release/services/omni-autonomous/.install.XXXXXXXX")"
+    trap 'rm -f -- "$tmp"' EXIT
+    git show "$sha:$file" > "$tmp"
+    chmod 0644 "$tmp"
+    mv -T "$tmp" "$release/$file"
+    trap - EXIT
+  fi
+  [[ -f "$release/$file" && "$(git hash-object "$release/$file")" == "$(git rev-parse "$sha:$file")" ]] || fail "release content mismatch"
+done
+if [[ -e "$current" || -L "$current" ]]; then
+  [[ -L "$current" && "$(readlink "$current")" == "$release" ]] || fail "current release mismatch"
+else
+  ln -s "$release" "$current"
+fi
+if getent passwd omni-bounded-inspect >/dev/null; then
+  identity="$(getent passwd omni-bounded-inspect)"
+  group="$(getent group omni-bounded-inspect)"
+  [[ -n "$group" && "$(printf '%s' "$identity" | cut -d: -f4)" == "$(printf '%s' "$group" | cut -d: -f3)" && "$identity" == *:/usr/sbin/nologin ]] || fail "unexpected existing service identity"
+else
+  getent group omni-bounded-inspect >/dev/null || groupadd --system omni-bounded-inspect
+  useradd --system --gid omni-bounded-inspect --no-create-home --shell /usr/sbin/nologin omni-bounded-inspect
+fi
+for pair in "$unit:omni-bounded-inspect.service" "$profile:omni-bounded-inspect.apparmor"; do
+  target="${pair%%:*}"
+  source="$release/services/omni-autonomous/${pair#*:}"
+  if [[ -e "$target" || -L "$target" ]]; then
+    [[ -f "$target" && ! -L "$target" && "$(stat -c '%U:%G:%a' "$target")" == root:root:644 ]] && cmp -s "$source" "$target" || fail "installed unit or profile mismatch"
+  else
+    install -o root -g root -m 0644 "$source" "$target"
+  fi
+done
+apparmor_parser -r -C "$profile"
+systemctl daemon-reload
+systemctl start omni-bounded-inspect.service
+exec bash "$root/scripts/staging/verify-bounded-executor.sh"
