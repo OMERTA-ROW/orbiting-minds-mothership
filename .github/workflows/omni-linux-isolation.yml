@@ -1034,7 +1034,7 @@ jobs:
       - name: Install plan-4 isolation dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap
+          sudo apt-get install -y --no-install-recommends bubblewrap strace
           if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
             sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
           fi
@@ -1045,7 +1045,8 @@ jobs:
           sudo install -d -m 755 /opt/omni-watchdog-fixture/services/{omni-sandbox,omni-autonomous} /opt/omni-watchdog-fixture/tests/fixtures
           sudo install -m 644 services/omni-sandbox/{cgroup,worker-leases,worker-watchdog,worker-authority,staging-controls,mothership-gate}.mjs /opt/omni-watchdog-fixture/services/omni-sandbox/
           sudo install -m 644 services/omni-autonomous/{executor-plan4,plan4-job-runner,plan4-cgroup-safety,plan4-cgroup-watchdog,plan4-lease,plan4-unreviewed}.mjs /opt/omni-watchdog-fixture/services/omni-autonomous/
-          sudo install -m 644 tests/omni-plan4-executor-linux.test.mjs /opt/omni-watchdog-fixture/tests/
+          sudo install -m 644 services/omni-autonomous/plan4-stub.c /opt/omni-watchdog-fixture/services/omni-autonomous/
+          sudo install -m 644 tests/omni-plan4-{executor,stub}-linux.test.mjs /opt/omni-watchdog-fixture/tests/
           sudo install -m 644 tests/fixtures/omni-worker-watchdog-process.mjs /opt/omni-watchdog-fixture/tests/fixtures/
           sudo systemd-run --quiet --wait --pipe --collect \
             --unit="omni-watchdog-fixture-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
@@ -1057,7 +1058,7 @@ jobs:
               echo 0 > "$root/manager/cgroup.procs"
               echo "+cpu +memory +pids" > "$root/cgroup.subtree_control"
               export OMNI_WORKSPACE_DELEGATED_CGROUP="$root" OMNI_WORKSPACE_WATCHDOG_TEST=1
-              exec node --test --test-concurrency=1 tests/omni-workspace-watchdog-linux.test.mjs /opt/omni-watchdog-fixture/tests/omni-plan4-executor-linux.test.mjs
+              exec node --test --test-concurrency=1 tests/omni-workspace-watchdog-linux.test.mjs /opt/omni-watchdog-fixture/tests/omni-plan4-{executor,stub}-linux.test.mjs
             '
       - name: Test unprivileged plan-4 cgroup termination on this disposable runner
         run: |

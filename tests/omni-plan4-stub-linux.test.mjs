@@ -1,0 +1,105 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import fs from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import test from "node:test";
+import { createJobCgroup } from "../services/omni-sandbox/cgroup.mjs";
+
+const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
+const enabled = process.platform === "linux" && parent && process.getuid() === 0;
+const limits = {
+  cpuQuotaMicros: 50000,
+  cpuPeriodMicros: 100000,
+  memoryBytes: 128 * 1024 * 1024,
+  maxProcesses: 32,
+};
+
+async function waitFor(check, child) {
+  const deadline = Date.now() + 4000;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    if (child.exitCode !== null || child.signalCode !== null)
+      throw new Error(
+        `Stub exited before the expected state: ${child.exitCode ?? child.signalCode}`,
+      );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error("Timed out waiting for the stub.");
+}
+
+test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, async (t) => {
+  const directory = await fs.mkdtemp("/tmp/omni-plan4-stub-");
+  const binary = `${directory}/plan4-stub`;
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  execFileSync("cc", [
+    "-std=c11",
+    "-Wall",
+    "-Wextra",
+    "-Werror",
+    "-O2",
+    fileURLToPath(new URL("../services/omni-autonomous/plan4-stub.c", import.meta.url)),
+    "-o",
+    binary,
+  ]);
+
+  for (const mode of ["EOF", "wrong byte", "go"]) {
+    await t.test(mode, { timeout: 10000 }, async () => {
+      const group = createJobCgroup(parent, randomUUID(), limits);
+      const trace = `${directory}/${randomUUID()}.trace`;
+      const args =
+        mode === "go" ? [group.path] : ["-e", "trace=execve", "-o", trace, binary, group.path];
+      const child = spawn(mode === "go" ? binary : "/usr/bin/strace", args, {
+        stdio: ["ignore", "ignore", "pipe", "pipe"],
+      });
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString();
+      });
+      const exited = new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("exit", (code, signal) => resolve({ code, signal }));
+      });
+      try {
+        let stubPid;
+        await waitFor(async () => {
+          const pids = (await fs.readFile(`${group.path}/cgroup.procs`, "utf8")).trim();
+          if (!/^[0-9]+$/.test(pids)) return false;
+          stubPid = Number(pids);
+          return true;
+        }, child);
+        assert.equal(await fs.readlink(`/proc/${stubPid}/exe`), binary);
+        if (mode === "EOF") child.stdio[3].end();
+        else child.stdio[3].end(mode === "go" ? "G" : "x");
+
+        if (mode === "go") {
+          await waitFor(async () => {
+            const command = await fs.readFile(`/proc/${stubPid}/cmdline`, "utf8");
+            const status = await fs.readFile(`/proc/${stubPid}/status`, "utf8");
+            return (
+              command.startsWith("/usr/bin/bwrap\0") &&
+              /^Uid:\s+65534\s+65534\s+65534\s+65534$/m.test(status) &&
+              /^Gid:\s+65534\s+65534\s+65534\s+65534$/m.test(status) &&
+              /^Groups:\s*$/m.test(status)
+            );
+          }, child);
+          assert.match(
+            await fs.readFile(`${group.path}/cgroup.procs`, "utf8"),
+            new RegExp(`^${stubPid}$`, "m"),
+          );
+        } else {
+          const result = await exited;
+          assert.equal(result.code, 1, stderr);
+          const calls = await fs.readFile(trace, "utf8");
+          assert.match(calls, /execve\(/);
+          assert.doesNotMatch(calls, /execve\("\/usr\/bin\/bwrap"/);
+        }
+      } finally {
+        child.stdio[3].destroy();
+        await group.stop();
+        await exited;
+        group.remove();
+      }
+    });
+  }
+});
