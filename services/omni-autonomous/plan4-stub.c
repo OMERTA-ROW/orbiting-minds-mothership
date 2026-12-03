@@ -13,6 +13,10 @@
 #include <sys/vfs.h>
 #include <unistd.h>
 
+#ifndef OMNI_PLAN4_WORKSPACE_ROOT
+#define OMNI_PLAN4_WORKSPACE_ROOT "/var/lib/omni-plan4/workspaces"
+#endif
+
 static void refuse(const char *reason) {
   fprintf(stderr, "plan4-stub: %s\n", reason);
   exit(EXIT_FAILURE);
@@ -32,6 +36,8 @@ static void read_exact(int fd, void *buffer, size_t length) {
 int main(int argc, char **argv) {
   char path[4096];
   char workspace[4096];
+  char expected[4096];
+  char ancestor[4096];
   char pid[32];
   char signal;
   struct statfs filesystem;
@@ -44,13 +50,31 @@ int main(int argc, char **argv) {
       realpath(argv[1], path) == NULL || strcmp(path, argv[1]) != 0 ||
       strncmp(path, "/sys/fs/cgroup/", sizeof("/sys/fs/cgroup/") - 1) != 0)
     refuse("invalid job cgroup");
+  const char *job = strrchr(path, '/');
+  if (job == NULL || strncmp(job + 1, "job-", 4) != 0 || strlen(job + 5) != 36 ||
+      snprintf(expected, sizeof(expected), "%s/%s", OMNI_PLAN4_WORKSPACE_ROOT, job + 5) >=
+          (int)sizeof(expected))
+    refuse("invalid workspace identity");
   if (realpath(argv[2], workspace) == NULL || strcmp(workspace, argv[2]) != 0 ||
-      strncmp(workspace, "/run/omni-plan4-work-", sizeof("/run/omni-plan4-work-") - 1) != 0 ||
-      strchr(workspace + sizeof("/run/omni-plan4-work-") - 1, '/') != NULL ||
+      strcmp(workspace, expected) != 0 ||
       lstat(workspace, &workspace_stat) != 0 || !S_ISDIR(workspace_stat.st_mode) ||
       workspace_stat.st_uid != 65534 || workspace_stat.st_gid != 65534 ||
       (workspace_stat.st_mode & 0777) != 0700)
     refuse("invalid workspace");
+  if (snprintf(ancestor, sizeof(ancestor), "%s", OMNI_PLAN4_WORKSPACE_ROOT) >=
+      (int)sizeof(ancestor))
+    refuse("invalid workspace root");
+  while (1) {
+    struct stat stat;
+    if (lstat(ancestor, &stat) != 0 || !S_ISDIR(stat.st_mode) || stat.st_uid != 0 ||
+        (stat.st_mode & 0022) != 0)
+      refuse("untrusted workspace ancestor");
+    if (strcmp(ancestor, "/") == 0) break;
+    char *slash = strrchr(ancestor, '/');
+    if (slash == NULL) refuse("invalid workspace root");
+    if (slash == ancestor) slash[1] = '\0';
+    else *slash = '\0';
+  }
   int directory = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (directory < 0 || fstatfs(directory, &filesystem) != 0 ||
       filesystem.f_type != CGROUP2_SUPER_MAGIC)

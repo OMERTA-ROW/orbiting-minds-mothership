@@ -143,6 +143,9 @@ test(
         "-Wextra",
         "-Werror",
         "-O2",
+        ...(source === "plan4-stub.c"
+          ? [`-DOMNI_PLAN4_WORKSPACE_ROOT="${directory}/state/workspaces"`]
+          : []),
         fileURLToPath(new URL(`../services/omni-autonomous/${source}`, import.meta.url)),
         "-o",
         target,

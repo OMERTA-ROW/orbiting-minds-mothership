@@ -29,7 +29,10 @@ async function waitFor(check, child) {
 }
 
 test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, async (t) => {
-  const directory = await fs.mkdtemp("/tmp/omni-plan4-stub-");
+  const directory = await fs.mkdtemp("/run/omni-plan4-stub-");
+  await fs.chmod(directory, 0o755);
+  const workspaces = `${directory}/workspaces`;
+  await fs.mkdir(workspaces, { mode: 0o711 });
   const binary = `${directory}/plan4-stub`;
   t.after(() => fs.rm(directory, { recursive: true, force: true }));
   execFileSync("cc", [
@@ -38,6 +41,7 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
     "-Wextra",
     "-Werror",
     "-O2",
+    `-DOMNI_PLAN4_WORKSPACE_ROOT="${workspaces}"`,
     fileURLToPath(new URL("../services/omni-autonomous/plan4-stub.c", import.meta.url)),
     "-o",
     binary,
@@ -52,8 +56,10 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
     "go",
   ]) {
     await t.test(mode, { timeout: 10000 }, async () => {
-      const group = createJobCgroup(parent, randomUUID(), limits);
-      const workspace = await fs.mkdtemp("/run/omni-plan4-work-");
+      const jobId = randomUUID();
+      const group = createJobCgroup(parent, jobId, limits);
+      const workspace = `${workspaces}/${jobId}`;
+      await fs.mkdir(workspace, { mode: 0o700 });
       await fs.chown(workspace, 65534, 65534);
       await fs.chmod(workspace, 0o700);
       const trace = `${directory}/${randomUUID()}.trace`;
