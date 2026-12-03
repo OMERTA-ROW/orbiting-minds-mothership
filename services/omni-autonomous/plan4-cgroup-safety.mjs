@@ -110,6 +110,8 @@ export async function startRenewingCgroupWatchdog({
     throw error;
   }
   const abort = new AbortController();
+  let validUntil = initialLease.deadlineNs;
+  let expiresAt = initialLease.expiresAt;
   const renewals = (async () => {
     while (!abort.signal.aborted) {
       await sleep(200, undefined, { signal: abort.signal });
@@ -124,7 +126,15 @@ export async function startRenewingCgroupWatchdog({
           }),
         ]);
         if (abort.signal.aborted) break;
+        if (
+          process.hrtime.bigint() >= validUntil ||
+          lease.deadlineNs <= validUntil ||
+          lease.expiresAt <= expiresAt
+        )
+          throw new Error("Lease renewal is late or out of order.");
         watchdog.renew(lease);
+        validUntil = lease.deadlineNs;
+        expiresAt = lease.expiresAt;
       } finally {
         timeout.abort();
       }
@@ -161,6 +171,9 @@ export async function startRenewingCgroupWatchdog({
     done,
     stop() {
       abort.abort();
+    },
+    hasLease() {
+      return !abort.signal.aborted && process.hrtime.bigint() < validUntil;
     },
   };
 }
