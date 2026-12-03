@@ -138,6 +138,24 @@ test("staging entry point refuses an enabled setting", async () => {
   }
 });
 
+test("staging entry point starts through a release-directory symlink", (t) => {
+  const base = mkdtempSync(join(tmpdir(), "omni-entry-test-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const entry = join(process.cwd(), "services/omni-autonomous/staging-inspect.mjs");
+  const current = join(base, "current");
+  symlinkSync(join(process.cwd(), "services"), current);
+
+  for (const path of [entry, join(current, "omni-autonomous/staging-inspect.mjs")]) {
+    const result = spawnSync(process.execPath, [path], {
+      encoding: "utf8",
+      env: { OMNI_AUTONOMOUS_ENABLED: "true" },
+      timeout: 5000,
+    });
+    assert.equal(result.status, 1, result.stderr);
+    assert.match(result.stderr, /Execution must be disabled/);
+  }
+});
+
 test("missing and malformed public keys leave Stop unverifiable", async () => {
   assert.equal(
     await readControlsKey("/unused", async () => {
