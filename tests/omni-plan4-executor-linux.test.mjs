@@ -113,11 +113,22 @@ test(
       },
     });
     const running = executor.runPlan(plan);
-    void running.catch(() => {});
+    let settled;
+    void running.then(
+      (result) => {
+        settled = { result };
+      },
+      (error) => {
+        settled = { error };
+      },
+    );
     try {
       const deadline = Date.now() + 5000;
       let ready = false;
       while (Date.now() < deadline) {
+        if (settled?.error) throw settled.error;
+        if (settled?.result)
+          throw new Error(`Job ended before child started: ${JSON.stringify(settled.result)}`);
         if (workspace) {
           ready = await fs.stat(`${workspace}/child-ready`).then(
             () => true,
