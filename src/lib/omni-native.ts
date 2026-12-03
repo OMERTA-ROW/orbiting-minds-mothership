@@ -68,6 +68,25 @@ export const nativeAuthorizeSearchSchema = z
   .strict();
 export type NativeAuthorizeSearch = z.infer<typeof nativeAuthorizeSearchSchema>;
 
+/** Keep unrelated global search fields out of the strict server-function payload. */
+export function nativeAuthorizeRequestParams(params: NativeAuthorizeSearch): NativeAuthorizeSearch {
+  return nativeAuthorizeSearchSchema.parse({
+    response_type: params.response_type,
+    client_id: params.client_id,
+    redirect_uri: params.redirect_uri,
+    state: params.state,
+    code_challenge: params.code_challenge,
+    code_challenge_method: params.code_challenge_method,
+    label: params.label,
+    platform: params.platform,
+    public_key: params.public_key,
+    timestamp: params.timestamp,
+    nonce: params.nonce,
+    proof: params.proof,
+    rotation_device_id: params.rotation_device_id,
+  });
+}
+
 export type NativeAuthorizationRequest = {
   clientId: typeof NATIVE_CLIENT.id;
   audience: typeof NATIVE_CLIENT.audience;

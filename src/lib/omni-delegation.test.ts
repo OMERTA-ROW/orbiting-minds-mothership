@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DELEGATION_CLIENT,
+  authorizeRequestParams,
   callbackUrl,
   classifyBearer,
   delegationStatusBody,
@@ -92,6 +93,18 @@ function fakeRpc(results: Record<string, unknown>) {
 }
 
 describe("authorize request rules", () => {
+  it("omits global repository fields without weakening authorization validation", () => {
+    const cleaned = authorizeRequestParams({
+      ...AUTH,
+      repoProvider: "forgejo",
+      repoName: "",
+      repoPage: 1,
+    } as Parameters<typeof authorizeRequestParams>[0]);
+    expect(cleaned).toEqual(AUTH);
+    expect("repoProvider" in cleaned).toBe(false);
+    expect(parseAuthorizeRequest(cleaned).ok).toBe(true);
+  });
+
   it("accepts only the exact client and callback, and splits supported scopes", () => {
     const p = parseAuthorizeRequest(AUTH);
     expect(p.ok && p.supported).toEqual(["tasks:write", "safety:emergency-stop"]);

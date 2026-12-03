@@ -154,6 +154,31 @@ describe("OMNI connection approval page", () => {
       }),
     );
   });
+  it("keeps global repository search fields out of owner-check and approval payloads", async () => {
+    const request = { ...SEARCH, scope: `tasks:read ${SEARCH.scope}` };
+    mocks.search = {
+      ...request,
+      repoProvider: "forgejo",
+      repoName: "",
+      repoPage: "1",
+    };
+    mocks.describe.mockResolvedValue({
+      valid: true,
+      owner: true,
+      needsSecondStep: false,
+      mfaBlocker: null,
+      grantable: GRANTABLE,
+    });
+    mocks.approve.mockResolvedValue({ ok: true, redirectTo: `${CB}?code=x&state=y` });
+    render(<Page />);
+    fireEvent.click(await screen.findByRole("checkbox", { name: /Read OMNI web tasks/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Allow/ }));
+    await waitFor(() => expect(mocks.assign).toHaveBeenCalled());
+    expect(mocks.describe).toHaveBeenCalledWith({ data: request });
+    expect(mocks.approve).toHaveBeenCalledWith({
+      data: { request, scopes: ["tasks:read"], confirm: true },
+    });
+  });
   it("an unknown callback is shown as an error and never redirected", async () => {
     mocks.search = { ...SEARCH, redirect_uri: "https://evil.example/cb" };
     render(<Page />);

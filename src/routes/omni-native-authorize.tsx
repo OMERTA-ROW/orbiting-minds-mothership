@@ -10,6 +10,7 @@ import { PERMISSION_INFO } from "@/lib/omni-dock";
 import {
   clearPendingNativeAuthorize,
   nativeAuthorizeSearchSchema,
+  nativeAuthorizeRequestParams,
   nativeCallbackUrl,
   parseNativeAuthorizationRequest,
   readPendingNativeAuthorize,
@@ -92,7 +93,7 @@ function NativeAuthorizePage() {
   useEffect(() => {
     if (search.client_id) {
       clearPendingNativeAuthorize(window.sessionStorage);
-      setParams(search);
+      setParams(nativeAuthorizeRequestParams(search));
     } else setParams(readPendingNativeAuthorize(window.sessionStorage));
   }, [search]);
 

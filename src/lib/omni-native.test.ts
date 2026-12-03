@@ -6,6 +6,7 @@ import {
   NATIVE_CLIENT,
   encodeNativePublicKey,
   nativeAuthorizeSigningString,
+  nativeAuthorizeRequestParams,
   nativeCallbackUrl,
   nativeCodeChallenge,
   parseNativeAuthorizationRequest,
@@ -54,6 +55,19 @@ async function signedRequest() {
 }
 
 describe("native authorization request", () => {
+  it("omits unrelated global repository fields without weakening request validation", async () => {
+    const { request } = await signedRequest();
+    const cleaned = nativeAuthorizeRequestParams({
+      ...request,
+      repoProvider: "forgejo",
+      repoName: "",
+      repoPage: 1,
+    } as NativeAuthorizeSearch);
+    expect(cleaned).toEqual(request);
+    expect("repoProvider" in cleaned).toBe(false);
+    expect((await parseNativeAuthorizationRequest(cleaned, NOW)).ok).toBe(true);
+  });
+
   it("verifies the key-bound loopback request and returns its stable fingerprint", async () => {
     const { request, publicJwk } = await signedRequest();
     const parsed = await parseNativeAuthorizationRequest(request, NOW);

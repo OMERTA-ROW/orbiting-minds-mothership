@@ -13,6 +13,7 @@ import {
   DELEGATION_SCOPE_INFO,
   DELEGATION_TOKEN_SECONDS,
   authorizeParamsSchema,
+  authorizeRequestParams,
   callbackUrl,
   parseAuthorizeRequest,
   savePendingAuthorize,
@@ -75,7 +76,7 @@ function OmniAuthorizePage() {
   useEffect(() => {
     if (search.client_id) {
       clearPendingAuthorize(window.sessionStorage);
-      setParams(search);
+      setParams(authorizeRequestParams(search));
     } else setParams(readPendingAuthorize(window.sessionStorage) ?? {});
   }, [search]);
 

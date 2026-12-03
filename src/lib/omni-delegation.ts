@@ -170,6 +170,19 @@ export const authorizeParamsSchema = z
   .strict();
 export type AuthorizeParams = z.infer<typeof authorizeParamsSchema>;
 
+/** Keep unrelated global search fields out of the strict server-function payload. */
+export function authorizeRequestParams(params: AuthorizeParams): AuthorizeParams {
+  return authorizeParamsSchema.parse({
+    response_type: params.response_type,
+    client_id: params.client_id,
+    redirect_uri: params.redirect_uri,
+    scope: params.scope,
+    state: params.state,
+    code_challenge: params.code_challenge,
+    code_challenge_method: params.code_challenge_method,
+  });
+}
+
 export type ParsedAuthorize =
   | {
       ok: true;
