@@ -64,6 +64,8 @@ int main(int argc, char **argv) {
       "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
       "--", "/usr/bin/sleep", "10", NULL};
   char *const environment[] = {"PATH=/usr/bin:/bin", NULL};
+  if (close_range(3, ~0U, 0) != 0)
+    refuse("descriptor cleanup failed");
   execve(arguments[0], arguments, environment);
   refuse("bubblewrap exec failed");
 }

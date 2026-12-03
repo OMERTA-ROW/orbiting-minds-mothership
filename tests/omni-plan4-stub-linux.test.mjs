@@ -47,10 +47,12 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
     await t.test(mode, { timeout: 10000 }, async () => {
       const group = createJobCgroup(parent, randomUUID(), limits);
       const trace = `${directory}/${randomUUID()}.trace`;
+      const marker = `${directory}/${randomUUID()}.fd`;
+      const inherited = await fs.open(marker, "w+");
       const args =
         mode === "go" ? [group.path] : ["-e", "trace=execve", "-o", trace, binary, group.path];
       const child = spawn(mode === "go" ? binary : "/usr/bin/strace", args, {
-        stdio: ["ignore", "ignore", "pipe", "pipe"],
+        stdio: ["ignore", "ignore", "pipe", "pipe", inherited.fd],
       });
       let stderr = "";
       child.stderr.on("data", (chunk) => {
@@ -69,6 +71,7 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
           return true;
         }, child);
         assert.equal(await fs.readlink(`/proc/${stubPid}/exe`), binary);
+        assert.equal(await fs.readlink(`/proc/${stubPid}/fd/4`), marker);
         if (mode === "EOF") child.stdio[3].end();
         else child.stdio[3].end(mode === "go" ? "G" : "x");
 
@@ -87,6 +90,25 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
             await fs.readFile(`${group.path}/cgroup.procs`, "utf8"),
             new RegExp(`^${stubPid}$`, "m"),
           );
+          let jobPid;
+          await waitFor(async () => {
+            const pids = (await fs.readFile(`${group.path}/cgroup.procs`, "utf8"))
+              .trim()
+              .split("\n");
+            for (const pid of pids) {
+              const command = await fs.readFile(`/proc/${pid}/cmdline`, "utf8");
+              if (command.startsWith("/usr/bin/sleep\0")) {
+                jobPid = pid;
+                return true;
+              }
+            }
+            return false;
+          }, child);
+          const descriptors = await fs.readdir(`/proc/${jobPid}/fd`);
+          const targets = await Promise.all(
+            descriptors.map((fd) => fs.readlink(`/proc/${jobPid}/fd/${fd}`)),
+          );
+          assert.ok(!targets.includes(marker), "job inherited an unrelated file descriptor");
         } else {
           const result = await exited;
           assert.equal(result.code, 1, stderr);
@@ -99,6 +121,7 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
         await group.stop();
         await exited;
         group.remove();
+        await inherited.close();
       }
     });
   }
