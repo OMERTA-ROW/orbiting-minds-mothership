@@ -28,6 +28,37 @@ const gateScripts = [
   "scripts/omni-sandbox/verify-step2-staging.sh",
 ];
 
+test("worker session and smoke audits pin both DNS configuration paths", () => {
+  const workersJob = workflow.slice(
+    workflow.indexOf("  workspace-host-workers:"),
+    workflow.indexOf("  workspace-step2-gate:"),
+  );
+  const patterns = [...workersJob.matchAll(/grep -vE '([^']+)' \\/g)].map((match) => match[1]);
+  assert.equal(patterns.length, 2);
+  const event = (name) =>
+    `apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="${name}" pid=4207 comm="node" requested_mask="r" denied_mask="r"`;
+  for (const pattern of patterns) {
+    const matches = (line) =>
+      execFileSync("grep", ["-E", "-c", pattern], { input: `${line}\n`, encoding: "utf8" }).trim();
+    for (const name of [
+      "/etc/machine-id",
+      "/etc/resolv.conf",
+      "/run/systemd/resolve/stub-resolv.conf",
+      "/opt/hostedtoolcache/node/22.23.5/x64/bin/node",
+    ])
+      assert.equal(matches(event(name)), "1", name);
+    for (const line of [
+      event("/etc/shadow"),
+      event("/etc/resolvXconf"),
+      event("/etc/resolv.conf").replace('requested_mask="r"', 'requested_mask="rw"'),
+      event("/etc/resolv.conf").replace('profile="omni-workspace-host"', 'profile="other"'),
+      event("/etc/resolv.conf").replace('comm="node"', 'comm="bwrap"'),
+      event("/etc/resolv.conf").replace('apparmor="DENIED"', 'apparmor="ALLOWED"'),
+    ])
+      assert.throws(() => matches(line), line);
+  }
+});
+
 test("Gate scripts are executable in git and stay executable in a staged release", () => {
   const indexEntries = execFileSync("git", ["ls-files", "--stage", "--", ...gateScripts], {
     encoding: "utf8",
@@ -71,6 +102,34 @@ test("staging worker uses the pinned release and credential file", () => {
   assert.doesNotMatch(unit, /^Environment=OMNI_SANDBOX_HMAC_SECRET_FILE=/m);
   assert.match(workflow, /OMNI_WORKSPACE_RELEASE_SHA=/);
   assert.doesNotMatch(workflow, /worker-ci1\.env[^\n]*OMNI_SANDBOX_HMAC_SECRET/);
+});
+
+test("CI session and smoke audits allow only pinned host read denials", () => {
+  const event =
+    'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="/etc/resolv.conf" pid=4207 comm="node" requested_mask="r" denied_mask="r"';
+  for (const phase of ["session", "smoke"]) {
+    const pattern = workflow.match(
+      new RegExp(`unexpected_${phase}_events="\\$\\(\\s*grep -vE '([^']+)'`),
+    )?.[1];
+    assert.ok(pattern, `${phase} audit filter exists`);
+    const allowed = new RegExp(pattern);
+    for (const name of [
+      "/etc/resolv.conf",
+      "/run/systemd/resolve/stub-resolv.conf",
+      "/etc/machine-id",
+      "/opt/hostedtoolcache/node/22.23.5/x64/bin/node",
+    ])
+      assert.match(event.replace("/etc/resolv.conf", name), allowed);
+    for (const unexpected of [
+      event.replace("/etc/resolv.conf", "/etc/shadow"),
+      event.replace("DENIED", "ALLOWED"),
+      event.replace('operation="open"', 'operation="file_perm"'),
+      event.replace('profile="omni-workspace-host"', 'profile="omni-workspace-bubblewrap"'),
+      event.replace('comm="node"', 'comm="bwrap"'),
+      event.replace('requested_mask="r"', 'requested_mask="rw"'),
+    ])
+      assert.doesNotMatch(unexpected, allowed);
+  }
 });
 
 test("worker resources leave room for Forgejo and prohibit worker swap", () => {

@@ -554,7 +554,7 @@ jobs:
               grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
           )"
           unexpected_session_events="$(
-            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
+            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/etc/resolv\.conf|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
               <<<"$session_events" | grep . || true
           )"
           if [ -n "$unexpected_session_events" ]; then
@@ -623,7 +623,7 @@ jobs:
           done
           # The worker test passes above must log 0 events. The quarantined host-service smoke
           # phase has exactly three known, pre-existing read denials (health evidence's
-          # /etc/machine-id, provider-check DNS config, and the CI-only node toolcache path);
+          # /etc/machine-id, DNS config (at either resolved path), and the CI-only node toolcache path);
           # anything else fails.
           smoke_events="$(
             sudo journalctl -k --after-cursor="$SMOKE_AUDIT_CURSOR" --no-pager |
@@ -631,7 +631,7 @@ jobs:
               grep -E 'profile="[^"]*(omni-workspace|unprivileged_userns)|comm="(bwrap|node)"' || true
           )"
           unexpected_smoke_events="$(
-            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
+            grep -vE 'apparmor="DENIED" operation="open" class="file" profile="omni-workspace-host" name="(/etc/machine-id|/etc/resolv\.conf|/run/systemd/resolve/stub-resolv\.conf|/opt/hostedtoolcache/node/[0-9.]+/x64/bin/node)" pid=[0-9]+ comm="node" requested_mask="r" denied_mask="r"' \
               <<<"$smoke_events" | grep . || true
           )"
           printf 'smoke-phase known host-service read denials: %s\n' "$(grep -c . <<<"$smoke_events" || true)"
