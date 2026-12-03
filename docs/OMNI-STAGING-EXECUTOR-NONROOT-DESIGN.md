@@ -92,6 +92,29 @@ This is not a verified complete capability set or a service recommendation;
 a non-root network frontend and separately confined launcher remain the
 proposed boundary.
 
+## Owner-selected staging backstop
+
+For staging only, the owner selected a systemd watchdog as a best-effort
+backstop rather than the stronger independent supervision required for
+production. The proposed unit uses `Type=notify`, `WatchdogSec=1s`,
+`NotifyAccess=all`, `KillMode=control-group`, `Delegate=yes`,
+`TimeoutStopSec=1s`, and `SendSIGKILL=yes`. An idle watchdog heartbeat may
+report liveness without a lease; while a job runs, it must only report
+liveness while its signed job lease remains valid.
+
+This is not a hard lease deadline when both the watchdog dies and the executor
+stalls. From the last successful lease, the job may continue for approximately
+the remaining lease time plus the systemd watchdog interval and termination
+time. Scheduling and kernel delays can exceed that estimate; systemd's
+watchdog signal and stop sequence must also be verified on the target version.
+An idle heartbeat must not mask executor stalls, and a job must not be able to
+send service notifications. Neither property has been established here.
+
+The unit, heartbeat implementation, real plan-4 launcher and systemd failure
+tests are not implemented. Do not deploy or enable the prototype. Production
+requires stronger independent supervision before plan-4 can be enabled; the
+staging backstop is not production evidence.
+
 ## Required evidence
 
 Use synthetic credentials and disposable Linux hosts to verify peer isolation,
