@@ -28,7 +28,12 @@ async function inspect(publicRoute) {
       "X-Executor-Signature": mac(`omni.autonomous/v1\n${path}\n${timestamp}\n${nonce}\n${body}`),
     },
     ...(publicRoute
-      ? { lookup: (_host, _options, callback) => callback(null, "64.177.60.245", 4) }
+      ? {
+          lookup: (_host, options, callback) =>
+            options.all
+              ? callback(null, [{ address: "64.177.60.245", family: 4 }])
+              : callback(null, "64.177.60.245", 4),
+        }
       : {}),
   };
   const result = await new Promise((resolve, reject) => {

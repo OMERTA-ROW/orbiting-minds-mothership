@@ -15,6 +15,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import { createExecutor, PATH, RELEASE } from "../services/omni-autonomous/executor.mjs";
 import {
   inspectOnlyHandler,
@@ -26,6 +27,29 @@ import {
   createStagingControls,
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
+
+test("public inspect lookup supports both Node DNS callback forms", () => {
+  const verifier = readFileSync("services/omni-autonomous/verify-staging-inspect.mjs", "utf8");
+  const match = verifier.match(/\?\s*\{\s*(lookup: [\s\S]*?)\s*\}\s*:\s*\{\}\)/);
+  assert.ok(match, "missing public lookup");
+  const { lookup } = runInNewContext(`({${match[1]}})`);
+  let callbacks = 0;
+  lookup("omnistaging.run.place", { all: true }, (err, addresses) => {
+    callbacks++;
+    assert.equal(err, null);
+    assert.deepEqual(
+      Array.from(addresses, ({ address, family }) => ({ address, family })),
+      [{ address: "64.177.60.245", family: 4 }],
+    );
+  });
+  lookup("omnistaging.run.place", { all: false }, (err, address, family) => {
+    callbacks++;
+    assert.equal(err, null);
+    assert.equal(address, "64.177.60.245");
+    assert.equal(family, 4);
+  });
+  assert.equal(callbacks, 2);
+});
 
 test("release directories are traversable under umask 077 and unsafe parents are refused", (t) => {
   const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");
