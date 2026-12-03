@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { monitorSafety, SafetyTerminationError } from "./plan4-unreviewed.mjs";
@@ -6,6 +6,7 @@ import { monitorSafety, SafetyTerminationError } from "./plan4-unreviewed.mjs";
 const LEASE_MS = 1000;
 const SAFETY_MS = 25;
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const verifiedLeases = new WeakMap();
 
 export function verifyJobLease({
   status,
@@ -70,6 +71,33 @@ export function verifyJobLease({
   return { deadlineNs, expiresAt: expiry };
 }
 
+// The transport receives the nonce to send; response fields cannot replace it.
+export async function requestVerifiedJobLease({ requestPermission, identity }) {
+  const nonce = randomBytes(16).toString("hex");
+  const requestStartedNs = process.hrtime.bigint();
+  const response = await requestPermission(nonce);
+  const lease = Object.freeze(
+    verifyJobLease({
+      status: response?.status,
+      body: response?.body,
+      proof: response?.proof,
+      nonce,
+      secret: identity.secret,
+      jobId: identity.jobId,
+      projectId: identity.projectId,
+      planSha256: identity.planSha256,
+      requestStartedNs,
+    }),
+  );
+  verifiedLeases.set(lease, {
+    secret: identity.secret,
+    jobId: identity.jobId,
+    projectId: identity.projectId,
+    planSha256: identity.planSha256,
+  });
+  return lease;
+}
+
 // Prototype only: callers must start containment before relying on this helper.
 export function startLeaseWatchdog(processGroupId, lease) {
   if (
@@ -118,7 +146,7 @@ export function startLeaseWatchdog(processGroupId, lease) {
 export async function monitorLeasedSafety({
   controls,
   requestPermission,
-  initialEvidence,
+  initialLease,
   identity,
   processGroupId,
   signal,
@@ -129,15 +157,22 @@ export async function monitorLeasedSafety({
   let monitoring;
   let terminationRequested = false;
   try {
-    const lease = verifyJobLease({ ...initialEvidence, ...identity });
-    watchdog = startLeaseWatchdog(processGroupId, lease);
+    const binding = verifiedLeases.get(initialLease);
+    if (
+      !binding ||
+      binding.secret !== identity.secret ||
+      binding.jobId !== identity.jobId ||
+      binding.projectId !== identity.projectId ||
+      binding.planSha256 !== identity.planSha256
+    )
+      throw new Error("Initial lease was not verified for this job.");
+    watchdog = startLeaseWatchdog(processGroupId, initialLease);
     monitoring = monitorSafety({
       controls,
       processGroupId,
       signal: combined,
       pollPermission: async () => {
-        const evidence = await requestPermission();
-        const next = verifyJobLease({ ...evidence, ...identity });
+        const next = await requestVerifiedJobLease({ requestPermission, identity });
         watchdog.renew(next);
         return true;
       },

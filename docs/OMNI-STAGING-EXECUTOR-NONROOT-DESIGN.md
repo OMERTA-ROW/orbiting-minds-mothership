@@ -57,13 +57,17 @@ processes, not staging jobs.
 The separate `plan4-lease.mjs` prototype verifies the proposed signed,
 job-bound lease evidence and sends conservative monotonic deadlines to a
 separate local watchdog process. It tests expiry, failed renewal and parent
-channel closure with disposable process groups. Timer scheduling is not a
-hard real-time guarantee, and SIGKILL of a process group does not prove
-termination of escaped descendants.
+channel closure with disposable process groups. The prototype generates each
+request nonce locally and verifies replies against that nonce, not a nonce
+supplied by the reply. Its monitor refuses an initial lease not verified by
+that request helper for the same job. Timer scheduling is not a hard real-time
+guarantee, and SIGKILL of a process group does not prove termination of
+escaped descendants.
 
 Neither prototype is wired to an HTTP service, real permission client,
 launcher, or installer. `runPlan` still refuses all execution. The Jackboy
-contract is proposed in draft PR #127; it is not deployed or assumed present.
+contract was merged in PR #127, but deployment of its migration is not
+verified and must not be assumed.
 Do not install or enable these prototypes. Production-grade independent cgroup
 supervision, watchdog startup/failure handling, restart quarantine, and
 end-to-end integration remain required before review or deployment.

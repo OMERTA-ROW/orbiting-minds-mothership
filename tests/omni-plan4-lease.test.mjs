@@ -5,6 +5,7 @@ import { once } from "node:events";
 import test from "node:test";
 import {
   monitorLeasedSafety,
+  requestVerifiedJobLease,
   startLeaseWatchdog,
   verifyJobLease,
 } from "../services/omni-autonomous/plan4-lease.mjs";
@@ -21,11 +22,11 @@ const identity = {
   secret: "s".repeat(32),
 };
 const nonce = "b".repeat(32);
-function evidence(leaseChange = {}, stateChange = {}) {
+function evidence(leaseChange = {}, stateChange = {}, requestNonce = nonce) {
   const now = Date.now();
   const body = JSON.stringify({
     contract: "omni.link/v2",
-    requestNonce: nonce,
+    requestNonce,
     state: {
       allowed: true,
       emergencyStop: false,
@@ -45,9 +46,9 @@ function evidence(leaseChange = {}, stateChange = {}) {
   return {
     status: 200,
     body,
-    nonce,
+    nonce: requestNonce,
     proof: createHmac("sha256", identity.secret)
-      .update(`omni.link/v2\nresponse\n${nonce}\n200\n${body}`)
+      .update(`omni.link/v2\nresponse\n${requestNonce}\n200\n${body}`)
       .digest("hex"),
     requestStartedNs: process.hrtime.bigint(),
   };
@@ -103,6 +104,46 @@ test("signed job-bound proof rejects missing, forged, expired, reused and late e
     { ...valid, requestStartedNs: process.hrtime.bigint() - 1_100_000_000n },
   ])
     assert.throws(() => verifyJobLease({ ...invalid, ...identity }));
+});
+
+test("a signed reply cannot be replayed using its own nonce", async () => {
+  let previous;
+  const first = await requestVerifiedJobLease({
+    identity,
+    requestPermission: async (sentNonce) => {
+      previous = evidence({}, {}, sentNonce);
+      return previous;
+    },
+  });
+  assert.ok(first.deadlineNs > process.hrtime.bigint());
+  await assert.rejects(
+    requestVerifiedJobLease({
+      identity,
+      requestPermission: async (sentNonce) => {
+        assert.notEqual(sentNonce, previous.nonce);
+        return previous;
+      },
+    }),
+    /Permission proof is invalid/,
+  );
+});
+
+test("monitor refuses an unverified initial lease and kills the group", async (t) => {
+  const { child, exited } = fixture(t);
+  await assert.rejects(
+    monitorLeasedSafety({
+      controls: controls(),
+      requestPermission: async () => evidence(),
+      initialLease: {
+        deadlineNs: process.hrtime.bigint() + 500_000_000n,
+        expiresAt: Date.now() + 500,
+      },
+      identity,
+      processGroupId: child.pid,
+    }),
+    /termination requested/,
+  );
+  assert.equal((await exited)[1], "SIGKILL");
 });
 
 test("independent deadline watchdog kills a synthetic group at expiry", async (t) => {
@@ -164,26 +205,34 @@ for (const [name, stop, permission] of [
 ]) {
   test(`${name} kills the monitored group`, async (t) => {
     const { child, exited } = fixture(t);
-    const initialEvidence =
-      name === "slow permission"
-        ? evidence({ expiresAt: new Date(Date.now() + 250).toISOString() })
-        : evidence();
+    let initialEvidence;
+    const initialLease = await requestVerifiedJobLease({
+      identity,
+      requestPermission: async (sentNonce) => {
+        initialEvidence =
+          name === "slow permission"
+            ? evidence({ expiresAt: new Date(Date.now() + 250).toISOString() }, {}, sentNonce)
+            : evidence({}, {}, sentNonce);
+        return initialEvidence;
+      },
+    });
     const requestPermission =
       permission ??
-      (() =>
+      ((sentNonce) =>
         Promise.resolve(
           evidence(
             {},
             {
               jobLease: JSON.parse(initialEvidence.body).state.jobLease,
             },
+            sentNonce,
           ),
         ));
     await assert.rejects(
       monitorLeasedSafety({
         controls: stop,
         requestPermission,
-        initialEvidence,
+        initialLease,
         identity,
         processGroupId: child.pid,
       }),
