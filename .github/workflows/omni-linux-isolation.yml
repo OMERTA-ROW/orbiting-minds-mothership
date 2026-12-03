@@ -1159,7 +1159,7 @@ jobs:
       - name: Verify the inspect-only staging boundary
         run: node --test tests/omni-staging-inspect.test.mjs
       - name: Verify the unreviewed safety prototype refuses execution
-        run: node --test tests/omni-plan4-unreviewed.test.mjs
+        run: node --test tests/omni-plan4-unreviewed.test.mjs tests/omni-plan4-lease.test.mjs
       - name: Install the worker's declared Linux isolation dependencies
         run: |
           sudo apt-get update -qq

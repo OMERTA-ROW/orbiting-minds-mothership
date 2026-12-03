@@ -54,14 +54,26 @@ a supplied process group on Stop, an unverifiable Stop, failed or missed
 permission, or monitoring cancellation. The tests use disposable local
 processes, not staging jobs.
 
-This is not wired to an HTTP service, the real permission client, a launcher,
-or the installer. It cannot enforce the unknown job lease deadline and is not
-an independent watchdog: a stalled or dead monitoring process cannot kill
-anything. A process group is also not a secure containment boundary for
-escaped descendants, and a successful signal does not prove cleanup.
-Do not install or enable it. Independent cgroup supervision, startup and
-restart quarantine, signed job-bound expiry, and end-to-end integration remain
-required before review or deployment.
+The separate `plan4-lease.mjs` prototype verifies the proposed signed,
+job-bound lease evidence and sends conservative monotonic deadlines to a
+separate local watchdog process. It tests expiry, failed renewal and parent
+channel closure with disposable process groups. Timer scheduling is not a
+hard real-time guarantee, and SIGKILL of a process group does not prove
+termination of escaped descendants.
+
+Neither prototype is wired to an HTTP service, real permission client,
+launcher, or installer. `runPlan` still refuses all execution. The Jackboy
+contract is proposed in draft PR #127; it is not deployed or assumed present.
+Do not install or enable these prototypes. Production-grade independent cgroup
+supervision, watchdog startup/failure handling, restart quarantine, and
+end-to-end integration remain required before review or deployment.
+
+The existing plan-3 launcher changes workspace ownership and spawns the job as
+UID/GID 65534. A root-based replacement would need at least `CAP_CHOWN`,
+`CAP_SETUID`, `CAP_SETGID` and, to signal a different-UID job, `CAP_KILL`.
+This is not a verified complete capability set or a service recommendation;
+a non-root network frontend and separately confined launcher remain the
+proposed boundary.
 
 ## Required evidence
 

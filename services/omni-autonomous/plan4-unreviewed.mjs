@@ -5,6 +5,8 @@ export const RELEASE = "omni-bounded-plan-4-unreviewed";
 export const POLL_TIMEOUT_MS = 500;
 const POLL_INTERVAL_MS = 200;
 
+export class SafetyTerminationError extends Error {}
+
 export async function runPlan() {
   throw new Error("Execution is unavailable in the unreviewed plan-4 prototype.");
 }
@@ -64,7 +66,9 @@ export async function monitorSafety({ controls, pollPermission, processGroupId, 
       if (error.code !== "ESRCH")
         throw new Error("Safety monitoring failed; process-group termination failed.");
     }
-    throw new Error("Safety monitoring failed; process-group termination requested.");
+    throw new SafetyTerminationError(
+      "Safety monitoring failed; process-group termination requested.",
+    );
   } finally {
     controller.abort();
   }
