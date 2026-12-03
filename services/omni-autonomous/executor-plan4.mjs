@@ -215,6 +215,12 @@ async function newWorkspace(prefix) {
   return directory;
 }
 
+class JobRunnerExitedError extends Error {
+  constructor() {
+    super("Job runner exited.");
+  }
+}
+
 function startJobRunner(group) {
   const child = spawn(
     process.execPath,
@@ -238,7 +244,7 @@ function startJobRunner(group) {
   };
   const closed = new Promise((resolve) => child.once("close", resolve));
   child.once("error", fail);
-  child.once("exit", () => fail(new Error("Job runner exited.")));
+  child.once("exit", () => fail(new JobRunnerExitedError()));
   child.stdin.on("error", fail);
   createInterface({ input: child.stdout }).on("line", (line) => {
     try {
@@ -402,6 +408,7 @@ export function createExecutor(
             ? "completed"
             : "failed";
       } catch (error) {
+        if (error instanceof JobRunnerExitedError) abort.abort();
         if (abort.signal.aborted) outcome = "cancelled";
         else throw error;
       } finally {
