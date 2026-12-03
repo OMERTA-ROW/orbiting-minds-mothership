@@ -188,6 +188,13 @@ export function createLauncherWatchdog({
       }
       return {
         done,
+        cancel: () => terminate(job, "connection closed"),
+        assertReady: () => {
+          if (job.stopping || !live(job)) {
+            void terminate(job, "authority expired");
+            throw new Error("Job authority expired.");
+          }
+        },
         renew: (evidence, nonce) => apply(() => acceptLease(evidence, nonce), "invalid lease"),
         observeStop: (evidence) => apply(() => acceptStop(evidence), "invalid Stop"),
       };

@@ -1,0 +1,264 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import fs from "node:fs/promises";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { createLauncherServer } from "../services/omni-autonomous/plan4-launcher.mjs";
+import {
+  CONTROLS_CONTRACT,
+  signControlsSnapshot,
+} from "../services/omni-sandbox/staging-controls.mjs";
+
+const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
+const enabled = process.platform === "linux" && parent && process.getuid() === 0;
+const limits = {
+  cpuQuotaMicros: 50000,
+  cpuPeriodMicros: 100000,
+  memoryBytes: 128 * 1024 * 1024,
+  maxProcesses: 32,
+};
+const secret = "s".repeat(32);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function until(check) {
+  const deadline = Date.now() + 3000;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await wait(10);
+  }
+  throw new Error("Timed out.");
+}
+
+function request(keys) {
+  const jobId = randomUUID();
+  const projectId = randomUUID();
+  const planBytes = Buffer.from(
+    JSON.stringify({
+      jobId,
+      projectId,
+      expiresAt: new Date(Date.now() + 30000).toISOString(),
+      release: "omni-bounded-plan-4-unreviewed",
+      commands: [{ argv: ["/usr/bin/true"], timeoutMs: 1000 }],
+    }),
+  );
+  const nonce = randomBytes(16).toString("hex");
+  const now = Date.now();
+  const body = JSON.stringify({
+    contract: "omni.link/v2",
+    requestNonce: nonce,
+    state: {
+      allowed: true,
+      emergencyStop: false,
+      killSwitch: false,
+      projectId,
+      jobLease: {
+        jobId,
+        projectId,
+        planSha256: createHash("sha256").update(planBytes).digest("hex"),
+        checkedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + 950).toISOString(),
+      },
+    },
+  });
+  const stopEvidence = signControlsSnapshot(keys.privateKey, {
+    contract: CONTROLS_CONTRACT,
+    sequence: 1,
+    issuedAt: now,
+    expiresAt: now + 2000,
+    emergencyStop: { engaged: false, revision: 1 },
+    spend: { day: "2026-01-01", dayUsd: 0, totalUsd: 0 },
+    repoAllowlist: [],
+    approvals: [],
+    leases: [],
+  });
+  return {
+    jobId,
+    message: {
+      type: "start",
+      planBytes: planBytes.toString("base64"),
+      nonce,
+      stopEvidence,
+      leaseEvidence: {
+        status: 200,
+        body,
+        proof: createHmac("sha256", secret)
+          .update(`omni.link/v2\nresponse\n${nonce}\n200\n${body}`)
+          .digest("hex"),
+      },
+    },
+  };
+}
+
+function client(socketPath, uid) {
+  const code = `const net=require("node:net"); const s=net.connect(process.argv[1]);
+    process.stdin.pipe(s); s.pipe(process.stdout);
+    s.on("error",()=>process.exit(2)); s.on("close",()=>process.exit(0));`;
+  const child = spawn(process.execPath, ["-e", code, socketPath], {
+    uid,
+    gid: 65534,
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { PATH: "/usr/bin:/bin" },
+  });
+  child.stdin.on("error", () => {});
+  let output = "";
+  child.stdout.on("data", (chunk) => {
+    output += chunk.toString();
+  });
+  const exited = once(child, "exit");
+  return {
+    child,
+    exited,
+    output: () => output,
+    send(value) {
+      child.stdin.write(`${typeof value === "string" ? value : JSON.stringify(value)}\n`);
+    },
+    async response() {
+      await until(() => output.includes("\n"));
+      const end = output.indexOf("\n");
+      const line = output.slice(0, end);
+      output = output.slice(end + 1);
+      return JSON.parse(line);
+    },
+  };
+}
+
+test(
+  "launcher socket enforces credentials, schema and cgroup lifecycle",
+  { skip: !enabled, timeout: 30000 },
+  async (t) => {
+    const directory = await fs.mkdtemp("/opt/omni-watchdog-fixture/launcher-");
+    await fs.chmod(directory, 0o755);
+    const stub = `${directory}/stub`;
+    const peer = `${directory}/peercred`;
+    for (const [source, target] of [
+      ["plan4-stub.c", stub],
+      ["plan4-peercred.c", peer],
+    ]) {
+      execFileSync("cc", [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-O2",
+        fileURLToPath(new URL(`../services/omni-autonomous/${source}`, import.meta.url)),
+        "-o",
+        target,
+      ]);
+    }
+    const keys = generateKeyPairSync("ed25519");
+    const server = await createLauncherServer({
+      directory: `${directory}/socket`,
+      executorUid: 65534,
+      executorGid: 65534,
+      parent,
+      permissionSecret: secret,
+      relayPublicKey: keys.publicKey,
+      maxStopAgeMs: 1500,
+      stubPath: stub,
+      peercredPath: peer,
+      limits,
+      notify: () => {},
+    });
+    t.after(async () => {
+      await server.close();
+      await fs.rm(directory, { recursive: true, force: true });
+    });
+    const dirStat = await fs.stat(`${directory}/socket`);
+    const socketStat = await fs.stat(server.socketPath);
+    assert.equal(dirStat.uid, 0);
+    assert.equal(dirStat.gid, 65534);
+    assert.equal(dirStat.mode & 0o777, 0o750);
+    assert.equal(socketStat.mode & 0o777, 0o660);
+    assert.equal(socketStat.gid, 65534);
+
+    await t.test("wrong UID rejected", async () => {
+      const c = client(server.socketPath, 65533);
+      c.send({ type: "status" });
+      await c.exited;
+      assert.ok([0, 2].includes(c.child.exitCode));
+      assert.equal(c.output(), "");
+    });
+    await t.test("unknown field rejected", async () => {
+      const c = client(server.socketPath, 65534);
+      c.send({ type: "status", extra: true });
+      assert.equal((await c.response()).ok, false);
+      await c.exited;
+    });
+    await t.test("oversized message rejected", async () => {
+      const c = client(server.socketPath, 65534);
+      c.send("x".repeat(65537));
+      await c.exited;
+      assert.ok([0, 2].includes(c.child.exitCode));
+      assert.equal(c.output(), "");
+    });
+    await t.test("forged lease refused before creating a cgroup", async () => {
+      const c = client(server.socketPath, 65534);
+      const { message, jobId } = request(keys);
+      message.leaseEvidence.proof = "0".repeat(64);
+      c.send(message);
+      assert.equal((await c.response()).ok, false);
+      await c.exited;
+      await assert.rejects(fs.stat(`${parent}/job-${jobId}`), { code: "ENOENT" });
+    });
+    await t.test("valid start drops privilege and disconnect kills cgroup", async () => {
+      const c = client(server.socketPath, 65534);
+      const { message, jobId } = request(keys);
+      const group = `${parent}/job-${jobId}`;
+      c.send(message);
+      assert.deepEqual(await c.response(), { ok: true, status: "running", placeholder: true });
+      let pid;
+      await until(async () => {
+        const pids = (await fs.readFile(`${group}/cgroup.procs`, "utf8")).trim().split("\n");
+        for (const value of pids) {
+          const command = await fs.readFile(`/proc/${value}/cmdline`, "utf8");
+          if (command.startsWith("/usr/bin/sleep\0")) {
+            pid = value;
+            return true;
+          }
+        }
+        return false;
+      });
+      const status = await fs.readFile(`/proc/${pid}/status`, "utf8");
+      assert.match(status, /^Uid:\s+65534\s+65534\s+65534\s+65534$/m);
+      assert.match(status, /^Gid:\s+65534\s+65534\s+65534\s+65534$/m);
+      c.send({ type: "status" });
+      assert.equal((await c.response()).status, "running");
+      const now = Date.now();
+      const freshNonce = randomBytes(16).toString("hex");
+      const renewal = JSON.parse(message.leaseEvidence.body);
+      renewal.requestNonce = freshNonce;
+      renewal.state.jobLease.checkedAt = new Date(now).toISOString();
+      renewal.state.jobLease.expiresAt = new Date(now + 1000).toISOString();
+      const body = JSON.stringify(renewal);
+      const proof = createHmac("sha256", secret)
+        .update(`omni.link/v2\nresponse\n${freshNonce}\n200\n${body}`)
+        .digest("hex");
+      c.send({ type: "renew", nonce: freshNonce, leaseEvidence: { status: 200, body, proof } });
+      assert.equal((await c.response()).ok, true);
+      c.send({ type: "stop-evidence", stopEvidence: message.stopEvidence });
+      assert.equal((await c.response()).ok, true);
+      c.child.kill("SIGKILL");
+      await c.exited;
+      await until(async () => {
+        try {
+          await fs.stat(group);
+          return false;
+        } catch (error) {
+          if (error.code === "ENOENT") return true;
+          throw error;
+        }
+      });
+      await until(async () => {
+        try {
+          await fs.stat(`/proc/${pid}`);
+          return false;
+        } catch (error) {
+          if (error.code === "ENOENT") return true;
+          throw error;
+        }
+      });
+    });
+  },
+);
