@@ -1,9 +1,15 @@
+import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { createExecutor, PATH, RELEASE } from "./executor.mjs";
+import {
+  controlsPublicKey,
+  createStagingControls,
+  loopbackSnapshotSource,
+} from "../omni-sandbox/staging-controls.mjs";
 
-export function inspectOnlyHandler(executor) {
+export function inspectOnlyHandler(executor, { controlSecret, stopState }) {
   return async (req, res) => {
     try {
       if (req.method !== "POST" || req.url !== PATH) {
@@ -33,12 +39,39 @@ export function inspectOnlyHandler(executor) {
           body,
         }),
       );
-      res.writeHead(response.status, Object.fromEntries(response.headers));
-      res.end(await response.text());
+      const responseBody = await response.text();
+      const headers = Object.fromEntries(response.headers);
+      if (response.status === 200) {
+        let state = "unverifiable";
+        try {
+          const current = stopState();
+          if (current === "engaged" || current === "released") state = current;
+        } catch {
+          // A failed Stop observation remains unverifiable.
+        }
+        const nonce = req.headers["x-executor-nonce"];
+        headers["x-executor-stop-state"] = state;
+        headers["x-executor-stop-proof"] = createHmac("sha256", controlSecret)
+          .update(`omni.autonomous/v1\nstop-state\n${nonce}\n200\n${state}\n${responseBody}`)
+          .digest("hex");
+      }
+      res.writeHead(response.status, headers);
+      res.end(responseBody);
     } catch {
       res.writeHead(400).end();
     }
   };
+}
+
+export async function readControlsKey(directory, read = readFile) {
+  try {
+    const raw = (await read(`${directory}/controls-public-key`, "utf8")).trim();
+    if (!/^[A-Za-z0-9+/]{43}=$/.test(raw) || Buffer.from(raw, "base64").toString("base64") !== raw)
+      return null;
+    return controlsPublicKey(raw);
+  } catch {
+    return null;
+  }
 }
 
 export async function startInspectOnly() {
@@ -50,13 +83,25 @@ export async function startInspectOnly() {
     await readFile(`${process.env.CREDENTIALS_DIRECTORY}/control-secret`, "utf8")
   ).replace(/\r?\n$/, "");
   if (controlSecret.length < 32) throw new Error("Invalid control credential");
+  const publicKey = await readControlsKey(process.env.CREDENTIALS_DIRECTORY);
+  if (!publicKey) {
+    console.error("Stop verification key unavailable; state is unverifiable.");
+  }
+  const controls = createStagingControls({
+    publicKey,
+    fetchSnapshot: publicKey ? loopbackSnapshotSource("http://127.0.0.1:18890/controls") : null,
+  });
+  void controls.start();
   const executor = createExecutor({ enabled: false, controlSecret });
-  const server = createServer(inspectOnlyHandler(executor));
+  const server = createServer(
+    inspectOnlyHandler(executor, { controlSecret, stopState: () => controls.stopState() }),
+  );
   server.requestTimeout = 10000;
   server.headersTimeout = 5000;
   server.listen(8080, "127.0.0.1");
   const stop = async () => {
     server.close();
+    controls.stop();
     await executor.close();
   };
   process.once("SIGTERM", stop);

@@ -11,6 +11,8 @@ WorkingDirectory=/opt/omni-bounded-inspect-current
 ExecStart=/usr/bin/node /opt/omni-bounded-inspect-current/services/omni-autonomous/staging-inspect.mjs
 Environment=OMNI_AUTONOMOUS_ENABLED=false
 LoadCredential=control-secret:/etc/omni-bounded-inspect/control-secret
+LoadCredential=controls-public-key:/etc/omni-bounded-inspect/controls-public-key
+SetCredential=controls-public-key:unavailable
 UMask=0077
 NoNewPrivileges=yes
 CapabilityBoundingSet=

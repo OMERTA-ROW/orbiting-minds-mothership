@@ -1121,6 +1121,7 @@ jobs:
         run: |
           bash -n scripts/staging/install-bounded-executor.sh scripts/staging/verify-bounded-executor.sh
           sudo apparmor_parser -Q services/omni-autonomous/omni-bounded-inspect.apparmor
+          sudo apparmor_parser -Q scripts/staging/omni-gateway-staging.apparmor
       - name: Verify real namespaces and process cancellation in this disposable VM
         run: |
           set -euo pipefail

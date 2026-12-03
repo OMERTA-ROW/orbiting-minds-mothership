@@ -1,0 +1,18 @@
+#include <tunables/global>
+
+# Diagnostic candidate only. Trace the existing gateway before enforcement.
+profile omni-gateway-staging flags=(attach_disconnected,mediate_deleted) {
+  #include <abstractions/base>
+  network inet stream,
+  network inet6 stream,
+  network unix stream,
+  /usr/** rix,
+  /lib{,32,64}/** mr,
+  /opt/** r,
+  /etc/ssl/** r,
+  owner /proc/[0-9]*/** r,
+  deny /etc/omni-bounded-inspect/** rwklx,
+  deny /run/credentials/omni-bounded-inspect.service/** rwklx,
+  deny /root/** rwklx,
+  deny /home/** rwklx,
+}

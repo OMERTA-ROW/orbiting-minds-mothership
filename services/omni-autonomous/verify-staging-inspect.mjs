@@ -45,6 +45,8 @@ async function inspect(publicRoute) {
         resolve({
           status: response.statusCode,
           proof: response.headers["x-executor-proof"],
+          stopState: response.headers["x-executor-stop-state"],
+          stopProof: response.headers["x-executor-stop-proof"],
           text: Buffer.concat(chunks).toString("utf8"),
         }),
       );
@@ -68,11 +70,21 @@ async function inspect(publicRoute) {
     reply.reviewedRelease !== null
   )
     throw new Error("Unexpected inspect result");
+  if (!["released", "engaged", "unverifiable"].includes(result.stopState))
+    throw new Error("Invalid Stop state");
+  const expectedStop = Buffer.from(
+    mac(`omni.autonomous/v1\nstop-state\n${nonce}\n200\n${result.stopState}\n${result.text}`),
+  );
+  const actualStop = Buffer.from(typeof result.stopProof === "string" ? result.stopProof : "");
+  if (actualStop.length !== expectedStop.length || !timingSafeEqual(actualStop, expectedStop))
+    throw new Error("Stop proof failed");
+  return result.stopState;
 }
 
 try {
-  await inspect(false);
+  const stopState = await inspect(false);
   console.log("Loopback signed inspect: PASS (omni-bounded-plan-3-unreviewed, disabled)");
+  console.log(`Signed Emergency Stop state: ${stopState}`);
   await inspect(true);
   console.log("Public IPv4 HTTPS signed inspect: PASS");
 } catch {

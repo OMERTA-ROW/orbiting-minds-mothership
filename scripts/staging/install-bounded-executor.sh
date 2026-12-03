@@ -16,6 +16,17 @@ cd "$root"
 [[ "$(git rev-parse HEAD)" == "$sha" ]] || fail "checkout does not match approved SHA"
 [[ -z "$(git status --porcelain --untracked-files=normal)" ]] || fail "checkout is not clean"
 [[ "$(git rev-parse "$sha:services/omni-autonomous/executor.mjs")" == 500f25cde988ff8ec962d3c53bece16d51002f03 ]] || fail "unexpected executor source"
+[[ "$(systemctl show -p User --value omni-gateway.service)" == omni-gateway ]] || fail "gateway identity is not separated"
+[[ "$(systemctl show -p Group --value omni-gateway.service)" == omni-gateway ]] || fail "gateway group is not separated"
+systemctl is-active --quiet omni-gateway.service || fail "gateway is inactive"
+gateway_pid="$(systemctl show -p MainPID --value omni-gateway.service)"
+[[ "$gateway_pid" =~ ^[1-9][0-9]*$ ]] || fail "gateway process missing"
+[[ "$(stat -c '%u' "/proc/$gateway_pid")" == "$(id -u omni-gateway)" && "$(id -u omni-gateway)" != 0 ]] || fail "gateway process is not non-root"
+case "$(cat "/proc/$gateway_pid/attr/current")" in
+  'omni-gateway-staging (complain)'|'omni-gateway-staging (enforce)') ;;
+  *) fail "gateway AppArmor profile is not active" ;;
+esac
+ss -H -ltn | grep -Eq '127\.0\.0\.1:8787([[:space:]]|$)' || fail "gateway loopback listener missing"
 [[ "$(systemctl is-enabled omni-executor.service 2>/dev/null || true)" == masked ]] || fail "legacy executor is not masked"
 case "$(systemctl is-active omni-executor.service 2>/dev/null || true)" in
   inactive|failed|unknown) ;;
@@ -39,13 +50,16 @@ install -d -o root -g root -m 0755 /opt/omni-bounded-inspect-releases
 [[ ! -L /opt/omni-bounded-inspect-releases && "$(stat -c '%U:%G:%a' /opt/omni-bounded-inspect-releases)" == root:root:755 ]] || fail "release parent is not trusted"
 files=(services/omni-autonomous/executor.mjs services/omni-autonomous/staging-inspect.mjs
   services/omni-autonomous/verify-staging-inspect.mjs services/omni-autonomous/omni-bounded-inspect.service
-  services/omni-autonomous/omni-bounded-inspect.apparmor)
+  services/omni-autonomous/omni-bounded-inspect.apparmor services/omni-sandbox/staging-controls.mjs
+  services/omni-sandbox/mothership-gate.mjs services/omni-sandbox/worker-authority.mjs
+  services/omni-sandbox/worker-leases.mjs)
 if [[ ! -e "$release" && ! -L "$release" ]]; then
   install -d -o root -g root -m 0755 "$release/services/omni-autonomous"
 fi
 [[ -d "$release" && ! -L "$release" ]] || fail "release is not a directory"
 [[ -z "$(find "$release" \( -type l -o ! -user root -o -perm /022 \) -print -quit)" ]] || fail "release is not root-owned and immutable"
 for file in "${files[@]}"; do
+  install -d -o root -g root -m 0755 "$release/${file%/*}"
   if [[ ! -e "$release/$file" && ! -L "$release/$file" ]]; then
     tmp="$(mktemp "$release/services/omni-autonomous/.install.XXXXXXXX")"
     trap 'rm -f -- "$tmp"' EXIT
@@ -68,6 +82,10 @@ if getent passwd omni-bounded-inspect >/dev/null; then
 else
   getent group omni-bounded-inspect >/dev/null || groupadd --system omni-bounded-inspect
   useradd --system --gid omni-bounded-inspect --no-create-home --shell /usr/sbin/nologin omni-bounded-inspect
+fi
+[[ "$(id -u omni-bounded-inspect)" != "$(id -u omni-gateway)" && "$(id -g omni-bounded-inspect)" != "$(id -g omni-gateway)" ]] || fail "gateway and executor identities overlap"
+if id -G omni-gateway | tr ' ' '\n' | grep -Fx "$(id -g omni-bounded-inspect)" >/dev/null; then
+  fail "gateway belongs to executor group"
 fi
 for pair in "$unit:omni-bounded-inspect.service" "$profile:omni-bounded-inspect.apparmor"; do
   target="${pair%%:*}"
