@@ -10,6 +10,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -27,6 +28,81 @@ import {
   createStagingControls,
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
+
+test("installer waits for the exact loopback listener before verification", (t) => {
+  const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");
+  const match = installer.match(/wait_for_inspect_listener\(\) \{\n[\s\S]*?\n\}/);
+  assert.ok(match, "missing listener wait");
+  assert.match(
+    installer,
+    /wait_for_inspect_listener\n\s*exec bash "\$root\/scripts\/staging\/verify-bounded-executor\.sh"/,
+  );
+  assert.match(
+    installer,
+    /systemctl start omni-bounded-inspect\.service\nwait_for_inspect_listener\nexec bash/,
+  );
+
+  const base = mkdtempSync(join(tmpdir(), "omni-listener-test-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const calls = join(base, "calls");
+  const sleeps = join(base, "sleeps");
+  const script = `
+set -euo pipefail
+calls="$1"; sleeps="$2"; ready_at="$3"; mock_address="$4"
+fail() { printf '%s\\n' "$1" >&2; exit 1; }
+ss() {
+  [[ "$*" == "-H -ltn sport = :8080" ]] || return 1
+  printf x >> "$calls"
+  [[ "$mock_address" != "error" ]] || return 1
+  if (( $(wc -c < "$calls") >= ready_at )); then
+    printf 'LISTEN 0 128 %s 0.0.0.0:*\\n' "$mock_address"
+  fi
+}
+sleep() { [[ "$1" == 1 ]]; printf x >> "$sleeps"; }
+${match[0]}
+wait_for_inspect_listener
+`;
+  const run = (readyAt, address) => {
+    writeFileSync(calls, "");
+    writeFileSync(sleeps, "");
+    const result = spawnSync(
+      "bash",
+      ["-c", script, "test", calls, sleeps, String(readyAt), address],
+      {
+        encoding: "utf8",
+      },
+    );
+    return {
+      ...result,
+      calls: readFileSync(calls, "utf8").length,
+      sleeps: readFileSync(sleeps, "utf8").length,
+    };
+  };
+  for (const [readyAt, expectedSleeps] of [
+    [1, 0],
+    [4, 3],
+    [11, 10],
+  ]) {
+    const result = run(readyAt, "127.0.0.1:8080");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(result.calls, readyAt);
+    assert.equal(result.sleeps, expectedSleeps);
+  }
+  for (const [readyAt, address] of [
+    [12, "127.0.0.1:8080"],
+    [1, "0.0.0.0:8080"],
+  ]) {
+    const result = run(readyAt, address);
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /listener not ready at 127\.0\.0\.1:8080 after 10 seconds/);
+    assert.equal(result.calls, 11);
+    assert.equal(result.sleeps, 10);
+  }
+  const error = run(1, "error");
+  assert.equal(error.status, 1);
+  assert.match(error.stderr, /cannot inspect bounded inspect listener/);
+  assert.equal(error.sleeps, 0);
+});
 
 test("public inspect lookup supports both Node DNS callback forms", () => {
   const verifier = readFileSync("services/omni-autonomous/verify-staging-inspect.mjs", "utf8");

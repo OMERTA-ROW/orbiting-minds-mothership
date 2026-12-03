@@ -43,8 +43,21 @@ release="/opt/omni-bounded-inspect-releases/$sha"
 current=/opt/omni-bounded-inspect-current
 unit=/etc/systemd/system/omni-bounded-inspect.service
 profile=/etc/apparmor.d/omni-bounded-inspect
+wait_for_inspect_listener() {
+  local attempt listeners state recv send address peer
+  for ((attempt = 0; attempt <= 10; attempt++)); do
+    listeners="$(ss -H -ltn 'sport = :8080')" || fail "cannot inspect bounded inspect listener"
+    while read -r state recv send address peer; do
+      [[ "$address" != "127.0.0.1:8080" ]] || return 0
+    done <<< "$listeners"
+    ((attempt < 10)) || break
+    sleep 1
+  done
+  fail "bounded inspect listener not ready at 127.0.0.1:8080 after 10 seconds"
+}
 if systemctl is-active --quiet omni-bounded-inspect.service; then
   [[ "$(readlink -f "$current")" == "$release" ]] || fail "another release is active"
+  wait_for_inspect_listener
   exec bash "$root/scripts/staging/verify-bounded-executor.sh"
 fi
 [[ -z "$(ss -H -ltn 'sport = :8080')" ]] || fail "port 8080 already in use"
@@ -105,4 +118,5 @@ done
 apparmor_parser -r -C "$profile"
 systemctl daemon-reload
 systemctl start omni-bounded-inspect.service
+wait_for_inspect_listener
 exec bash "$root/scripts/staging/verify-bounded-executor.sh"
