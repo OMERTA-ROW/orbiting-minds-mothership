@@ -94,6 +94,7 @@ export async function startRenewingCgroupWatchdog({
   identity,
   initialLease,
   requestPermission,
+  onTermination = () => {},
 }) {
   const group = openJobCgroupForRecovery(parent, jobId);
   let watchdog;
@@ -110,6 +111,7 @@ export async function startRenewingCgroupWatchdog({
     throw error;
   }
   const abort = new AbortController();
+  let closing = false;
   let validUntil = initialLease.deadlineNs;
   let expiresAt = initialLease.expiresAt;
   const renewals = (async () => {
@@ -152,6 +154,7 @@ export async function startRenewingCgroupWatchdog({
     } catch (error) {
       failure = error;
     } finally {
+      if (!closing) onTermination();
       abort.abort();
       watchdog.disconnect();
       await Promise.allSettled([renewals, watchdog.done]);
@@ -170,6 +173,7 @@ export async function startRenewingCgroupWatchdog({
   return {
     done,
     stop() {
+      closing = true;
       abort.abort();
     },
     hasLease() {
@@ -178,7 +182,13 @@ export async function startRenewingCgroupWatchdog({
   };
 }
 
-export async function monitorCgroupStop({ parent, jobId, controls, signal }) {
+export async function monitorCgroupStop({
+  parent,
+  jobId,
+  controls,
+  signal,
+  onTermination = () => {},
+}) {
   const group = openJobCgroupForRecovery(parent, jobId);
   try {
     while (!signal?.aborted) {
@@ -198,6 +208,7 @@ export async function monitorCgroupStop({ parent, jobId, controls, signal }) {
     }
     throw new Error("Stop monitor ended.");
   } catch (error) {
+    if (!signal?.aborted) onTermination();
     try {
       await group.stop();
     } catch (cleanupError) {

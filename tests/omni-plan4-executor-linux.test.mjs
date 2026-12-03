@@ -12,11 +12,10 @@ import {
 const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
 const enabled = process.platform === "linux" && parent && process.getuid() === 0;
 
-test(
-  "isolated job renews its lease and the whole cgroup dies at expiry",
-  { skip: !enabled, timeout: 15000 },
-  async () => {
+for (const scenario of ["lease expiry", "unexpected runner exit", "engaged Stop"]) {
+  test(`isolated job fails closed on ${scenario}`, { skip: !enabled, timeout: 15000 }, async () => {
     const keys = generateKeyPairSync("ed25519");
+    let stop = false;
     const controls = createStagingControls({
       publicKey: keys.publicKey,
       fetchSnapshot: async () => {
@@ -26,7 +25,7 @@ test(
           sequence: 1,
           issuedAt: now,
           expiresAt: now + 2000,
-          emergencyStop: { engaged: false, revision: 1 },
+          emergencyStop: { engaged: stop, revision: stop ? 2 : 1 },
           spend: { day: "2026-01-01", dayUsd: 0, totalUsd: 0 },
           repoAllowlist: [],
           approvals: [],
@@ -73,7 +72,8 @@ test(
       controls,
       fetch: async (_url, request) => {
         const operation = JSON.parse(request.body).operation;
-        if (operation === "permission" && ++renewals > 1) return new Promise(() => {});
+        if (operation === "permission" && ++renewals > 1 && scenario === "lease expiry")
+          return new Promise(() => {});
         const now = Date.now();
         const nonce = request.headers["X-Omni-Nonce"];
         const state = {
@@ -83,7 +83,7 @@ test(
           emergencyStop: false,
           killSwitch: false,
           ...(operation === "finish"
-            ? { jobState: "cancelled" }
+            ? { jobState: JSON.parse(request.body).args.outcome }
             : {
                 jobLease: {
                   jobId: plan.jobId,
@@ -139,13 +139,28 @@ test(
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       assert.ok(ready, "double-forked command must start");
+      if (scenario === "unexpected runner exit") {
+        const pids = (await fs.readFile(`${parent}/job-${plan.jobId}/cgroup.procs`, "utf8"))
+          .trim()
+          .split("\n");
+        let runnerPid;
+        for (const pid of pids) {
+          const command = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+          if (command.includes("/plan4-job-runner.mjs")) runnerPid = Number(pid);
+        }
+        assert.ok(runnerPid, "runner must be inside the job cgroup");
+        process.kill(runnerPid, "SIGKILL");
+      } else if (scenario === "engaged Stop") {
+        stop = true;
+      }
       const result = await running;
-      assert.equal(result.outcome, "cancelled");
-      assert.ok(renewals >= 2, "one renewal must succeed before the next expires");
+      assert.equal(result.outcome, scenario === "unexpected runner exit" ? "failed" : "cancelled");
+      if (scenario === "lease expiry")
+        assert.ok(renewals >= 2, "one renewal must succeed before the next expires");
       await assert.rejects(fs.stat(`${parent}/job-${plan.jobId}`), { code: "ENOENT" });
     } finally {
       await executor.close();
       await Promise.allSettled([running]);
     }
-  },
-);
+  });
+}

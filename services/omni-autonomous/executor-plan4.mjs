@@ -316,6 +316,11 @@ export function createExecutor(
       let runner;
       let watchdog;
       let stopMonitor;
+      let safetyTermination = false;
+      const terminateForSafety = () => {
+        safetyTermination = true;
+        abort.abort();
+      };
       const monitoring = new AbortController();
       let claimed = false;
       try {
@@ -355,6 +360,7 @@ export function createExecutor(
           jobId: id,
           controls: config.controls,
           signal: monitoring.signal,
+          onTermination: terminateForSafety,
         });
         void stopMonitor.catch(() => abort.abort());
         watchdog = await startRenewingCgroupWatchdog({
@@ -363,6 +369,7 @@ export function createExecutor(
           identity,
           initialLease,
           requestPermission: (nonce) => permission(config, "permission", plan, nonce),
+          onTermination: terminateForSafety,
         });
         void watchdog.done.catch(() => abort.abort());
         for (const command of plan.commands) {
@@ -408,8 +415,10 @@ export function createExecutor(
             ? "completed"
             : "failed";
       } catch (error) {
-        if (error instanceof JobRunnerExitedError) abort.abort();
-        if (abort.signal.aborted) outcome = "cancelled";
+        if (error instanceof JobRunnerExitedError && watchdog && !watchdog.hasLease())
+          safetyTermination = true;
+        if (abort.signal.aborted || safetyTermination) outcome = "cancelled";
+        else if (error instanceof JobRunnerExitedError) outcome = "failed";
         else throw error;
       } finally {
         clearTimeout(expiresTimer);
