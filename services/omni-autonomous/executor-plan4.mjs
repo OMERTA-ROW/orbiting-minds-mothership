@@ -436,9 +436,9 @@ export function createExecutor(
             if (
               typeof recorded === "string" &&
               ["completed", "failed", "cancelled"].includes(recorded)
-            )
-              outcome = recorded;
-            else if (recorded !== true) throw new Error("Terminal job outcome is unverified");
+            ) {
+              if (recorded !== outcome) throw new Error("Terminal job outcome does not match");
+            } else if (recorded !== true) throw new Error("Terminal job outcome is unverified");
           }
         } finally {
           jobs.delete(id);

@@ -12,7 +12,12 @@ import {
 const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
 const enabled = process.platform === "linux" && parent && process.getuid() === 0;
 
-for (const scenario of ["lease expiry", "unexpected runner exit", "engaged Stop"]) {
+for (const scenario of [
+  "lease expiry",
+  "unexpected runner exit",
+  "unexpected runner exit with conflicting receipt",
+  "engaged Stop",
+]) {
   test(`isolated job fails closed on ${scenario}`, { skip: !enabled, timeout: 15000 }, async () => {
     const keys = generateKeyPairSync("ed25519");
     let stop = false;
@@ -83,7 +88,12 @@ for (const scenario of ["lease expiry", "unexpected runner exit", "engaged Stop"
           emergencyStop: false,
           killSwitch: false,
           ...(operation === "finish"
-            ? { jobState: JSON.parse(request.body).args.outcome }
+            ? {
+                jobState:
+                  scenario === "unexpected runner exit with conflicting receipt"
+                    ? "cancelled"
+                    : JSON.parse(request.body).args.outcome,
+              }
             : {
                 jobLease: {
                   jobId: plan.jobId,
@@ -139,7 +149,7 @@ for (const scenario of ["lease expiry", "unexpected runner exit", "engaged Stop"
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
       assert.ok(ready, "double-forked command must start");
-      if (scenario === "unexpected runner exit") {
+      if (scenario.startsWith("unexpected runner exit")) {
         const pids = (await fs.readFile(`${parent}/job-${plan.jobId}/cgroup.procs`, "utf8"))
           .trim()
           .split("\n");
@@ -153,8 +163,15 @@ for (const scenario of ["lease expiry", "unexpected runner exit", "engaged Stop"
       } else if (scenario === "engaged Stop") {
         stop = true;
       }
-      const result = await running;
-      assert.equal(result.outcome, scenario === "unexpected runner exit" ? "failed" : "cancelled");
+      if (scenario === "unexpected runner exit with conflicting receipt") {
+        await assert.rejects(running, /Terminal job outcome does not match/);
+      } else {
+        const result = await running;
+        assert.equal(
+          result.outcome,
+          scenario === "unexpected runner exit" ? "failed" : "cancelled",
+        );
+      }
       if (scenario === "lease expiry")
         assert.ok(renewals >= 2, "one renewal must succeed before the next expires");
       await assert.rejects(fs.stat(`${parent}/job-${plan.jobId}`), { code: "ENOENT" });
