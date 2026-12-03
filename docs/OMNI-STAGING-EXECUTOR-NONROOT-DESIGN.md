@@ -76,9 +76,13 @@ The experimental cgroup watchdog and Stop monitor use the existing delegated
 job-cgroup helper to kill the subtree and verify both `cgroup.events` and
 `cgroup.procs`. Linux CI exercises escaped double-fork descendants under an
 unprivileged delegated service with an empty capability bounding set. This
-fixture does not implement a real job launcher, watchdog renewal, independent
-supervision, restart recovery, or prove that the complete executor needs no
-capabilities. The standalone clock check requires `timedatectl` to report
+prototype can renew its cgroup watchdog with freshly nonce-bound, signed
+job leases, killing the cgroup on invalid, late or missing renewals. A separate
+recovery helper kills known unfinished job cgroups but assumes exclusive
+subtree ownership and is not connected to startup. The prototypes do not
+implement a real job launcher, independent watchdog supervision, integrated
+restart recovery, or prove that the complete executor needs no capabilities. The
+standalone clock check requires `timedatectl` to report
 `NTPSynchronized=yes`; it is not wired into an executor service or installer.
 
 The existing plan-3 launcher changes workspace ownership and spawns the job as

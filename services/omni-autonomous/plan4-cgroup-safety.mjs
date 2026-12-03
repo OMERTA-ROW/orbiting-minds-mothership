@@ -2,11 +2,19 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
 import { openJobCgroupForRecovery } from "../omni-sandbox/cgroup.mjs";
+import { isVerifiedJobLease, requestVerifiedJobLease } from "./plan4-lease.mjs";
 
-// Experimental only: startup, renewal, restart recovery and job admission are not implemented.
-export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs }) {
+// Experimental only: restart recovery and job admission are not implemented.
+export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs, expiresAt }) {
   const now = process.hrtime.bigint();
-  if (typeof deadlineNs !== "bigint" || deadlineNs <= now || deadlineNs > now + 1_000_000_000n)
+  if (
+    typeof deadlineNs !== "bigint" ||
+    deadlineNs <= now ||
+    deadlineNs > now + 1_000_000_000n ||
+    !Number.isSafeInteger(expiresAt) ||
+    expiresAt <= Date.now() ||
+    expiresAt > Date.now() + 1000
+  )
     throw new Error("A live deadline is required.");
   const group = openJobCgroupForRecovery(parent, jobId);
   const child = spawn(
@@ -16,6 +24,7 @@ export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs })
       parent,
       jobId,
       String(deadlineNs),
+      String(expiresAt),
     ],
     { stdio: ["pipe", "pipe", "ignore"], env: { PATH: "/usr/bin:/bin" } },
   );
@@ -27,7 +36,10 @@ export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs })
     });
   });
   void done.catch(() => {});
-  child.stdin.on("error", () => {});
+  let pipeError;
+  child.stdin.on("error", (error) => {
+    pipeError = error;
+  });
   const ready = new Promise((resolve, reject) => {
     let output = "";
     child.stdout.on("data", (chunk) => {
@@ -63,8 +75,92 @@ export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs })
   }
   return {
     done,
+    renew(lease) {
+      if (pipeError || child.stdin.destroyed || !child.stdin.writable)
+        throw new Error("Cgroup watchdog channel failed.");
+      if (typeof lease?.deadlineNs !== "bigint" || !Number.isSafeInteger(lease.expiresAt))
+        throw new Error("Invalid cgroup watchdog renewal.");
+      child.stdin.write(`${lease.deadlineNs} ${lease.expiresAt}\n`);
+    },
     disconnect() {
       child.stdin.end();
+    },
+  };
+}
+
+export async function startRenewingCgroupWatchdog({
+  parent,
+  jobId,
+  identity,
+  initialLease,
+  requestPermission,
+}) {
+  const group = openJobCgroupForRecovery(parent, jobId);
+  let watchdog;
+  try {
+    if (identity?.jobId !== jobId || !isVerifiedJobLease(initialLease, identity))
+      throw new Error("Initial lease was not verified for this job.");
+    watchdog = await startCgroupDeadlineWatchdog({ parent, jobId, ...initialLease });
+  } catch (error) {
+    try {
+      await group.stop();
+    } catch (cleanupError) {
+      throw new AggregateError([error, cleanupError], "Cgroup termination was not confirmed.");
+    }
+    throw error;
+  }
+  const abort = new AbortController();
+  const renewals = (async () => {
+    while (!abort.signal.aborted) {
+      await sleep(200, undefined, { signal: abort.signal });
+      const timeout = new AbortController();
+      try {
+        const lease = await Promise.race([
+          requestVerifiedJobLease({ requestPermission, identity }),
+          sleep(500, undefined, {
+            signal: AbortSignal.any([abort.signal, timeout.signal]),
+          }).then(() => {
+            throw new Error("Lease renewal timed out.");
+          }),
+        ]);
+        if (abort.signal.aborted) break;
+        watchdog.renew(lease);
+      } finally {
+        timeout.abort();
+      }
+    }
+  })();
+  const done = (async () => {
+    let failure;
+    try {
+      await Promise.race([
+        watchdog.done.then(() => {
+          throw new Error("Cgroup watchdog terminated the job.");
+        }),
+        renewals,
+      ]);
+    } catch (error) {
+      failure = error;
+    } finally {
+      abort.abort();
+      watchdog.disconnect();
+      await Promise.allSettled([renewals, watchdog.done]);
+      try {
+        await group.stop();
+      } catch (error) {
+        throw new AggregateError(
+          failure ? [failure, error] : [error],
+          "Cgroup termination was not confirmed.",
+        );
+      }
+    }
+    throw new Error("Lease monitoring stopped; cgroup termination confirmed.", { cause: failure });
+  })();
+  void done.catch(() => {});
+  return {
+    done,
+    stop() {
+      abort.abort();
     },
   };
 }

@@ -98,6 +98,17 @@ export async function requestVerifiedJobLease({ requestPermission, identity }) {
   return lease;
 }
 
+export function isVerifiedJobLease(lease, identity) {
+  const binding = verifiedLeases.get(lease);
+  return Boolean(
+    binding &&
+    binding.secret === identity?.secret &&
+    binding.jobId === identity?.jobId &&
+    binding.projectId === identity?.projectId &&
+    binding.planSha256 === identity?.planSha256,
+  );
+}
+
 // Prototype only: callers must start containment before relying on this helper.
 export function startLeaseWatchdog(processGroupId, lease) {
   if (
@@ -157,14 +168,7 @@ export async function monitorLeasedSafety({
   let monitoring;
   let terminationRequested = false;
   try {
-    const binding = verifiedLeases.get(initialLease);
-    if (
-      !binding ||
-      binding.secret !== identity.secret ||
-      binding.jobId !== identity.jobId ||
-      binding.projectId !== identity.projectId ||
-      binding.planSha256 !== identity.planSha256
-    )
+    if (!isVerifiedJobLease(initialLease, identity))
       throw new Error("Initial lease was not verified for this job.");
     watchdog = startLeaseWatchdog(processGroupId, initialLease);
     monitoring = monitorSafety({
