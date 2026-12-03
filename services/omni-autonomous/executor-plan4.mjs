@@ -327,7 +327,7 @@ export function createExecutor(config, { permission = permissionRequest } = {}) 
               !(entry.exitCode === null || Number.isInteger(entry.exitCode)) ||
               !(entry.signal === null || typeof entry.signal === "string") ||
               typeof entry.output !== "string" ||
-              Buffer.byteLength(entry.output) > 8192 ||
+              Buffer.byteLength(entry.output) > 24576 ||
               typeof entry.exceeded !== "boolean" ||
               typeof entry.timedOut !== "boolean" ||
               typeof entry.cancelled !== "boolean",

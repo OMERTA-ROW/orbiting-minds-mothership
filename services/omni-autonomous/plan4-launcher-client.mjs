@@ -2,7 +2,7 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
-const LIMIT = 65536;
+const LIMIT = 262144;
 
 export function connectLauncher(socketPath, signal) {
   if (

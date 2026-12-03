@@ -43,7 +43,8 @@ process.on("message", async (message) => {
     },
     fetch: async (_url, request) => {
       const input = JSON.parse(request.body);
-      if (input.operation === "permission") process.send?.({ type: "renewal" });
+      if (input.operation === "permission")
+        process.send?.({ type: "renewal", nonce: request.headers["X-Omni-Nonce"] });
       const now = Date.now();
       const nonce = request.headers["X-Omni-Nonce"];
       const state = {

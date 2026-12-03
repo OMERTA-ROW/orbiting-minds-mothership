@@ -6,7 +6,7 @@ import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createLauncherServer } from "../services/omni-autonomous/plan4-launcher.mjs";
-import { RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
+import { createExecutor, RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
 
 const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
 const enabled = process.platform === "linux" && parent && process.getuid() === 0;
@@ -38,6 +38,15 @@ function plan(commands) {
   };
 }
 const command = (argv, timeoutMs = 5000) => ({ argv, timeoutMs });
+
+test("execution is refused unless explicitly enabled", async () => {
+  const executor = createExecutor({ reviewedRelease: RELEASE });
+  await assert.rejects(
+    executor.runPlan(plan([command(["/usr/bin/true"])])),
+    /Autonomous execution is disabled/,
+  );
+  await executor.close();
+});
 
 test(
   "executor forwards signed authority to the launcher",
@@ -200,6 +209,23 @@ test(
       await task.exited;
       await empty(p.jobId);
     });
+    await t.test("bounded binary output survives JSON framing", async () => {
+      const binary = command([
+        "/usr/bin/python3",
+        "-c",
+        "import sys; sys.stdout.buffer.write(b'\\x00'*8192)",
+      ]);
+      const p = plan([binary, binary]);
+      const task = run(p);
+      const result = await task.result();
+      assert.equal(result.outcome, "completed");
+      assert.deepEqual(
+        result.outputs.map((item) => item.output.length),
+        [8192, 8192],
+      );
+      await task.exited;
+      await empty(p.jobId);
+    });
     for (const scenario of [
       "lease expiry",
       "engaged Stop",
@@ -217,6 +243,7 @@ test(
             ],
             10000,
           ),
+          command(["/usr/bin/printf", "must-not-run"]),
         ]);
         const task = run(p, scenario);
         let stopped = false;
@@ -224,10 +251,20 @@ test(
           await running(p.jobId);
           const groupPath = `${parent}/job-${p.jobId}`;
           if (scenario === "lease expiry") {
-            await until(() => task.messages.some((item) => item.type === "renewal"));
+            await until(() => task.messages.filter((item) => item.type === "renewal").length >= 2);
+            const nonces = task.messages
+              .filter((item) => item.type === "renewal")
+              .map((item) => item.nonce);
+            assert.equal(new Set(nonces).size, nonces.length, "each renewal uses a fresh nonce");
             process.kill(task.child.pid, "SIGSTOP");
             stopped = true;
+            const stoppedAt = Date.now();
             await empty(p.jobId);
+            assert.ok(Date.now() - stoppedAt < 1300, "job must die at the lease deadline");
+            assert.match(
+              await fs.readFile(`/proc/${task.child.pid}/status`, "utf8"),
+              /^State:\s+T/m,
+            );
             process.kill(task.child.pid, "SIGCONT");
             stopped = false;
           } else if (scenario === "engaged Stop") {
@@ -258,6 +295,7 @@ test(
               result.outcome,
               scenario === "unexpected runner exit" ? "failed" : "cancelled",
             );
+            assert.ok(result.outputs.length <= 1, "termination must skip the next command");
           }
           await task.exited;
           await empty(p.jobId);
