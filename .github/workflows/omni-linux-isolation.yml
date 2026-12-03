@@ -1050,6 +1050,25 @@ jobs:
               export OMNI_WORKSPACE_DELEGATED_CGROUP="$root" OMNI_WORKSPACE_WATCHDOG_TEST=1
               exec node --test --test-concurrency=1 tests/omni-workspace-watchdog-linux.test.mjs
             '
+      - name: Test unprivileged plan-4 cgroup termination on this disposable runner
+        run: |
+          set -euo pipefail
+          sudo systemd-run --quiet --wait --pipe --collect \
+            --unit="omni-plan4-cgroup-fixture-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --property=Delegate=yes --property="User=$(id -un)" \
+            --property=NoNewPrivileges=yes --property=CapabilityBoundingSet= \
+            --property="WorkingDirectory=$GITHUB_WORKSPACE" \
+            --setenv="PATH=$PATH" /bin/bash -c '
+              set -euo pipefail
+              grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+              grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/self/status
+              root="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"
+              mkdir "$root/manager"
+              echo 0 > "$root/manager/cgroup.procs"
+              echo "+cpu +memory +pids" > "$root/cgroup.subtree_control"
+              export OMNI_WORKSPACE_DELEGATED_CGROUP="$root"
+              exec node --test --test-concurrency=1 tests/omni-plan4-cgroup.test.mjs
+            '
   workspace-lifecycle:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-24.04

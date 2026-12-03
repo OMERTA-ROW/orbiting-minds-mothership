@@ -72,6 +72,15 @@ Do not install or enable these prototypes. Production-grade independent cgroup
 supervision, watchdog startup/failure handling, restart quarantine, and
 end-to-end integration remain required before review or deployment.
 
+The experimental cgroup watchdog and Stop monitor use the existing delegated
+job-cgroup helper to kill the subtree and verify both `cgroup.events` and
+`cgroup.procs`. Linux CI exercises escaped double-fork descendants under an
+unprivileged delegated service with an empty capability bounding set. This
+fixture does not implement a real job launcher, watchdog renewal, independent
+supervision, restart recovery, or prove that the complete executor needs no
+capabilities. The standalone clock check requires `timedatectl` to report
+`NTPSynchronized=yes`; it is not wired into an executor service or installer.
+
 The existing plan-3 launcher changes workspace ownership and spawns the job as
 UID/GID 65534. A root-based replacement would need at least `CAP_CHOWN`,
 `CAP_SETUID`, `CAP_SETGID` and, to signal a different-UID job, `CAP_KILL`.

@@ -50,6 +50,8 @@ function jobGroup(group, allowAttach) {
         if (performance.now() >= deadline) throw new Error("Cgroup termination was not confirmed.");
         await new Promise((resolve) => setTimeout(resolve, 10));
       }
+      if (fs.readFileSync(path.join(group, "cgroup.procs"), "utf8").trim())
+        throw new Error("Cgroup termination was not confirmed.");
     },
     remove() {
       if (populated(group)) throw new Error("Cannot remove a populated cgroup.");
