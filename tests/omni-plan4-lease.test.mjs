@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { createHmac, generateKeyPairSync } from "node:crypto";
+import { createHash, createHmac, generateKeyPairSync } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import {
@@ -14,6 +14,11 @@ import {
   createStagingControls,
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
+import {
+  verifyForwardedLease,
+  verifyForwardedStop,
+  verifyPlanAgainstLease,
+} from "../services/omni-autonomous/plan4-launcher-verify.mjs";
 
 const identity = {
   jobId: "11111111-1111-4111-8111-111111111111",
@@ -90,6 +95,144 @@ function fixture(t) {
   });
   return { child, exited: once(child, "exit") };
 }
+
+function forwardedPlan(command = "/usr/bin/true") {
+  return {
+    jobId: identity.jobId,
+    projectId: identity.projectId,
+    expiresAt: new Date(Date.now() + 30_000).toISOString(),
+    release: "omni-bounded-plan-4-unreviewed",
+    commands: [{ argv: [command], timeoutMs: 1000 }],
+  };
+}
+
+function forwardedLease(planBytes, change = {}) {
+  const planSha256 = createHash("sha256").update(planBytes).digest("hex");
+  const now = Date.now();
+  const body = JSON.stringify({
+    contract: "omni.link/v2",
+    requestNonce: nonce,
+    state: {
+      allowed: true,
+      emergencyStop: false,
+      killSwitch: false,
+      projectId: identity.projectId,
+      jobLease: {
+        jobId: identity.jobId,
+        projectId: identity.projectId,
+        planSha256,
+        checkedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + 900).toISOString(),
+        ...change,
+      },
+    },
+  });
+  return {
+    evidence: {
+      status: 200,
+      body,
+      proof: createHmac("sha256", identity.secret)
+        .update(`omni.link/v2\nresponse\n${nonce}\n200\n${body}`)
+        .digest("hex"),
+    },
+    options: {
+      permissionSecret: identity.secret,
+      expectedNonce: nonce,
+      jobId: identity.jobId,
+      projectId: identity.projectId,
+      planSha256,
+    },
+  };
+}
+
+test("forwarded lease and plan require authentic, fresh, nonce-bound and allowed evidence", () => {
+  const plan = forwardedPlan();
+  const bytes = Buffer.from(JSON.stringify(plan));
+  const { evidence: signed, options } = forwardedLease(bytes);
+  const lease = verifyForwardedLease(signed, options);
+  assert.deepEqual(verifyPlanAgainstLease(bytes, lease), plan);
+  assert.throws(() => verifyPlanAgainstLease(Buffer.from(`${bytes} `), lease));
+  assert.throws(() => verifyForwardedLease({ ...signed, proof: "0".repeat(64) }, options));
+  assert.throws(() => verifyForwardedLease(signed, { ...options, expectedNonce: "c".repeat(32) }));
+  const expired = forwardedLease(bytes, {
+    expiresAt: new Date(Date.now() - 10).toISOString(),
+  });
+  assert.throws(() => verifyForwardedLease(expired.evidence, expired.options));
+  const disallowed = Buffer.from(JSON.stringify(forwardedPlan("/usr/bin/id")));
+  const disallowedSigned = forwardedLease(disallowed);
+  const disallowedLease = verifyForwardedLease(disallowedSigned.evidence, disallowedSigned.options);
+  assert.throws(() => verifyPlanAgainstLease(disallowed, disallowedLease), /Invalid command/);
+  const wrongRelease = Buffer.from(JSON.stringify({ ...plan, release: "omni-bounded-plan-3" }));
+  const wrongReleaseSigned = forwardedLease(wrongRelease);
+  assert.throws(() =>
+    verifyPlanAgainstLease(
+      wrongRelease,
+      verifyForwardedLease(wrongReleaseSigned.evidence, wrongReleaseSigned.options),
+    ),
+  );
+  assert.throws(() =>
+    verifyPlanAgainstLease(bytes, {
+      ...lease,
+      projectId: "33333333-3333-4333-8333-333333333333",
+    }),
+  );
+  assert.throws(() => verifyPlanAgainstLease(bytes, { ...lease, deadlineNs: 0n }));
+});
+
+test("forwarded lease deadline cannot exceed its remaining wall-clock lifetime", () => {
+  const bytes = Buffer.from(JSON.stringify(forwardedPlan()));
+  const start = process.hrtime.bigint();
+  const now = Date.now();
+  const delayed = forwardedLease(bytes, {
+    checkedAt: new Date(now - 450).toISOString(),
+    expiresAt: new Date(now + 400).toISOString(),
+  });
+  const lease = verifyForwardedLease(delayed.evidence, delayed.options);
+  assert.ok(lease.deadlineNs <= start + 600_000_000n);
+});
+
+test("forwarded Stop requires a fresh released snapshot signed by the relay", () => {
+  const keys = generateKeyPairSync("ed25519");
+  const now = Date.now();
+  const snapshot = {
+    contract: CONTROLS_CONTRACT,
+    sequence: 1,
+    issuedAt: now,
+    expiresAt: now + 2000,
+    emergencyStop: { engaged: false, revision: 1 },
+    spend: { day: "2026-01-01", dayUsd: 0, totalUsd: 0 },
+    repoAllowlist: [],
+    approvals: [],
+    leases: [],
+  };
+  const options = { relayPublicKey: keys.publicKey, maxAgeMs: 1000 };
+  const signed = signControlsSnapshot(keys.privateKey, snapshot);
+  assert.deepEqual(verifyForwardedStop(signed, options), snapshot);
+  const otherKeys = generateKeyPairSync("ed25519");
+  assert.throws(() =>
+    verifyForwardedStop(signControlsSnapshot(otherKeys.privateKey, snapshot), options),
+  );
+  assert.throws(() =>
+    verifyForwardedStop(
+      signControlsSnapshot(keys.privateKey, {
+        ...snapshot,
+        issuedAt: now - 1200,
+        expiresAt: now + 1500,
+      }),
+      options,
+    ),
+  );
+  assert.throws(() =>
+    verifyForwardedStop(
+      signControlsSnapshot(keys.privateKey, {
+        ...snapshot,
+        emergencyStop: { engaged: true, revision: 2 },
+      }),
+      options,
+    ),
+  );
+  assert.throws(() => verifyForwardedStop(signed, { ...options, maxAgeMs: 0 }));
+});
 test("signed job-bound proof rejects missing, forged, expired, reused and late evidence", () => {
   const valid = evidence();
   assert.ok(verifyJobLease({ ...valid, ...identity }).deadlineNs > process.hrtime.bigint());
