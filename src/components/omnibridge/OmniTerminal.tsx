@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { supabase } from "@/integrations/supabase/client";
 import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
+import { ActivationSetupLink } from "@/components/ActivationSetupLink";
 import { OmniWorkspace } from "./OmniWorkspace";
 import { StagingControlsPanel } from "./StagingControlsPanel";
 import { AgentMemory } from "./AgentMemory";
@@ -776,12 +777,9 @@ export function OmniTerminal() {
               .
             </p>
           </section>
-          <p className="flex items-center gap-2 text-xs text-muted-foreground">
-            <ShieldCheck size={14} aria-hidden /> Approvals:{" "}
-            <Link to="/activation-approvals" className="underline">
-              Activation Approvals
-            </Link>
-          </p>
+          <ActivationSetupLink className="flex items-center gap-2 text-xs text-muted-foreground">
+            <ShieldCheck size={14} aria-hidden /> Required Activation Approvals
+          </ActivationSetupLink>
         </TabsContent>
 
         <TabsContent value="history" className="space-y-6 pt-4">

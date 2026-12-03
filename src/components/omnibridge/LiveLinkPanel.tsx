@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import type { LiveLinkStatus, SystemStates } from "@/lib/live-link";
 import type { SafetyView } from "@/lib/jackboy-safety";
+import type { ActivationLifecycleKind } from "@/lib/activation-lifecycle";
 
 export type LiveLinkOutcome = {
   ok: boolean;
@@ -91,6 +92,7 @@ export function LiveLinkPanel(props: {
   liveLink: LiveLinkStatus;
   system: SystemStates;
   activations: ActivationView[];
+  affectedKinds?: readonly ActivationLifecycleKind[];
   safety: SafetyView;
   sandbox: { configured: boolean; enabled: boolean };
   step10Approved: boolean;
@@ -112,6 +114,9 @@ export function LiveLinkPanel(props: {
   safetyResult: LiveLinkOutcome | null;
 }) {
   const { liveLink, system, safety, sandbox } = props;
+  const affectedKinds = props.affectedKinds ?? (["live_link", "autonomy"] as const);
+  const showLink = affectedKinds.includes("live_link");
+  const showAutonomy = affectedKinds.includes("autonomy");
   const link = props.activations.find((a) => a.kind === "live_link");
   const autonomy = props.activations.find((a) => a.kind === "autonomy");
   const linkOn = Boolean(link?.effective);
@@ -203,182 +208,187 @@ export function LiveLinkPanel(props: {
       </p>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <article aria-labelledby="live-link-sub" className="space-y-2 rounded border p-3">
-          <h3 id="live-link-sub" className="font-medium">
-            Step 9 · Live signed link
-          </h3>
-          <p className="text-sm">
-            Activation: <strong>{activationLine(link)}</strong>
-          </p>
-          {reconcileFirst && (
-            <p className="text-xs text-destructive" role="note">
-              An earlier activation is unresolved (revoked or failed without a confirmed rollback on
-              Jackboy&apos;s side), so the database refuses a new attempt. Use{" "}
-              <a href="#backend-execution" className="underline">
-                Reconcile pending activation
-              </a>{" "}
-              with a fresh two-step code first. It only revokes and rolls back; nothing is granted.
+        {showLink && (
+          <article aria-labelledby="live-link-sub" className="space-y-2 rounded border p-3">
+            <h3 id="live-link-sub" className="font-medium">
+              Step 9 · Live signed link
+            </h3>
+            <p className="text-sm">
+              Activation: <strong>{activationLine(link)}</strong>
             </p>
-          )}
-          <ul className="space-y-1 text-xs text-muted-foreground">
-            <li>Gates: {STATE_TEXT[liveLink.state]}</li>
-            <li>Last verified handshake: {when(liveLink.lastConnectedAt)}</li>
-            {liveLink.lastAttemptFailed && (
-              <li className="text-destructive">The latest handshake attempt did not complete.</li>
+            {reconcileFirst && (
+              <p className="text-xs text-destructive" role="note">
+                An earlier activation is unresolved (revoked or failed without a confirmed rollback
+                on Jackboy&apos;s side), so the database refuses a new attempt. Use{" "}
+                <a href="#backend-execution" className="underline">
+                  Reconcile pending activation
+                </a>{" "}
+                with a fresh two-step code first. It only revokes and rolls back; nothing is
+                granted.
+              </p>
             )}
-            <li>Step 8 signed self-test approved: {when(liveLink.step8ApprovedAt)}</li>
-            <li>Step 7 window ends: {when(liveLink.step7EndsAt)}</li>
-            <li>
-              Jackboy link approval ends (Mothership&apos;s copy):{" "}
-              {when(liveLink.jackboyApprovalEndsAt)}
-            </li>
-            <li>
-              A new connection would end at: {when(liveLink.connectionEndsAt)} (the earlier of the
-              two; Jackboy refuses anything longer)
-            </li>
-          </ul>
-          <ul className="space-y-1 text-xs" aria-label="Mothership link gates">
-            {liveLink.items.map((item) => (
-              <li key={item.key} className="flex gap-1.5">
-                {item.ok ? (
-                  <CheckCircle2 size={14} aria-hidden className="mt-0.5 shrink-0 text-primary" />
-                ) : (
-                  <XCircle size={14} aria-hidden className="mt-0.5 shrink-0 text-destructive" />
-                )}
-                <span>
-                  <strong>{item.label}</strong> ({item.ok ? "ready" : "not ready"}): {item.detail}
-                </span>
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              <li>Gates: {STATE_TEXT[liveLink.state]}</li>
+              <li>Last verified handshake: {when(liveLink.lastConnectedAt)}</li>
+              {liveLink.lastAttemptFailed && (
+                <li className="text-destructive">The latest handshake attempt did not complete.</li>
+              )}
+              <li>Step 8 signed self-test approved: {when(liveLink.step8ApprovedAt)}</li>
+              <li>Step 7 window ends: {when(liveLink.step7EndsAt)}</li>
+              <li>
+                Jackboy link approval ends (Mothership&apos;s copy):{" "}
+                {when(liveLink.jackboyApprovalEndsAt)}
               </li>
-            ))}
-          </ul>
-          {liveLink.blocker && (
-            <p className="text-xs text-muted-foreground" role="note">
-              {liveLink.blocker}
-            </p>
-          )}
-          {!linkOn && (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={props.linkConfirmed}
-                disabled={!liveLink.canCheck || props.busy}
-                onChange={(e) => props.onLinkConfirmedChange(e.target.checked)}
-              />
-              <span>
-                I authorize activating the live link: one signed handshake and one signed safety
-                read. No job, self-test or CODE request is sent.
-              </span>
-            </label>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
+              <li>
+                A new connection would end at: {when(liveLink.connectionEndsAt)} (the earlier of the
+                two; Jackboy refuses anything longer)
+              </li>
+            </ul>
+            <ul className="space-y-1 text-xs" aria-label="Mothership link gates">
+              {liveLink.items.map((item) => (
+                <li key={item.key} className="flex gap-1.5">
+                  {item.ok ? (
+                    <CheckCircle2 size={14} aria-hidden className="mt-0.5 shrink-0 text-primary" />
+                  ) : (
+                    <XCircle size={14} aria-hidden className="mt-0.5 shrink-0 text-destructive" />
+                  )}
+                  <span>
+                    <strong>{item.label}</strong> ({item.ok ? "ready" : "not ready"}): {item.detail}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {liveLink.blocker && (
+              <p className="text-xs text-muted-foreground" role="note">
+                {liveLink.blocker}
+              </p>
+            )}
             {!linkOn && (
-              <Button
-                size="sm"
-                disabled={!canActivateLink}
-                onClick={() => props.onActivate("live_link")}
-              >
-                {spinner("activate_link")}
-                Activate live link
-              </Button>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={props.linkConfirmed}
+                  disabled={!liveLink.canCheck || props.busy}
+                  onChange={(e) => props.onLinkConfirmedChange(e.target.checked)}
+                />
+                <span>
+                  I authorize activating the live link: one signed handshake and one signed safety
+                  read. No job, self-test or CODE request is sent.
+                </span>
+              </label>
             )}
-            {linkOn && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={props.busy || !props.mfaFresh}
-                onClick={props.onCheck}
-              >
-                {spinner("check")}
-                Check live connection
-              </Button>
-            )}
-            {linkOn && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={props.busy}
-                onClick={() => props.onDeactivate("live_link")}
-              >
-                Deactivate live link
-              </Button>
-            )}
-            {waiting("activate_link")}
-            {waiting("check")}
-            {liveLink.canCheck && !props.mfaFresh && (
-              <span className="text-xs text-muted-foreground">
-                Enter a fresh two-step code first.
-              </span>
-            )}
-          </div>
-          <Result result={props.linkResult} />
-          <Result result={props.result} />
-        </article>
+            <div className="flex flex-wrap items-center gap-2">
+              {!linkOn && (
+                <Button
+                  size="sm"
+                  disabled={!canActivateLink}
+                  onClick={() => props.onActivate("live_link")}
+                >
+                  {spinner("activate_link")}
+                  Activate live link
+                </Button>
+              )}
+              {linkOn && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={props.busy || !props.mfaFresh}
+                  onClick={props.onCheck}
+                >
+                  {spinner("check")}
+                  Check live connection
+                </Button>
+              )}
+              {linkOn && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={props.busy}
+                  onClick={() => props.onDeactivate("live_link")}
+                >
+                  Deactivate live link
+                </Button>
+              )}
+              {waiting("activate_link")}
+              {waiting("check")}
+              {liveLink.canCheck && !props.mfaFresh && (
+                <span className="text-xs text-muted-foreground">
+                  Enter a fresh two-step code first.
+                </span>
+              )}
+            </div>
+            <Result result={props.linkResult} />
+            <Result result={props.result} />
+          </article>
+        )}
 
-        <article aria-labelledby="code-sub" className="space-y-2 rounded border p-3">
-          <h3 id="code-sub" className="flex items-center gap-1.5 font-medium">
-            <Power size={14} aria-hidden /> Step 10 · Autonomy authorization
-          </h3>
-          <p className="text-sm">
-            Activation: <strong>{activationLine(autonomy)}</strong>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            Authorization only. Caps enforced on every job: $0.50 per AI call, $1 reserved per task,
-            $5 per day, $10 total. Execution also needs every stop released, a fresh Jackboy reading
-            that allows autonomy, and a Jackboy permit per job renewed every 20 seconds.
-          </p>
-          <p className="text-xs font-medium">What blocks execution now:</p>
-          <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
-            {system.autonomous.blockers.map((r) => (
-              <li key={r}>{r}</li>
-            ))}
-          </ul>
-          {!autoOn && (
-            <label className="flex items-start gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="mt-1"
-                checked={props.autonomyConfirmed}
-                disabled={!linkOn || !props.step10Approved || props.busy}
-                onChange={(e) => props.onAutonomyConfirmedChange(e.target.checked)}
-              />
-              <span>
-                I authorize activating OMNI autonomy authorization under these caps. It starts
-                nothing and releases no stop.
-              </span>
-            </label>
-          )}
-          <div className="flex flex-wrap items-center gap-2">
+        {showAutonomy && (
+          <article aria-labelledby="code-sub" className="space-y-2 rounded border p-3">
+            <h3 id="code-sub" className="flex items-center gap-1.5 font-medium">
+              <Power size={14} aria-hidden /> Step 10 · Autonomy authorization
+            </h3>
+            <p className="text-sm">
+              Activation: <strong>{activationLine(autonomy)}</strong>
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Authorization only. Caps enforced on every job: $0.50 per AI call, $1 reserved per
+              task, $5 per day, $10 total. Execution also needs every stop released, a fresh Jackboy
+              reading that allows autonomy, and a Jackboy permit per job renewed every 20 seconds.
+            </p>
+            <p className="text-xs font-medium">What blocks execution now:</p>
+            <ul className="list-disc space-y-1 pl-4 text-xs text-muted-foreground">
+              {system.autonomous.blockers.map((r) => (
+                <li key={r}>{r}</li>
+              ))}
+            </ul>
             {!autoOn && (
-              <Button
-                size="sm"
-                disabled={!canActivateAuto}
-                onClick={() => props.onActivate("autonomy")}
-              >
-                {spinner("activate_autonomy")}
-                Activate autonomy authorization
-              </Button>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  className="mt-1"
+                  checked={props.autonomyConfirmed}
+                  disabled={!linkOn || !props.step10Approved || props.busy}
+                  onChange={(e) => props.onAutonomyConfirmedChange(e.target.checked)}
+                />
+                <span>
+                  I authorize activating OMNI autonomy authorization under these caps. It starts
+                  nothing and releases no stop.
+                </span>
+              </label>
             )}
-            {autoOn && (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={props.busy}
-                onClick={() => props.onDeactivate("autonomy")}
-              >
-                Deactivate autonomy authorization
-              </Button>
-            )}
-            {waiting("activate_autonomy")}
-            {!linkOn && (
-              <span className="text-xs text-muted-foreground">Activate the live link first.</span>
-            )}
-            {linkOn && !props.step10Approved && (
-              <span className="text-xs text-muted-foreground">Approve Step 10 first.</span>
-            )}
-          </div>
-          <Result result={props.autonomyResult} />
-        </article>
+            <div className="flex flex-wrap items-center gap-2">
+              {!autoOn && (
+                <Button
+                  size="sm"
+                  disabled={!canActivateAuto}
+                  onClick={() => props.onActivate("autonomy")}
+                >
+                  {spinner("activate_autonomy")}
+                  Activate autonomy authorization
+                </Button>
+              )}
+              {autoOn && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={props.busy}
+                  onClick={() => props.onDeactivate("autonomy")}
+                >
+                  Deactivate autonomy authorization
+                </Button>
+              )}
+              {waiting("activate_autonomy")}
+              {!linkOn && (
+                <span className="text-xs text-muted-foreground">Activate the live link first.</span>
+              )}
+              {linkOn && !props.step10Approved && (
+                <span className="text-xs text-muted-foreground">Approve Step 10 first.</span>
+              )}
+            </div>
+            <Result result={props.autonomyResult} />
+          </article>
+        )}
 
         <article aria-labelledby="safety-sub" className="space-y-2 rounded border p-3">
           <h3 id="safety-sub" className="flex items-center gap-1.5 font-medium">
@@ -424,41 +434,43 @@ export function LiveLinkPanel(props: {
           </p>
         </article>
 
-        <article aria-labelledby="terminal-sub" className="space-y-2 rounded border p-3">
-          <h3 id="terminal-sub" className="flex items-center gap-1.5 font-medium">
-            <CircleDashed size={14} aria-hidden /> Manual OMNI Terminal (separate from CODE)
-          </h3>
-          <ul className="space-y-1 text-xs text-muted-foreground">
-            <li>
-              Not affected by the CODE Emergency Stop. Refused only while a verified Jackboy reading
-              says its System Kill Switch is on
-              {safety.manualBlocked ? (
-                <strong className="text-destructive"> — that is the case now.</strong>
-              ) : (
-                " (not the case now)."
-              )}
-            </li>
-            <li>
-              The command bar (for example <code>status</code> or <code>probe</code>) answers from
-              Mothership's own records and never sends a job or CODE request.
-            </li>
-            <li>
-              Cloud sandbox commands need their own settings and gates:{" "}
-              {sandbox.configured
-                ? sandbox.enabled
-                  ? "settings present and switch on; a fresh passkey, the terminal switch and a passing sandbox self-test are still required."
-                  : "settings present, but OMNI_SANDBOX_ENABLED is off."
-                : "sandbox settings are not set, so sandbox commands stay unavailable."}
-            </li>
-            <li>
-              Mothership's own Emergency Stop is changed only in{" "}
-              <Link to="/omni-terminal" className="underline">
-                OMNI Terminal
-              </Link>
-              .
-            </li>
-          </ul>
-        </article>
+        {!props.affectedKinds && (
+          <article aria-labelledby="terminal-sub" className="space-y-2 rounded border p-3">
+            <h3 id="terminal-sub" className="flex items-center gap-1.5 font-medium">
+              <CircleDashed size={14} aria-hidden /> Manual OMNI Terminal (separate from CODE)
+            </h3>
+            <ul className="space-y-1 text-xs text-muted-foreground">
+              <li>
+                Not affected by the CODE Emergency Stop. Refused only while a verified Jackboy
+                reading says its System Kill Switch is on
+                {safety.manualBlocked ? (
+                  <strong className="text-destructive"> — that is the case now.</strong>
+                ) : (
+                  " (not the case now)."
+                )}
+              </li>
+              <li>
+                The command bar (for example <code>status</code> or <code>probe</code>) answers from
+                Mothership's own records and never sends a job or CODE request.
+              </li>
+              <li>
+                Cloud sandbox commands need their own settings and gates:{" "}
+                {sandbox.configured
+                  ? sandbox.enabled
+                    ? "settings present and switch on; a fresh passkey, the terminal switch and a passing sandbox self-test are still required."
+                    : "settings present, but OMNI_SANDBOX_ENABLED is off."
+                  : "sandbox settings are not set, so sandbox commands stay unavailable."}
+              </li>
+              <li>
+                Mothership's own Emergency Stop is changed only in{" "}
+                <Link to="/omni-terminal" className="underline">
+                  OMNI Terminal
+                </Link>
+                .
+              </li>
+            </ul>
+          </article>
+        )}
       </div>
     </section>
   );

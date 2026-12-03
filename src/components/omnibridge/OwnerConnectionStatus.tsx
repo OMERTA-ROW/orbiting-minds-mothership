@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Link } from "@tanstack/react-router";
+import { ActivationSetupLink } from "@/components/ActivationSetupLink";
 import { RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getUnifiedExecutionState } from "@/lib/unified-activation.functions";
@@ -71,9 +71,9 @@ export function OwnerConnectionStatus() {
           : phase === "failed"
             ? "Status could not be read (owner sign-in with your 6-digit code is required). Treat everything as off."
             : `${view.note}${view.checkedAt ? ` Checked ${new Date(view.checkedAt).toLocaleTimeString()}.` : ""}`}{" "}
-        <Link to="/activation-approvals" className="text-primary underline underline-offset-4">
-          Full readiness details
-        </Link>
+        <ActivationSetupLink className="text-primary underline underline-offset-4">
+          Required activation setup
+        </ActivationSetupLink>
       </p>
     </section>
   );

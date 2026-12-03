@@ -16,6 +16,7 @@ import {
   type ShownOutcome,
 } from "@/lib/activation-outcome";
 import { Button } from "@/components/ui/button";
+import type { ActivationLifecycleKind } from "@/lib/activation-lifecycle";
 
 type Facts = Awaited<ReturnType<typeof getActivationReadiness>>;
 type Outcome = ShownOutcome | { inProgress: true; attemptedAt: number };
@@ -47,9 +48,14 @@ export function ActivationOrchestrator(props: {
   timeoutMs?: number;
   /** Client time of the latest successful "Verify executor" (display only). */
   executorVerifiedAt?: number | null;
+  /** Initial setup includes both; reactivation exposes only the lifecycle scopes that require it. */
+  affectedKinds?: readonly ActivationLifecycleKind[];
 }) {
   const read = useServerFn(getActivationReadiness);
   const run = useServerFn(activateTogether);
+  const affectedKinds = props.affectedKinds ?? (["live_link", "autonomy"] as const);
+  const allowLiveLink = affectedKinds.includes("live_link");
+  const allowAutonomy = affectedKinds.includes("autonomy");
   const [facts, setFacts] = useState<Facts | null>(null);
   const [factsReadAt, setFactsReadAt] = useState(0);
   const [readError, setReadError] = useState("");
@@ -229,33 +235,39 @@ export function ActivationOrchestrator(props: {
       )}
       <fieldset className="space-y-1 text-sm" disabled={running || props.busy}>
         <legend className="font-medium">Include (each is your separate choice)</legend>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={sel.liveLink}
-            disabled={!props.step9Approved}
-            onChange={(e) => setSel((s) => ({ ...s, liveLink: e.target.checked }))}
-          />
-          {STAGE_LABEL.live_link}
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={sel.autonomy}
-            disabled={!props.step10Approved}
-            onChange={(e) => setSel((s) => ({ ...s, autonomy: e.target.checked }))}
-          />
-          {STAGE_LABEL.autonomy}
-        </label>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={sel.arm}
-            disabled={!props.step10Approved}
-            onChange={(e) => setSel((s) => ({ ...s, arm: e.target.checked }))}
-          />
-          {STAGE_LABEL.arm} (needs the staging executor (Vultr) enabled; starts nothing)
-        </label>
+        {allowLiveLink && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sel.liveLink}
+              disabled={!props.step9Approved}
+              onChange={(e) => setSel((s) => ({ ...s, liveLink: e.target.checked }))}
+            />
+            {STAGE_LABEL.live_link}
+          </label>
+        )}
+        {allowAutonomy && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sel.autonomy}
+              disabled={!props.step10Approved}
+              onChange={(e) => setSel((s) => ({ ...s, autonomy: e.target.checked }))}
+            />
+            {STAGE_LABEL.autonomy}
+          </label>
+        )}
+        {allowAutonomy && (
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={sel.arm}
+              disabled={!props.step10Approved}
+              onChange={(e) => setSel((s) => ({ ...s, arm: e.target.checked }))}
+            />
+            {STAGE_LABEL.arm} (needs the staging executor (Vultr) enabled; starts nothing)
+          </label>
+        )}
       </fieldset>
       <Button disabled={disabled} onClick={() => void start()}>
         {running ? "Activating… (up to 2½ minutes)" : "Activate selected together"}

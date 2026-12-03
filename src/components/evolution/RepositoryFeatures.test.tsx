@@ -18,6 +18,9 @@ vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@/hooks/use-account", () => ({
   useAccount: () => ({ ready: true, user: { id: "test-owner" } }),
 }));
+vi.mock("@/hooks/use-activation-lifecycle", () => ({
+  useActivationLifecycle: () => ({ showSetup: false }),
+}));
 vi.mock("@/lib/repository-features.functions", () => ({
   readRepositoryFeatures: seam.read,
   readFeatureInventory: seam.inventory,

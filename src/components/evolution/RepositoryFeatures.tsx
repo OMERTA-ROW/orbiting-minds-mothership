@@ -12,6 +12,7 @@ import {
   readAccessDiagnosis,
 } from "@/lib/repository-features.functions";
 import { RepositoryPicker } from "./RepositoryPicker";
+import { ActivationSetupButton } from "@/components/ActivationSetupLink";
 import { featureLabels, featureBlockers, type RepositoryFeature } from "@/lib/repository-features";
 
 export function RepositoryFeatures({ feature }: { feature: RepositoryFeature }) {
@@ -311,9 +312,7 @@ export function RepositoryFeatures({ feature }: { feature: RepositoryFeature }) 
           durable audit. Nothing here changes a gate.
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline">
-            <Link to="/activation-approvals">Approval controls</Link>
-          </Button>
+          <ActivationSetupButton label="Required approval controls" />
           <Button asChild size="sm" variant="outline">
             <Link to="/account-security">Two-step sign-in</Link>
           </Button>

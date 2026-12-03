@@ -2,6 +2,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronDown, Orbit } from "lucide-react";
 import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { Button } from "@/components/ui/button";
+import { useActivationLifecycle } from "@/hooks/use-activation-lifecycle";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,6 +19,8 @@ const tools = [
 
 export function OmniAreaHeader() {
   const path = useRouterState({ select: (s) => s.location.pathname });
+  const { showSetup } = useActivationLifecycle();
+  const visibleTools = tools.filter((tool) => tool.to !== "/activation-approvals" || showSetup);
   return (
     <header className="omni-area-header mx-auto max-w-[1440px] border-b border-border px-5 py-6 md:px-10">
       <div className="flex items-center gap-4">
@@ -55,7 +58,7 @@ export function OmniAreaHeader() {
             align="start"
             className="max-h-[65svh] w-64 overflow-y-auto bg-popover text-popover-foreground"
           >
-            {tools.map((tool) => (
+            {visibleTools.map((tool) => (
               <DropdownMenuItem asChild key={tool.to}>
                 <Link to={tool.to}>{tool.label}</Link>
               </DropdownMenuItem>

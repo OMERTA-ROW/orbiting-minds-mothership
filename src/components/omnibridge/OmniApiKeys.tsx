@@ -1,15 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import {
-  KeyRound,
-  Copy,
-  RefreshCw,
-  Ban,
-  Plus,
-  ShieldCheck,
-  TerminalSquare,
-  Smartphone,
-} from "lucide-react";
+import { KeyRound, Copy, RefreshCw, Ban, Plus, TerminalSquare, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Link } from "@tanstack/react-router";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -17,6 +8,7 @@ import { JackboyLinkPanel } from "./JackboyLinkPanel";
 import { JackboyDispatchReview } from "./JackboyDispatchReview";
 import { OmniNoopWorker } from "./OmniNoopWorker";
 import { OwnerConnectionStatus } from "./OwnerConnectionStatus";
+import { ActivationSetupButton } from "@/components/ActivationSetupLink";
 import { OmniDelegations } from "./OmniDelegations";
 import {
   createOmniApiKey,
@@ -200,11 +192,7 @@ export function OmniApiKeys() {
         >
           <Plus size={14} aria-hidden /> New API key
         </Button>
-        <Button asChild variant="outline">
-          <Link to="/activation-approvals">
-            <ShieldCheck size={14} aria-hidden /> Approvals
-          </Link>
-        </Button>
+        <ActivationSetupButton label="Required approvals" />
         <Button asChild variant="outline">
           <Link to="/omni-terminal">
             <TerminalSquare size={14} aria-hidden /> Terminal

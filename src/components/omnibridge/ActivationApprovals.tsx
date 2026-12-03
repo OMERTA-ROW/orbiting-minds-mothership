@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Link } from "@tanstack/react-router";
+import { Link, Navigate } from "@tanstack/react-router";
 import {
   CheckCircle2,
   ChevronDown,
@@ -62,6 +62,7 @@ import {
 import { OwnerCodeForm } from "@/components/account/OwnerCodeForm";
 import { ApprovalBuildBanner } from "@/components/omnibridge/ApprovalBuildBanner";
 import { useDemandPolling } from "@/hooks/use-demand-polling";
+import { activationLifecycleFromRecords } from "@/lib/activation-lifecycle";
 
 type Listed = Awaited<ReturnType<typeof listActivationApprovals>>;
 type Loaded = Extract<Listed, { rows: unknown }>;
@@ -245,6 +246,17 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
     return data.mfaAgeSeconds <= FRESH_MFA_SECONDS;
   }, [data]);
 
+  const lifecycle = data
+    ? activationLifecycleFromRecords({
+        activations: data.activations,
+        rows: data.rows,
+        securityResetAt: data.securityResetAt,
+        selfTestFresh: data.selfTest?.fresh === true,
+        now,
+      })
+    : null;
+  const setupStepLimit = lifecycle?.setupKinds.includes("autonomy") ? 10 : 9;
+  const setupRows = data?.rows.filter((row) => row.step <= setupStepLimit) ?? [];
   const views = useMemo(
     () =>
       data
@@ -260,7 +272,8 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         : [],
     [data, now, mfaFresh],
   );
-  const nextStep = nextEligibleStep(views);
+  const visibleViews = views.filter((view) => view.step <= setupStepLimit);
+  const nextStep = nextEligibleStep(visibleViews);
 
   // Move focus to the next eligible step on load and whenever it changes.
   useEffect(() => {
@@ -688,12 +701,32 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
     );
   }
 
+  if (lifecycle?.resolved && lifecycle.setupKinds.length === 0) return <Navigate to="/" replace />;
+  if (!lifecycle || lifecycle.setupKinds.length === 0)
+    return (
+      <main className="mx-auto max-w-3xl space-y-4 px-6 py-16">
+        <h1 className="text-2xl">Activation state not verified</h1>
+        <p role="alert" className="rounded-lg border bg-card p-4 text-sm">
+          The authoritative lifecycle state is missing or uncertain. Setup was not inferred and no
+          activation is shown as verified.
+        </p>
+        <div className="flex gap-2">
+          <Button asChild variant="outline">
+            <Link to="/">Open normal workspace</Link>
+          </Button>
+          <Button variant="ghost" onClick={() => void checkAccess()}>
+            Retry state check
+          </Button>
+        </div>
+      </main>
+    );
+
   const resetAt = data.securityResetAt;
-  const effective = effectiveRows(data.rows, resetAt);
+  const effective = effectiveRows(setupRows, resetAt);
   const checksReady = data.checksStore === "ready";
   const approvedCount = effective.filter((r) => isEffectivelyApproved(r, now)).length;
   const next = nextAction({
-    rows: data.rows,
+    rows: setupRows,
     checks: data.checks,
     now,
     resetAt,
@@ -725,20 +758,20 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         <ApprovalBuildBanner />
         <p className="text-sm text-muted-foreground">
           Go-live checklist for the OMNI–Jackboy link and CODE. Steps unlock in order.{" "}
-          {approvedCount} of {ACTIVATION_STEPS.length} approved.
+          {approvedCount} of {setupRows.length} approved.
         </p>
         <div
           role="progressbar"
           aria-label="Approved steps"
           aria-valuemin={0}
-          aria-valuemax={ACTIVATION_STEPS.length}
+          aria-valuemax={setupRows.length}
           aria-valuenow={approvedCount}
-          aria-valuetext={`${approvedCount} of ${ACTIVATION_STEPS.length} approved`}
+          aria-valuetext={`${approvedCount} of ${setupRows.length} approved`}
           className="h-2 w-full overflow-hidden rounded-full bg-muted"
         >
           <div
             className="h-full bg-primary transition-[width] motion-reduce:transition-none"
-            style={{ width: `${(approvedCount / ACTIVATION_STEPS.length) * 100}%` }}
+            style={{ width: `${setupRows.length ? (approvedCount / setupRows.length) * 100 : 0}%` }}
           />
         </div>
         {signedInLine}
@@ -927,7 +960,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
       </div>
 
       <ol className="space-y-4">
-        {views.map((view) => {
+        {visibleViews.map((view) => {
           const meta = ACTIVATION_STEPS.find((s) => s.step === view.step)!;
           const row = data.rows.find((r) => r.step === view.step)!;
           const check = data.checks.find((c) => c.step === view.step);
@@ -1279,6 +1312,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         busy={busy}
         onChanged={() => void refresh().catch(() => {})}
         executorVerifiedAt={executorVerifiedAt}
+        affectedKinds={lifecycle.setupKinds}
       />
       <UnifiedExecutionStatus
         onChanged={() => void refresh().catch(() => {})}
@@ -1289,6 +1323,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         liveLink={data.liveLink}
         system={data.system}
         activations={data.activations}
+        affectedKinds={lifecycle.setupKinds}
         safety={data.safety}
         sandbox={data.sandbox}
         step10Approved={effective.some((r) => r.step === 10 && isEffectivelyApproved(r, now))}

@@ -25,6 +25,7 @@ import {
 import { evolutionAccessQuery, evolutionWorkspaceQuery } from "@/lib/evolution-query";
 import { createEvolutionProject, saveEvolutionConfig } from "@/lib/evolution.functions";
 import { OwnerHome } from "@/components/evolution/console/OwnerHome";
+import { ActivationSetupButton } from "@/components/ActivationSetupLink";
 
 export type WorkspaceView =
   "home" | "repositories" | "pull-requests" | "actions" | "migrations" | "deployments" | "settings";
@@ -461,9 +462,7 @@ function ExistingControls() {
         <Button asChild variant="outline">
           <Link to="/omni-terminal">OMNI Terminal & Stop</Link>
         </Button>
-        <Button asChild variant="outline">
-          <Link to="/activation-approvals">Activation approvals</Link>
-        </Button>
+        <ActivationSetupButton label="Required activation approvals" />
         <Button asChild variant="outline">
           <Link to="/omni-api-keys">Connections & keys</Link>
         </Button>

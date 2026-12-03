@@ -12,6 +12,7 @@ import {
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import type { navItems } from "@/components/nav-groups";
+import { useActivationLifecycle } from "@/hooks/use-activation-lifecycle";
 
 const PaletteContext = createContext<(() => void) | null>(null);
 
@@ -65,6 +66,7 @@ export function CommandPaletteProvider({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
+  const { isOwner, showSetup } = useActivationLifecycle();
   const reveal = () => {
     setQuery("");
     setOpen(true);
@@ -81,7 +83,11 @@ export function CommandPaletteProvider({
     return () => document.removeEventListener("keydown", keydown);
   }, []);
   const q = query.toLowerCase().trim();
-  const pages = navigation.filter((p) => !q || p.label.toLowerCase().includes(q));
+  const pages = navigation.filter(
+    (p) =>
+      (!isOwner || p.to !== "/activation-approvals" || showSetup) &&
+      (!q || p.label.toLowerCase().includes(q)),
+  );
   return (
     <PaletteContext.Provider value={reveal}>
       {children}

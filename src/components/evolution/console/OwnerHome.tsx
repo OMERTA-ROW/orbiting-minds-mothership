@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { OwnerConsoleShell } from "./OwnerConsoleShell";
 import { ConsolePanel, EmptyState, MetricCard, StateLine } from "./ConsolePrimitives";
 import { consoleDate } from "./console-utils";
+import { OwnerControlSwitches } from "./OwnerControlSwitches";
 
 const services = [
   {
@@ -101,6 +102,8 @@ export function OwnerHome() {
             </Button>
           </div>
         </section>
+
+        <OwnerControlSwitches />
 
         <section
           aria-label="Platform services"

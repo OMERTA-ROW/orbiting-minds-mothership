@@ -25,6 +25,11 @@ vi.mock("@tanstack/react-router", () => ({
   Link: ({ children, to }: { children: React.ReactNode; to: string }) => (
     <a href={to}>{children}</a>
   ),
+  Navigate: ({ to }: { to: string }) => (
+    <a data-testid="workspace-redirect" href={to}>
+      Normal workspace
+    </a>
+  ),
 }));
 vi.mock("@/integrations/supabase/client", () => ({
   supabase: {
@@ -87,6 +92,7 @@ function snapshot(
     autonomyActive?: boolean;
     reconcileLink?: boolean;
     safety?: ReturnType<typeof safetyView>;
+    selfTest?: { action: string; occurred_at: string; fresh: boolean } | null;
   } = {},
 ) {
   const rows = Array.from({ length: 10 }, (_, index) => {
@@ -147,7 +153,7 @@ function snapshot(
       runnerOriginConfigured: mode === "runner_only",
       attention: [],
     },
-    selfTest: null,
+    selfTest: overrides.selfTest ?? null,
     liveLink,
     safety,
     activations,
@@ -945,20 +951,48 @@ describe("Steps 9–10 activation panel", () => {
     expect(within(panel()).queryByRole("button", { name: /release/i })).toBeNull();
   });
 
-  it("after the link is active, Step 10 activation is offered and shows Authorized — blocked, never running", async () => {
+  it("opens the normal workspace without setup after verified activation", async () => {
     mocks.list.mockResolvedValue(
       live(10, { linkActive: true, autonomyActive: true, safety: engaged() }),
     );
     render(<ActivationApprovals />);
-    await screen.findByRole("heading", { name: /^10\. / });
-    const s = within(states());
-    expect(s.getAllByText("Authorized — blocked")).toHaveLength(2);
-    expect(s.getByText("engaged")).toBeInTheDocument();
-    expect(s.queryByText("Running")).toBeNull();
-    expect(within(panel()).getAllByText(/CODE Emergency Stop engaged/).length).toBeGreaterThan(0);
+    expect(await screen.findByTestId("workspace-redirect")).toHaveAttribute("href", "/");
+    expect(screen.queryByRole("heading", { name: "Activation Approvals" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deactivate autonomy authorization" })).toBeNull();
+    expect(mocks.activateAuto).not.toHaveBeenCalled();
+  });
+
+  it("keeps setup closed for an ordinary owner-Off lifecycle", async () => {
+    const value = live(10, {
+      linkActive: true,
+      autonomyActive: true,
+      selfTest: {
+        action: "self_test_passed",
+        occurred_at: new Date().toISOString(),
+        fresh: true,
+      },
+    });
+    value.activations = value.activations.map((activation) => ({
+      ...activation,
+      status: "revoked" as const,
+      reason: "owner_revoked",
+      effective: false,
+      reconcileRequired: false,
+    }));
+    mocks.list.mockResolvedValue(value);
+    render(<ActivationApprovals />);
+    expect(await screen.findByTestId("workspace-redirect")).toHaveAttribute("href", "/");
+    expect(mocks.deactivate).not.toHaveBeenCalled();
+  });
+
+  it("fails closed without lifecycle rows instead of presenting setup as verified", async () => {
+    mocks.list.mockResolvedValue({ ...live(10), activations: [] });
+    render(<ActivationApprovals />);
     expect(
-      within(panel()).getByRole("button", { name: "Deactivate autonomy authorization" }),
-    ).toBeEnabled();
+      await screen.findByRole("heading", { name: "Activation state not verified" }),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Activate selected together" })).toBeNull();
+    expect(screen.queryByTestId("workspace-redirect")).toBeNull();
   });
 
   it("activates autonomy authorization only with its own checkbox and reports what still blocks execution", async () => {
@@ -1020,12 +1054,8 @@ describe("Steps 9–10 activation panel", () => {
     expect(mocks.activateLink).not.toHaveBeenCalled();
     expect(mocks.decide).not.toHaveBeenCalled();
   });
-  it("deactivates without a code and refreshes the safety state without changing anything else", async () => {
+  it("hides the unaffected live-link controls during autonomy-only setup", async () => {
     mocks.list.mockResolvedValue({ ...live(9, { linkActive: true }), mfaAgeSeconds: null });
-    mocks.deactivate.mockResolvedValue({
-      ok: true,
-      message: "Live link deactivated (autonomy authorization ended too).",
-    });
     mocks.safety.mockResolvedValue({
       ok: true,
       checked: true,
@@ -1033,17 +1063,10 @@ describe("Steps 9–10 activation panel", () => {
       safety: safetyView(null, Date.now()),
     });
     render(<ActivationApprovals />);
-    await screen.findByRole("heading", { name: /^9\. / });
-    // With the link in effect, the page keeps the signed safety reading current automatically.
-    await waitFor(() => expect(mocks.safety).toHaveBeenCalledTimes(1));
-    fireEvent.click(within(panel()).getByRole("button", { name: "Refresh safety state" }));
-    await waitFor(() => expect(mocks.safety).toHaveBeenCalledTimes(2));
-    expect(await within(panel()).findByText(/recorded as unknown/)).toBeInTheDocument();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Deactivate live link" }));
-    await waitFor(() =>
-      expect(mocks.deactivate).toHaveBeenCalledWith({ data: { kind: "live_link" } }),
-    );
-    expect(mocks.decide).not.toHaveBeenCalled();
+    await screen.findByRole("heading", { name: /^10\. / });
+    expect(within(panel()).queryByRole("button", { name: "Deactivate live link" })).toBeNull();
+    expect(within(panel()).getByRole("button", { name: "Refresh safety state" })).toBeEnabled();
+    expect(mocks.deactivate).not.toHaveBeenCalled();
     expect(mocks.activateLink).not.toHaveBeenCalled();
   });
 });

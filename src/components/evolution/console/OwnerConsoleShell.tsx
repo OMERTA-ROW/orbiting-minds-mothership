@@ -53,6 +53,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { OmniInterfaceLink } from "@/components/OmniInterfaceLink";
 import { navGroups } from "@/components/nav-groups";
+import { useActivationLifecycle } from "@/hooks/use-activation-lifecycle";
 
 export type ConsoleArea = "home" | "developer" | "development" | "cloud" | "agents";
 const homeNavigation = [
@@ -161,7 +162,8 @@ function Navigation({
   onNavigate?: (() => void) | undefined;
 }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const entries =
+  const { showSetup } = useActivationLifecycle();
+  const areaEntries =
     area === "developer"
       ? developerNavigation
       : area === "development"
@@ -171,6 +173,9 @@ function Navigation({
           : area === "agents"
             ? agentNavigation
             : homeNavigation;
+  const entries = areaEntries.filter(
+    (item) => !("to" in item) || item.to !== "/activation-approvals" || showSetup,
+  );
   return (
     <nav
       aria-label={area === "home" ? "Evolution workspace" : `${area} workspace`}
@@ -249,36 +254,42 @@ function Navigation({
           All workspace tools
         </summary>
         <div className="mt-2">
-          {navGroups.map((group) => (
-            <details
-              key={group.id}
-              className="mb-1"
-              open={group.items.some((item) => item.to === path) || undefined}
-            >
-              <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-console-raised hover:text-gold-light">
-                {group.label}
-              </summary>
-              <ul className="mt-1 space-y-1 border-l border-gold/15 pl-2">
-                {group.items.map((item) => (
-                  <li key={item.to}>
-                    <Link
-                      to={item.to}
-                      search={(previous) => ({ ...previous, repoPage: 1 })}
-                      onClick={onNavigate}
-                      aria-current={path === item.to ? "page" : undefined}
-                      title={item.note}
-                      className={cn(
-                        "flex min-h-10 items-center rounded-lg px-3 py-2 text-xs text-muted-foreground hover:bg-console-raised hover:text-foreground",
-                        path === item.to && "bg-console-active text-gold-light",
-                      )}
-                    >
-                      {item.label}
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            </details>
-          ))}
+          {navGroups.map((group) => {
+            const items = group.items.filter(
+              (item) => item.to !== "/activation-approvals" || showSetup,
+            );
+            if (items.length === 0) return null;
+            return (
+              <details
+                key={group.id}
+                className="mb-1"
+                open={group.items.some((item) => item.to === path) || undefined}
+              >
+                <summary className="cursor-pointer rounded-lg px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-console-raised hover:text-gold-light">
+                  {group.label}
+                </summary>
+                <ul className="mt-1 space-y-1 border-l border-gold/15 pl-2">
+                  {items.map((item) => (
+                    <li key={item.to}>
+                      <Link
+                        to={item.to}
+                        search={(previous) => ({ ...previous, repoPage: 1 })}
+                        onClick={onNavigate}
+                        aria-current={path === item.to ? "page" : undefined}
+                        title={item.note}
+                        className={cn(
+                          "flex min-h-10 items-center rounded-lg px-3 py-2 text-xs text-muted-foreground hover:bg-console-raised hover:text-foreground",
+                          path === item.to && "bg-console-active text-gold-light",
+                        )}
+                      >
+                        {item.label}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            );
+          })}
         </div>
       </details>
     </nav>
@@ -390,6 +401,7 @@ function ServiceSwitcher({ area }: { area: ConsoleArea }) {
 }
 
 function Notifications() {
+  const { showSetup } = useActivationLifecycle();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -409,12 +421,16 @@ function Notifications() {
         <p className="px-1 py-3 text-xs leading-5 text-muted-foreground">
           Not connected. No notification provider is configured; no unread count is inferred.
         </p>
-        <DropdownMenuSeparator className="bg-gold/15" />
-        <DropdownMenuItem asChild>
-          <Link to="/activation-approvals" className="py-2.5">
-            Review existing approval records
-          </Link>
-        </DropdownMenuItem>
+        {showSetup && (
+          <>
+            <DropdownMenuSeparator className="bg-gold/15" />
+            <DropdownMenuItem asChild>
+              <Link to="/activation-approvals" className="py-2.5">
+                Review required activation setup
+              </Link>
+            </DropdownMenuItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

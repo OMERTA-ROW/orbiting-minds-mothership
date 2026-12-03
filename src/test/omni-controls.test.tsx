@@ -12,6 +12,9 @@ const mocks = vi.hoisted(() => ({
   revoke: vi.fn(),
 }));
 vi.mock("@/hooks/use-account", () => ({ useAccount: () => ({ user: mocks.user, ready: true }) }));
+vi.mock("@/hooks/use-activation-lifecycle", () => ({
+  useActivationLifecycle: () => ({ showSetup: false }),
+}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   Link: ({ children }: { children: React.ReactNode }) => <a>{children}</a>,

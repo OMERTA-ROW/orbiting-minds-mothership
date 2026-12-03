@@ -6,9 +6,9 @@
  */
 export const APPROVAL_FLOW_SCHEMA = "evolution.approval-flow/v1";
 /** Bump whenever the approvals screen or its server rules change in a way the owner must know about. */
-export const APPROVAL_FLOW_VERSION = 17;
+export const APPROVAL_FLOW_VERSION = 18;
 export const APPROVAL_FLOW_SUMMARY =
-  "Checks only record evidence; the owner approves separately with a fresh two-step code";
+  "Verified activation stays out of the workspace; only explicit initial setup or reactivation reopens affected approvals";
 
 export const LIVE_ORIGIN = "https://evoomni.tech";
 export const LIVE_HOSTS = [

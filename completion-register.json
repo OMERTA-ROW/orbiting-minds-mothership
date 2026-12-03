@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "created_at": "2026-10-22",
-  "updated_at": "2026-12-02T11:10:00Z",
+  "updated_at": "2026-12-03T07:32:14Z",
   "project_name": "Evolution Mothership",
   "canonical_plan_url": "https://app.notion.com/p/401c1161030681e68d29f9a4bf7c5dd6",
   "source_note_urls": [
@@ -328,6 +328,14 @@
       "passed": true,
       "scope": "Workspace consolidation and internal-unit ledger only; no real-money provider, external write, autonomous activation, publication or deployment.",
       "details": "docs/EVOLUTION-PLATFORM-REVAMP-2026-11-28.md"
+    },
+    "activation-ui-cleanup": {
+      "command": "bunx vitest run src/lib/activation-lifecycle.test.ts src/test/owner-control-switches.test.tsx src/test/activation-approvals.test.tsx src/test/activation-orchestrator.test.tsx src/test/approval-flow-build.test.tsx src/components/evolution/RepositoryFeatures.test.tsx src/test/omni-controls.test.tsx; bunx vitest run --maxWorkers=2; changed-file eslint; signed-in Playwright",
+      "result": "90 focused tests and 1,872 full-suite tests passed / 23 environment-only skips. Preview build/typecheck OK; changed-file lint 0 errors with one retained Fast Refresh warning.",
+      "runtime": "Signed-in desktop/mobile read-only checks showed three compact switches, truthful unavailable/unknown states, no inferred setup link, no page errors and no mobile horizontal overflow. Fresh owner two-step verification was unavailable; no real switch was clicked and positive active/Off live acceptance remains unverified.",
+      "passed": true,
+      "scope": "Presentation and mocked authorized-API checks only; no live activation, deactivation, job, setting, production record or publication.",
+      "details": "docs/ACTIVATION-UI-CLEANUP-2026-12-03.md"
     }
   },
   "steps": [
@@ -568,6 +576,41 @@
           "next_action": "Owner creates and saves a site draft with fresh two-step sign-in.",
           "missing_input": "Gateway file/diff/comment/Actions endpoints, server/GPU provider adapters and keys, Rio engine, hosting target",
           "release_status": "Not released",
+          "release_receipt": null
+        },
+        {
+          "id": "02.07",
+          "requirement": "After verified activation, remove activation setup and navigation from the normal workspace; restore only explicit affected reactivation UI and provide compact owner-only Evolution, Omni and Jackboy Dev Control switches without changing gates.",
+          "status": "Implemented awaiting test",
+          "owner": "Lovable implementation; owner supplies fresh two-step acceptance without authorizing a live control change in this task",
+          "dependencies": ["02.02", "02.06"],
+          "changed_files": [
+            "src/lib/activation-lifecycle.ts",
+            "src/hooks/use-activation-lifecycle.ts",
+            "src/components/ActivationSetupLink.tsx",
+            "src/components/beta/AccountButton.tsx",
+            "src/components/evolution/console/OwnerControlSwitches.tsx",
+            "src/components/evolution/console/OwnerHome.tsx",
+            "src/components/evolution/console/OwnerConsoleShell.tsx",
+            "src/components/omnibridge/ActivationApprovals.tsx",
+            "src/components/omnibridge/ActivationOrchestrator.tsx",
+            "src/components/omnibridge/LiveLinkPanel.tsx",
+            "src/components/omnibridge/OmniAreaHeader.tsx",
+            "src/components/CommandPalette.tsx",
+            "src/lib/approval-flow-build.ts",
+            "docs/ACTIVATION-UI-CLEANUP-2026-12-03.md",
+            "roadmap.md"
+          ],
+          "commit": null,
+          "commit_note": "Preview-only UI and presentation-state change; final commit is reported in the completion response. No backend execution or migration change.",
+          "verified_scope": "Verified active and ordinary owner-Off lifecycles hide setup; initial/reactivation scopes restore affected controls; unknown states fail closed. Evolution names its missing global API; Omni and Jackboy use only existing live-link/autonomy activation handlers with fresh-MFA and confirmation rules preserved.",
+          "test_command": "90 focused Vitest checks; full bunx vitest run --maxWorkers=2; changed-file eslint; signed-in desktop/mobile Playwright; harness build",
+          "test_result": "Passed: 90 focused tests; 1,872 full-suite tests / 23 environment-only skips across 151 passed files and 3 skipped files. Preview build OK and lint has 0 errors.",
+          "evidence_ref": "activation-ui-cleanup",
+          "runtime_evidence": "Desktop/mobile owner session rendered the switches and truthful unavailable/not-verified states without errors or overflow. No live On/Off action was attempted; fresh two-step verification was unavailable.",
+          "next_action": "Owner may review preview and separately decide whether to exercise a real switch with fresh two-step verification; no such action is required or authorized by this cleanup.",
+          "missing_input": "Fresh owner two-step session and separate explicit authorization for any live On/Off acceptance; exact global Evolution workspace On/Off API remains absent.",
+          "release_status": "Preview only; not published or deployed",
           "release_receipt": null
         }
       ]

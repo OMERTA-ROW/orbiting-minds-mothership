@@ -1,3 +1,10 @@
+## Activation UI cleanup (2026-12-03, preview only)
+
+- [x] Hide the activation setup panel and navigation after verified activation, including ordinary owner Off/On states; restore only explicitly affected setup when reactivation is required.
+- [x] Add compact owner-only Evolution, OMNI and Jackboy Dev Control switches on the normal workspace using only existing authorized APIs; unavailable global scopes stay disabled with exact blockers.
+- [x] Fail closed on missing/uncertain lifecycle state, preserve all server gates and audit, run focused/full verification, and record the preview commit. No live switch actions, jobs, settings changes or publication.
+- [ ] Positive live active/Off UI acceptance remains unverified: the available session lacks fresh two-step verification and this task did not authorize any real switch action. Evidence: `docs/ACTIVATION-UI-CLEANUP-2026-12-03.md`.
+
 ## Evolution product areas build-out (2026-12-02, preview only)
 
 - [x] Repos: home (counts, searchable list, private/mirror/last sync, activity) and `/repos/$owner/$name` tabs Code, Commits (+detail), Branches, Pull requests (+Conversation/Commits/Files split-unified, disabled Merge), Issues (+filters, detail), Actions/CI (+run detail), Releases & tags, Settings; missing gateway endpoints named in place. Old Developer Center section addresses redirect into Repos.
@@ -26,10 +33,10 @@
 # Staged interface production-readiness overhaul (2026-11-27)
 
 ## Complete Evolution platform revamp (2026-11-28, preview only)
+
 ## OMNI health-check error classification (2026-11-29, preview only)
 
 - [x] Classify OMNI sandbox reply status/content type before reading the body; label size errors by service; 32 KB cap unchanged.
-
 
 - [x] Inventory and consolidate workspace navigation, duplicate approvals/reports and misleading or inert controls without removing working features or records.
 - [x] Preserve distinct Owner, Developer, Infrastructure, Development, Treasury, AI/Agent, OMNI Dock and API-key destinations on their existing backend contracts, with explicit setup blockers for missing providers.
@@ -696,6 +703,7 @@ Audit: no dedicated legacy-modernization feature exists. Reusable pieces: refere
 - [ ] OMNI staging isolation evidence (2026-11-29): the source now reports observed bubblewrap/non-root/network/cgroup facts (`services/omni-sandbox/bubblewrap-probe.mjs`). Blocked on the owner installing it on Omni-Staging and running one passkey health check (`services/omni-sandbox/STAGING-BUBBLEWRAP-HEALTH.md`). Execution stays off.
 
 ## Evolution product areas (2026-11-30)
+
 - [x] Phase 1: area frames, switcher, Rio entry (setup required)
 - [x] Phase 2 (partial): Repos home + tabs on existing Forgejo reads; Code tab not connected (gateway lacks file reads)
 - [ ] Phase 3 repo writes/merge — blocked: gateway write contract approval

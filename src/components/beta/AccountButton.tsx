@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LogOut, UserRound } from "lucide-react";
 import { useState } from "react";
 import { useAccount } from "@/hooks/use-account";
+import { useActivationLifecycle } from "@/hooks/use-activation-lifecycle";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +30,7 @@ export function AccountButton() {
     navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const { showSetup } = useActivationLifecycle();
 
   async function signOut() {
     setBusy(true);
@@ -73,13 +75,15 @@ export function AccountButton() {
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Signed in
           </DropdownMenuLabel>
-          {ACCOUNT_LINKS.map((l) => (
-            <DropdownMenuItem key={l.to} asChild>
-              <Link to={l.to} className="py-2.5">
-                {l.label}
-              </Link>
-            </DropdownMenuItem>
-          ))}
+          {ACCOUNT_LINKS.filter((link) => link.to !== "/activation-approvals" || showSetup).map(
+            (l) => (
+              <DropdownMenuItem key={l.to} asChild>
+                <Link to={l.to} className="py-2.5">
+                  {l.label}
+                </Link>
+              </DropdownMenuItem>
+            ),
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuItem
             disabled={busy}
