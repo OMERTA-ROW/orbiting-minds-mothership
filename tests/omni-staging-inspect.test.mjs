@@ -2,8 +2,18 @@ import assert from "node:assert/strict";
 import { createHmac, generateKeyPairSync, randomBytes } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { readFileSync } from "node:fs";
+import {
+  chmodSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { createServer } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { createExecutor, PATH, RELEASE } from "../services/omni-autonomous/executor.mjs";
 import {
@@ -16,6 +26,60 @@ import {
   createStagingControls,
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
+
+test("release directories are traversable under umask 077 and unsafe parents are refused", (t) => {
+  const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");
+  const match = installer.match(
+    /if \[\[ ! -e "\$release" && ! -L "\$release" \]\]; then\n[\s\S]*?(?=\nfor file in "\$\{files\[@\]\}")/,
+  );
+  assert.ok(match, "missing release directory setup");
+  const setup = match[0]
+    .replaceAll("-o root -g root", `-o ${process.getuid()} -g ${process.getgid()}`)
+    .replaceAll("! -user root", `! -user ${process.getuid()}`)
+    .replaceAll("-perm /022", process.platform === "darwin" ? "-perm +022" : "-perm /022");
+  const base = mkdtempSync(join(tmpdir(), "omni-release-test-"));
+  t.after(() => rmSync(base, { recursive: true, force: true }));
+  const run = (release) =>
+    spawnSync(
+      "bash",
+      [
+        "-c",
+        `set -euo pipefail; umask 077; fail() { exit 1; }; release="$1"\n${setup}`,
+        "test",
+        release,
+      ],
+      {
+        encoding: "utf8",
+      },
+    );
+  const release = join(base, "release");
+  assert.equal(run(release).status, 0);
+  const directories = [
+    release,
+    join(release, "services"),
+    join(release, "services/omni-autonomous"),
+  ];
+  for (const dir of directories) assert.equal(lstatSync(dir).mode & 0o777, 0o755, dir);
+
+  chmodSync(release, 0o700);
+  chmodSync(join(release, "services"), 0o700);
+  assert.equal(run(release).status, 0);
+  for (const dir of directories) assert.equal(lstatSync(dir).mode & 0o777, 0o755, dir);
+
+  chmodSync(join(release, "services"), 0o777);
+  assert.equal(run(release).status, 1);
+  assert.equal(lstatSync(join(release, "services")).mode & 0o777, 0o777);
+
+  chmodSync(join(release, "services"), 0o755);
+  chmodSync(release, 0o777);
+  assert.equal(run(release).status, 1);
+  assert.equal(lstatSync(release).mode & 0o777, 0o777);
+
+  const otherRelease = join(base, "symlink-release");
+  mkdirSync(otherRelease);
+  symlinkSync(release, join(otherRelease, "services"));
+  assert.equal(run(otherRelease).status, 1);
+});
 
 test("staging scripts accept only the two exact AppArmor label forms and modes", () => {
   const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");

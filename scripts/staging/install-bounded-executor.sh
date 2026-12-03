@@ -56,10 +56,14 @@ files=(services/omni-autonomous/executor.mjs services/omni-autonomous/staging-in
   services/omni-sandbox/mothership-gate.mjs services/omni-sandbox/worker-authority.mjs
   services/omni-sandbox/worker-leases.mjs)
 if [[ ! -e "$release" && ! -L "$release" ]]; then
-  install -d -o root -g root -m 0755 "$release/services/omni-autonomous"
+  install -d -o root -g root -m 0755 "$release"
 fi
 [[ -d "$release" && ! -L "$release" ]] || fail "release is not a directory"
-[[ -z "$(find "$release" \( -type l -o ! -user root -o -perm /022 \) -print -quit)" ]] || fail "release is not root-owned and immutable"
+unsafe="$(find "$release" \( -type l -o ! -user root -o -perm /022 \) -print -quit)" || fail "cannot inspect release permissions"
+[[ -z "$unsafe" ]] || fail "release is not root-owned and immutable"
+install -d -o root -g root -m 0755 "$release" "$release/services" "$release/services/omni-autonomous"
+unsafe="$(find "$release" \( -type l -o ! -user root -o -perm /022 \) -print -quit)" || fail "cannot inspect release permissions"
+[[ -z "$unsafe" ]] || fail "release is not root-owned and immutable"
 for file in "${files[@]}"; do
   install -d -o root -g root -m 0755 "$release/${file%/*}"
   if [[ ! -e "$release/$file" && ! -L "$release/$file" ]]; then
