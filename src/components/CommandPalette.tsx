@@ -66,7 +66,7 @@ export function CommandPaletteProvider({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const navigate = useNavigate();
-  const { isOwner, showSetup } = useActivationLifecycle();
+  const { canOpenSetup } = useActivationLifecycle();
   const reveal = () => {
     setQuery("");
     setOpen(true);
@@ -85,7 +85,7 @@ export function CommandPaletteProvider({
   const q = query.toLowerCase().trim();
   const pages = navigation.filter(
     (p) =>
-      (!isOwner || p.to !== "/activation-approvals" || showSetup) &&
+      (p.to !== "/activation-approvals" || canOpenSetup) &&
       (!q || p.label.toLowerCase().includes(q)),
   );
   return (

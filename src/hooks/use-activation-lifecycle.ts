@@ -37,6 +37,7 @@ export function useActivationLifecycle() {
   return {
     ...query,
     isOwner,
+    canOpenSetup: isOwner,
     lifecycle: data?.ok ? data.lifecycle : null,
     mfaFresh: data?.ok ? data.mfaFresh : false,
     accessReason: data && !data.ok ? data.reason : null,

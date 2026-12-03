@@ -2,10 +2,10 @@ import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-const lifecycle = vi.hoisted(() => ({ showSetup: false }));
+const lifecycle = vi.hoisted(() => ({ canOpenSetup: false }));
 
 vi.mock("@/hooks/use-activation-lifecycle", () => ({
-  useActivationLifecycle: () => ({ showSetup: lifecycle.showSetup }),
+  useActivationLifecycle: () => ({ canOpenSetup: lifecycle.canOpenSetup }),
 }));
 vi.mock("@/hooks/use-account", () => ({
   useAccount: () => ({ ready: true, user: { id: "owner" } }),
@@ -35,11 +35,11 @@ vi.mock("@/components/ui/dropdown-menu", () => {
 import { AccountButton } from "@/components/beta/AccountButton";
 
 describe("account activation navigation", () => {
-  it("keeps setup out of the account menu unless lifecycle explicitly requires it", () => {
-    lifecycle.showSetup = false;
+  it("keeps setup accessible to verified owners but hides it without owner access", () => {
+    lifecycle.canOpenSetup = false;
     const hidden = renderToStaticMarkup(createElement(AccountButton));
     expect(hidden).not.toContain("Approvals (owner)");
-    lifecycle.showSetup = true;
+    lifecycle.canOpenSetup = true;
     const required = renderToStaticMarkup(createElement(AccountButton));
     expect(required).toContain("Approvals (owner)");
     expect(required).toContain('href="/activation-approvals"');

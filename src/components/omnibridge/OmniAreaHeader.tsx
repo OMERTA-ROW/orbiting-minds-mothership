@@ -19,8 +19,8 @@ const tools = [
 
 export function OmniAreaHeader() {
   const path = useRouterState({ select: (s) => s.location.pathname });
-  const { showSetup } = useActivationLifecycle();
-  const visibleTools = tools.filter((tool) => tool.to !== "/activation-approvals" || showSetup);
+  const { canOpenSetup } = useActivationLifecycle();
+  const visibleTools = tools.filter((tool) => tool.to !== "/activation-approvals" || canOpenSetup);
   return (
     <header className="omni-area-header mx-auto max-w-[1440px] border-b border-border px-5 py-6 md:px-10">
       <div className="flex items-center gap-4">

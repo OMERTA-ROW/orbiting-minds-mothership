@@ -951,18 +951,20 @@ describe("Steps 9–10 activation panel", () => {
     expect(within(panel()).queryByRole("button", { name: /release/i })).toBeNull();
   });
 
-  it("opens the normal workspace without setup after verified activation", async () => {
+  it("allows manual setup review after verified activation without reactivating", async () => {
     mocks.list.mockResolvedValue(
       live(10, { linkActive: true, autonomyActive: true, safety: engaged() }),
     );
     render(<ActivationApprovals />);
-    expect(await screen.findByTestId("workspace-redirect")).toHaveAttribute("href", "/");
-    expect(screen.queryByRole("heading", { name: "Activation Approvals" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Deactivate autonomy authorization" })).toBeNull();
+    await screen.findByRole("heading", { name: "Activation Approvals" });
+    expect(screen.queryByTestId("workspace-redirect")).toBeNull();
     expect(mocks.activateAuto).not.toHaveBeenCalled();
+    expect(mocks.activateLink).not.toHaveBeenCalled();
+    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(mocks.together).not.toHaveBeenCalled();
   });
 
-  it("keeps setup closed for an ordinary owner-Off lifecycle", async () => {
+  it("allows manual setup review for ordinary owner-Off without turning anything on", async () => {
     const value = live(10, {
       linkActive: true,
       autonomyActive: true,
@@ -981,8 +983,13 @@ describe("Steps 9–10 activation panel", () => {
     }));
     mocks.list.mockResolvedValue(value);
     render(<ActivationApprovals />);
-    expect(await screen.findByTestId("workspace-redirect")).toHaveAttribute("href", "/");
+    await screen.findByRole("heading", { name: "Activation Approvals" });
+    expect(screen.queryByTestId("workspace-redirect")).toBeNull();
     expect(mocks.deactivate).not.toHaveBeenCalled();
+    expect(mocks.activateLink).not.toHaveBeenCalled();
+    expect(mocks.activateAuto).not.toHaveBeenCalled();
+    expect(mocks.decide).not.toHaveBeenCalled();
+    expect(mocks.together).not.toHaveBeenCalled();
   });
 
   it("fails closed without lifecycle rows instead of presenting setup as verified", async () => {

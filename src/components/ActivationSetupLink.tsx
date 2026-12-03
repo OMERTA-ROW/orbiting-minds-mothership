@@ -13,8 +13,8 @@ export function ActivationSetupLink({
   className?: string;
   onClick?: () => void;
 }) {
-  const { showSetup } = useActivationLifecycle();
-  if (!showSetup) return null;
+  const { canOpenSetup } = useActivationLifecycle();
+  if (!canOpenSetup) return null;
   return (
     <Link to="/activation-approvals" className={className} onClick={onClick}>
       {children}
@@ -22,13 +22,9 @@ export function ActivationSetupLink({
   );
 }
 
-export function ActivationSetupButton({
-  label = "Open required activation setup",
-}: {
-  label?: string;
-}) {
-  const { showSetup } = useActivationLifecycle();
-  if (!showSetup) return null;
+export function ActivationSetupButton({ label = "Open activation setup" }: { label?: string }) {
+  const { canOpenSetup } = useActivationLifecycle();
+  if (!canOpenSetup) return null;
   return (
     <Button asChild variant="outline" size="sm">
       <Link to="/activation-approvals">

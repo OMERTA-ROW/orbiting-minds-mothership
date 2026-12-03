@@ -1,6 +1,11 @@
+## Owner setup access correction (2026-12-03, preview only)
+
+- [x] Restore manual owner activation/setup navigation and panel after verified activation; retain normal workspace default, accurate lifecycle and all existing controls/gates.
+- [x] 81 focused tests pass; preview build OK and lint 0 errors. Existing GitHub API reads confirmed OMERTA-ROW/orbiting-minds-mothership main contains prior commit c57cde9; new commit sync cannot be verified until after this turn. Browser setup navigation reaches preserved MFA gate; verified-state panel acceptance covered by fixtures only.
+
 ## Activation UI cleanup (2026-12-03, preview only)
 
-- [x] Hide the activation setup panel and navigation after verified activation, including ordinary owner Off/On states; restore only explicitly affected setup when reactivation is required.
+- [x] Superseded by owner correction above: keep normal workspace default, but allow manual setup and navigation after verification without triggering reactivation.
 - [x] Add compact owner-only Evolution, OMNI and Jackboy Dev Control switches on the normal workspace using only existing authorized APIs; unavailable global scopes stay disabled with exact blockers.
 - [x] Fail closed on missing/uncertain lifecycle state, preserve all server gates and audit, run focused/full verification, and record the preview commit. No live switch actions, jobs, settings changes or publication.
 - [ ] Positive live active/Off UI acceptance remains unverified: the available session lacks fresh two-step verification and this task did not authorize any real switch action. Evidence: `docs/ACTIVATION-UI-CLEANUP-2026-12-03.md`.

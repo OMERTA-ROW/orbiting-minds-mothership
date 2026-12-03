@@ -30,7 +30,7 @@ export function AccountButton() {
     navigate = useNavigate();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const { showSetup } = useActivationLifecycle();
+  const { canOpenSetup } = useActivationLifecycle();
 
   async function signOut() {
     setBusy(true);
@@ -75,7 +75,7 @@ export function AccountButton() {
           <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">
             Signed in
           </DropdownMenuLabel>
-          {ACCOUNT_LINKS.filter((link) => link.to !== "/activation-approvals" || showSetup).map(
+          {ACCOUNT_LINKS.filter((link) => link.to !== "/activation-approvals" || canOpenSetup).map(
             (l) => (
               <DropdownMenuItem key={l.to} asChild>
                 <Link to={l.to} className="py-2.5">

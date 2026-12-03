@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
     mfaFresh: false,
     accessReason: null as string | null,
     showSetup: false,
+    canOpenSetup: true,
     isPending: false,
     isFetching: false,
     refetch: vi.fn(async () => ({})),
@@ -54,6 +55,7 @@ beforeEach(() => {
     mfaFresh: false,
     accessReason: null,
     showSetup: false,
+    canOpenSetup: true,
     isPending: false,
     isFetching: false,
     refetch: mocks.refetch,
@@ -143,7 +145,7 @@ describe("normal workspace owner switches", () => {
     };
     mocks.lifecycle.showSetup = true;
     render(<OwnerControlSwitches />);
-    expect(screen.getByRole("link", { name: /Open required activation setup/ })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: /Open activation setup/ })).toHaveAttribute(
       "href",
       "/activation-approvals",
     );

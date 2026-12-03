@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Link, Navigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   CheckCircle2,
   ChevronDown,
@@ -255,7 +255,12 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         now,
       })
     : null;
-  const setupStepLimit = lifecycle?.setupKinds.includes("autonomy") ? 10 : 9;
+  // Manual review of valid activation includes both scopes; it never changes lifecycle.
+  const reviewKinds =
+    lifecycle?.resolved && lifecycle.setupKinds.length === 0
+      ? (["live_link", "autonomy"] as const)
+      : (lifecycle?.setupKinds ?? []);
+  const setupStepLimit = reviewKinds.includes("autonomy") ? 10 : 9;
   const setupRows = data?.rows.filter((row) => row.step <= setupStepLimit) ?? [];
   const views = useMemo(
     () =>
@@ -701,8 +706,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
     );
   }
 
-  if (lifecycle?.resolved && lifecycle.setupKinds.length === 0) return <Navigate to="/" replace />;
-  if (!lifecycle || lifecycle.setupKinds.length === 0)
+  if (!lifecycle || (!lifecycle.resolved && lifecycle.setupKinds.length === 0))
     return (
       <main className="mx-auto max-w-3xl space-y-4 px-6 py-16">
         <h1 className="text-2xl">Activation state not verified</h1>
@@ -1312,7 +1316,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         busy={busy}
         onChanged={() => void refresh().catch(() => {})}
         executorVerifiedAt={executorVerifiedAt}
-        affectedKinds={lifecycle.setupKinds}
+        affectedKinds={[...reviewKinds]}
       />
       <UnifiedExecutionStatus
         onChanged={() => void refresh().catch(() => {})}
@@ -1323,7 +1327,7 @@ export function ActivationApprovals({ timeouts }: { timeouts?: Partial<FlowTimeo
         liveLink={data.liveLink}
         system={data.system}
         activations={data.activations}
-        affectedKinds={lifecycle.setupKinds}
+        affectedKinds={[...reviewKinds]}
         safety={data.safety}
         sandbox={data.sandbox}
         step10Approved={effective.some((r) => r.step === 10 && isEffectivelyApproved(r, now))}

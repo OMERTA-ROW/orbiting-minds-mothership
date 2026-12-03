@@ -162,7 +162,7 @@ function Navigation({
   onNavigate?: (() => void) | undefined;
 }) {
   const path = useRouterState({ select: (state) => state.location.pathname });
-  const { showSetup } = useActivationLifecycle();
+  const { canOpenSetup } = useActivationLifecycle();
   const areaEntries =
     area === "developer"
       ? developerNavigation
@@ -174,7 +174,7 @@ function Navigation({
             ? agentNavigation
             : homeNavigation;
   const entries = areaEntries.filter(
-    (item) => !("to" in item) || item.to !== "/activation-approvals" || showSetup,
+    (item) => !("to" in item) || item.to !== "/activation-approvals" || canOpenSetup,
   );
   return (
     <nav
@@ -256,7 +256,7 @@ function Navigation({
         <div className="mt-2">
           {navGroups.map((group) => {
             const items = group.items.filter(
-              (item) => item.to !== "/activation-approvals" || showSetup,
+              (item) => item.to !== "/activation-approvals" || canOpenSetup,
             );
             if (items.length === 0) return null;
             return (
@@ -401,7 +401,7 @@ function ServiceSwitcher({ area }: { area: ConsoleArea }) {
 }
 
 function Notifications() {
-  const { showSetup } = useActivationLifecycle();
+  const { canOpenSetup } = useActivationLifecycle();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -421,12 +421,12 @@ function Notifications() {
         <p className="px-1 py-3 text-xs leading-5 text-muted-foreground">
           Not connected. No notification provider is configured; no unread count is inferred.
         </p>
-        {showSetup && (
+        {canOpenSetup && (
           <>
             <DropdownMenuSeparator className="bg-gold/15" />
             <DropdownMenuItem asChild>
               <Link to="/activation-approvals" className="py-2.5">
-                Review required activation setup
+                Review activation setup
               </Link>
             </DropdownMenuItem>
           </>

@@ -26,3 +26,16 @@
 - No On/Off control was clicked in the browser. The available owner session lacked fresh two-step verification, so backend switches correctly stayed disabled and Not verified. Positive live activation/deactivation and active-state redirect acceptance remain unverified by design.
 
 No migration, backend execution capability, live setting, production record, live job, deployment, merge, or publication was performed.
+
+
+## Owner correction — manual setup access (2026-12-03)
+
+This section supersedes the hidden-navigation and verified-state redirect behavior above.
+
+- The normal workspace remains the default. Owner setup links remain accessible in the account menu, workspace tools, OMNI tools, notifications, command search, and existing contextual shortcuts regardless of activation lifecycle.
+- `/activation-approvals` no longer redirects verified active or ordinary owner-Off records. Manual review shows both approved scopes while initial/reactivation states retain affected-scope emphasis. Opening the page does not call activation, deactivation, combined activation or approval handlers.
+- Owner identity is checked separately from lifecycle visibility. Missing/uncertain lifecycle remains unverified and fail-closed; existing owner/MFA access requirements remain unchanged.
+- Workspace switches, local Jackboy Kill Switch, Stop, approvals, scopes, caps, audit and execution APIs were not changed. Approval screen marker is v19.
+- Verification: 81 focused tests passed across seven files; changed-file lint has zero errors and one existing Fast Refresh warning; preview build OK. Signed-in browser confirmed normal workspace with three switches, accessible account setup entry, navigation to the unchanged two-step gate, and zero page errors. Full verified-owner panel acceptance in the browser remains blocked by absent fresh MFA; active/Off/no-activation behavior is covered by focused fixtures, not claimed as live evidence.
+- Existing GitHub connection: CryptoGoochi's GitHub API, already linked. Read-only HTTP 200 evidence identified `OMERTA-ROW/orbiting-minds-mothership`, branch `main`, at prior preview SHA `c57cde9e96e10396f304186254cf93010ff6f420`. This proves prior commit presence on GitHub, not this new commit's post-turn sync or Lovable's sync-status card. No repository was created, relinked, pushed manually or merged.
+- No publication, deployment, live jobs, live setting changes or production-data edits.
