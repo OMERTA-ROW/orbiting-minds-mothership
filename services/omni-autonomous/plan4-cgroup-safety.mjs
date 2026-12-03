@@ -25,8 +25,8 @@ export async function startCgroupDeadlineWatchdog({ parent, jobId, deadlineNs })
       if (code === 0 && signal === null) resolve();
       else reject(new Error("Cgroup watchdog failed; termination is unconfirmed."));
     });
-    void done.catch(() => {});
   });
+  void done.catch(() => {});
   child.stdin.on("error", () => {});
   const ready = new Promise((resolve, reject) => {
     let output = "";
