@@ -78,7 +78,7 @@ export async function readControlsKey(directory, read = readFile) {
 export async function startInspectOnly() {
   if (process.env.OMNI_AUTONOMOUS_ENABLED !== "false")
     throw new Error("Execution must be disabled");
-  if (RELEASE !== "omni-bounded-plan-3-unreviewed") throw new Error("Unexpected executor release");
+  if (RELEASE !== "omni-bounded-plan-3") throw new Error("Unexpected executor release");
   if (!process.env.CREDENTIALS_DIRECTORY) throw new Error("Missing credentials directory");
   const controlSecret = (
     await readFile(`${process.env.CREDENTIALS_DIRECTORY}/control-secret`, "utf8")

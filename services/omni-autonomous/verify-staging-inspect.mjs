@@ -70,7 +70,7 @@ async function inspect(publicRoute) {
     throw new Error("Signed inspect failed");
   const reply = JSON.parse(result.text);
   if (
-    reply.release !== "omni-bounded-plan-3-unreviewed" ||
+    reply.release !== "omni-bounded-plan-3" ||
     reply.enabled !== false ||
     reply.reviewedRelease !== null
   )
@@ -88,7 +88,7 @@ async function inspect(publicRoute) {
 
 try {
   const stopState = await inspect(false);
-  console.log("Loopback signed inspect: PASS (omni-bounded-plan-3-unreviewed, disabled)");
+  console.log("Loopback signed inspect: PASS (omni-bounded-plan-3, disabled)");
   console.log(`Signed Emergency Stop state: ${stopState}`);
   await inspect(true);
   console.log("Public IPv4 HTTPS signed inspect: PASS");

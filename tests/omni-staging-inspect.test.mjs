@@ -17,7 +17,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
-import { createExecutor, PATH, RELEASE } from "../services/omni-autonomous/executor.mjs";
+import { createExecutor, PATH } from "../services/omni-autonomous/executor.mjs";
 import {
   inspectOnlyHandler,
   readControlsKey,
@@ -331,7 +331,7 @@ test("staging entry point only accepts authenticated inspect and never launches 
     inspect.mac(`omni.autonomous/v1\nresponse\n${inspect.nonce}\n200\n${inspect.body}`),
   );
   assert.deepEqual(JSON.parse(inspect.body), {
-    release: RELEASE,
+    release: "omni-bounded-plan-3",
     enabled: false,
     reviewedRelease: null,
   });

@@ -3,9 +3,9 @@
 Review and separately authorize the exact PR commit before installation. This
 package does not run jobs or the isolation self-test. Its service accepts only
 signed `inspect`, with execution hard-disabled, and identifies the existing
-source as `omni-bounded-plan-3-unreviewed`. It does not set or change
-`OMNI_AUTONOMY_REVIEWED_RELEASE`. The plan-2 release gate still rejects plan-3;
-a signed answer is not a successful Step 10 verification or authorization.
+source as `omni-bounded-plan-3`. It does not set or change
+`OMNI_AUTONOMY_REVIEWED_RELEASE`; a signed inspect answer is not a successful
+Step 10 verification or authorization.
 
 The owner confirmed `omnistaging.run.place` resolves by IPv4 to Omni-Staging
 and Caddy currently forwards all requests to `127.0.0.1:8080`. IPv6 routing
@@ -56,6 +56,8 @@ host evidence that both engaged and unverifiable Stop refuse new work and
 cancel running work, including in-flight permission calls and descendants.
 This PR does not implement or authorize that replacement. Inspect remains
 available during Stop; a signed answer does not imply execution is allowed.
+The [non-root frontend design](OMNI-STAGING-EXECUTOR-NONROOT-DESIGN.md) is a
+review-only proposal and describes the existing lease enforcement gap.
 
 ## Repo-sync diagnosis and recovery
 
