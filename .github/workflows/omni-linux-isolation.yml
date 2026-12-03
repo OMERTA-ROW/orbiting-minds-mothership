@@ -408,11 +408,37 @@ jobs:
               sed -n 's/^-- cursor: //p'
           )"
           test -n "$APPARMOR_AUDIT_CURSOR"
+          # Normalize only the disposable runner's resolver path. The file contents stay the
+          # same and the worker still receives the existing, audited AppArmor read denial.
+          resolver_target=/run/systemd/resolve/stub-resolv.conf
+          resolver_backup=/etc/resolv.conf.omni-ci-backup
+          resolver_target_backup=/run/systemd/resolve/stub-resolv.conf.omni-ci-backup
+          resolver_copy="$RUNNER_TEMP/omni-ci-resolver"
+          resolver_saved=false
+          resolver_target_saved=false
+          resolver_target_created=false
+          resolver_copy_created=false
+          smoke_started=false
           dump_apparmor_on_failure() {
             status=$?
             trap - EXIT
+            if [ "$smoke_started" = true ]; then
+              sudo systemctl stop omni-workspace@ci1.service || status=1
+              sudo journalctl --no-pager -u omni-workspace@ci1.service || status=1
+            fi
             if [ -n "${FOREIGN_PID:-}" ]; then
               sudo kill "$FOREIGN_PID" 2>/dev/null || true
+            fi
+            if [ "$resolver_saved" = true ]; then
+              sudo mv -f "$resolver_backup" /etc/resolv.conf || status=1
+            fi
+            if [ "$resolver_target_saved" = true ]; then
+              sudo mv -f "$resolver_target_backup" "$resolver_target" || status=1
+            elif [ "$resolver_target_created" = true ]; then
+              sudo rm -f "$resolver_target" || status=1
+            fi
+            if [ "$resolver_copy_created" = true ]; then
+              sudo rm -f "$resolver_copy" || status=1
             fi
             if [ "$status" -ne 0 ]; then
               echo '=== AppArmor failure audit ==='
@@ -422,6 +448,25 @@ jobs:
             exit "$status"
           }
           trap dump_apparmor_on_failure EXIT
+          if [ "$(readlink -f /etc/resolv.conf)" != "$resolver_target" ]; then
+            test -f /etc/resolv.conf
+            test ! -e "$resolver_backup" && test ! -L "$resolver_backup"
+            test ! -e "$resolver_target_backup" && test ! -L "$resolver_target_backup"
+            test ! -e "$resolver_copy" && test ! -L "$resolver_copy"
+            resolver_copy_created=true
+            sudo cp -L /etc/resolv.conf "$resolver_copy"
+            sudo install -d -m 755 /run/systemd/resolve
+            if [ -e "$resolver_target" ] || [ -L "$resolver_target" ]; then
+              sudo mv "$resolver_target" "$resolver_target_backup"
+              resolver_target_saved=true
+            else
+              resolver_target_created=true
+            fi
+            sudo cp "$resolver_copy" "$resolver_target"
+            sudo mv /etc/resolv.conf "$resolver_backup"
+            resolver_saved=true
+            sudo ln -s "$resolver_target" /etc/resolv.conf
+          fi
           sudo sh -c 'sleep 300 >/dev/null 2>&1 & echo $! > /run/omni-foreign-proc.pid'
           FOREIGN_PID="$(cat /run/omni-foreign-proc.pid)"
           test -r "/proc/$FOREIGN_PID/cmdline"
@@ -598,7 +643,7 @@ jobs:
           sudo chmod 0600 /etc/omni-workspace/worker-ci1.env
           test -z "$(sudo sed -n '/OMNI_SANDBOX_HMAC_SECRET/p' /etc/omni-workspace/worker-ci1.env)"
           sudo systemctl daemon-reload
-          trap 'sudo systemctl stop omni-workspace@ci1.service; sudo journalctl --no-pager -u omni-workspace@ci1.service' EXIT
+          smoke_started=true
           SMOKE_AUDIT_CURSOR="$(
             sudo journalctl -k -n 0 --show-cursor --no-pager |
               sed -n 's/^-- cursor: //p'

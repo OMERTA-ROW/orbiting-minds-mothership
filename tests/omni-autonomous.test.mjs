@@ -65,7 +65,12 @@ test("disabled, expired, unbounded and shell plans never run", async () => {
     },
   );
   await assert.rejects(executor.runPlan(plan()), /disabled/);
-  for (const stale of ["omni-bounded-plan-2", "omni-bounded-plan-1", "omni-bounded-plan-0", "omni-bounded-plan-3-unreviewed"]) {
+  for (const stale of [
+    "omni-bounded-plan-2",
+    "omni-bounded-plan-1",
+    "omni-bounded-plan-0",
+    "omni-bounded-plan-3-unreviewed",
+  ]) {
     const priorRelease = createExecutor(
       { ...config, reviewedRelease: stale },
       { run: async () => calls++ },
