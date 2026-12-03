@@ -1120,7 +1120,7 @@ jobs:
       - name: Check staging service scripts and AppArmor syntax
         run: |
           bash -n scripts/staging/install-bounded-executor.sh scripts/staging/verify-bounded-executor.sh
-          apparmor_parser -Q services/omni-autonomous/omni-bounded-inspect.apparmor
+          sudo apparmor_parser -Q services/omni-autonomous/omni-bounded-inspect.apparmor
       - name: Verify real namespaces and process cancellation in this disposable VM
         run: |
           set -euo pipefail
