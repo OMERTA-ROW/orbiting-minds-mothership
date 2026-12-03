@@ -40,7 +40,7 @@ function request(keys) {
       projectId,
       expiresAt: new Date(Date.now() + 30000).toISOString(),
       release: "omni-bounded-plan-4-unreviewed",
-      commands: [{ argv: ["/usr/bin/true"], timeoutMs: 1000 }],
+      commands: [{ argv: ["/usr/bin/sleep", "10"], timeoutMs: 10000 }],
     }),
   );
   const nonce = randomBytes(16).toString("hex");
@@ -207,7 +207,7 @@ test(
       const { message, jobId } = request(keys);
       const group = `${parent}/job-${jobId}`;
       c.send(message);
-      assert.deepEqual(await c.response(), { ok: true, status: "running", placeholder: true });
+      assert.deepEqual(await c.response(), { ok: true, status: "running" });
       let pid;
       await until(async () => {
         const pids = (await fs.readFile(`${group}/cgroup.procs`, "utf8")).trim().split("\n");

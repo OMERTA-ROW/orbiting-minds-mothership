@@ -1,183 +1,273 @@
 import assert from "node:assert/strict";
-import { createHmac, generateKeyPairSync, randomUUID } from "node:crypto";
+import { execFileSync, fork } from "node:child_process";
+import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { once } from "node:events";
 import fs from "node:fs/promises";
 import test from "node:test";
-import { createExecutor, RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
-import {
-  CONTROLS_CONTRACT,
-  createStagingControls,
-  signControlsSnapshot,
-} from "../services/omni-sandbox/staging-controls.mjs";
+import { fileURLToPath } from "node:url";
+import { createLauncherServer } from "../services/omni-autonomous/plan4-launcher.mjs";
+import { RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
 
 const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
 const enabled = process.platform === "linux" && parent && process.getuid() === 0;
+const limits = {
+  cpuQuotaMicros: 50000,
+  cpuPeriodMicros: 100000,
+  memoryBytes: 512 * 1024 * 1024,
+  maxProcesses: 32,
+};
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-for (const scenario of [
-  "lease expiry",
-  "unexpected runner exit",
-  "unexpected runner exit with conflicting receipt",
-  "engaged Stop",
-]) {
-  test(`isolated job fails closed on ${scenario}`, { skip: !enabled, timeout: 15000 }, async () => {
+async function until(check, timeout = 5000) {
+  const end = Date.now() + timeout;
+  while (Date.now() < end) {
+    const value = await check();
+    if (value) return value;
+    await wait(10);
+  }
+  throw new Error("Timed out waiting for job state.");
+}
+
+function plan(commands) {
+  return {
+    jobId: randomUUID(),
+    projectId: randomUUID(),
+    expiresAt: new Date(Date.now() + 15000).toISOString(),
+    release: RELEASE,
+    commands,
+  };
+}
+const command = (argv, timeoutMs = 5000) => ({ argv, timeoutMs });
+
+test(
+  "executor forwards signed authority to the launcher",
+  { skip: !enabled, timeout: 90000 },
+  async (t) => {
+    const directory = await fs.mkdtemp("/run/omni-plan4-test-");
+    await fs.chmod(directory, 0o755);
+    const stub = `${directory}/stub`;
+    const peer = `${directory}/peercred`;
+    for (const [source, output] of [
+      ["plan4-stub.c", stub],
+      ["plan4-peercred.c", peer],
+    ])
+      execFileSync("cc", [
+        "-std=c11",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-O2",
+        fileURLToPath(new URL(`../services/omni-autonomous/${source}`, import.meta.url)),
+        "-o",
+        output,
+      ]);
     const keys = generateKeyPairSync("ed25519");
-    let stop = false;
-    const controls = createStagingControls({
-      publicKey: keys.publicKey,
-      fetchSnapshot: async () => {
-        const now = Date.now();
-        return signControlsSnapshot(keys.privateKey, {
-          contract: CONTROLS_CONTRACT,
-          sequence: 1,
-          issuedAt: now,
-          expiresAt: now + 2000,
-          emergencyStop: { engaged: stop, revision: stop ? 2 : 1 },
-          spend: { day: "2026-01-01", dayUsd: 0, totalUsd: 0 },
-          repoAllowlist: [],
-          approvals: [],
-          leases: [],
-        });
-      },
+    const privateKeyPem = keys.privateKey.export({ type: "pkcs8", format: "pem" });
+    let server = await createLauncherServer({
+      directory: `${directory}/socket`,
+      executorUid: 65534,
+      executorGid: 65534,
+      parent,
+      permissionSecret: "s".repeat(32),
+      relayPublicKey: keys.publicKey,
+      maxStopAgeMs: 1500,
+      stubPath: stub,
+      peercredPath: peer,
+      limits,
+      notify: () => {},
     });
-    const plan = {
-      jobId: randomUUID(),
-      projectId: randomUUID(),
-      expiresAt: new Date(Date.now() + 10000).toISOString(),
-      release: RELEASE,
-      commands: [
+    t.after(async () => {
+      if (server) await server.close();
+      await fs.rm(directory, { recursive: true, force: true });
+    });
+
+    function run(p, scenario = "") {
+      const child = fork(
+        fileURLToPath(new URL("./fixtures/omni-plan4-executor-process.mjs", import.meta.url)),
+        [],
         {
-          argv: [
+          uid: 65534,
+          gid: 65534,
+          stdio: ["ignore", "ignore", "pipe", "ipc"],
+          env: { PATH: "/usr/bin:/bin" },
+        },
+      );
+      const messages = [];
+      let stderr = "";
+      child.stderr.on("data", (chunk) => {
+        stderr += chunk.toString();
+      });
+      child.on("message", (message) => messages.push(message));
+      const exited = once(child, "exit");
+      child.send({
+        type: "start",
+        plan: p,
+        socketPath: server.socketPath,
+        privateKeyPem,
+        scenario,
+      });
+      return {
+        child,
+        exited,
+        messages,
+        async result() {
+          await until(() =>
+            messages.some((item) => item.type === "result" || item.type === "failure"),
+          );
+          const value = messages.find((item) => item.type === "result" || item.type === "failure");
+          if (value.type === "failure") throw new Error(`${value.message}; ${stderr}`);
+          return value.result;
+        },
+      };
+    }
+    async function empty(jobId) {
+      await until(async () => {
+        try {
+          await fs.stat(`${parent}/job-${jobId}`);
+          return false;
+        } catch (error) {
+          if (error.code === "ENOENT") return true;
+          throw error;
+        }
+      });
+    }
+    async function running(jobId) {
+      return until(async () => {
+        try {
+          const pids = (await fs.readFile(`${parent}/job-${jobId}/cgroup.procs`, "utf8"))
+            .trim()
+            .split("\n");
+          const workspaces = (await fs.readdir("/run")).filter((name) =>
+            name.startsWith("omni-plan4-work-"),
+          );
+          let marker = false;
+          for (const workspace of workspaces) {
+            try {
+              await fs.stat(`/run/${workspace}/child-ready`);
+              marker = true;
+              break;
+            } catch (error) {
+              if (error.code !== "ENOENT") throw error;
+            }
+          }
+          if (!marker) return false;
+          for (const pid of pids) {
+            const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+            if (args.startsWith("/usr/bin/python3\0")) return pid;
+          }
+          return false;
+        } catch (error) {
+          if (error.code === "ENOENT") return false;
+          throw error;
+        }
+      });
+    }
+
+    await t.test(
+      "real commands run in order as 65534 and share only their fresh workspace",
+      async () => {
+        const before = (await fs.readdir("/run")).filter((name) =>
+          name.startsWith("omni-plan4-work-"),
+        );
+        const p = plan([
+          command([
             "/usr/bin/python3",
             "-c",
-            [
-              "import os,time",
-              "if os.fork()==0:",
-              " os.setsid()",
-              " if os.fork()==0:",
-              "  open('/workspace/child-ready','w').close()",
-              "  time.sleep(20)",
-              " os._exit(0)",
-              "time.sleep(20)",
-            ].join("\n"),
-          ],
-          timeoutMs: 5000,
-        },
-      ],
-    };
-    const secret = "s".repeat(32);
-    let renewals = 0;
-    const config = {
-      enabled: true,
-      reviewedRelease: RELEASE,
-      controlSecret: "c".repeat(32),
-      permissionSecret: secret,
-      permissionToken: "t".repeat(32),
-      clientId: "fixture",
-      jackboyOrigin: "https://jackboy.invalid",
-      cgroupParent: parent,
-      controls,
-      fetch: async (_url, request) => {
-        const operation = JSON.parse(request.body).operation;
-        if (operation === "permission" && ++renewals > 1 && scenario === "lease expiry")
-          return new Promise(() => {});
-        const now = Date.now();
-        const nonce = request.headers["X-Omni-Nonce"];
-        const state = {
-          projectId: plan.projectId,
-          checkedAt: new Date(now).toISOString(),
-          allowed: true,
-          emergencyStop: false,
-          killSwitch: false,
-          ...(operation === "finish"
-            ? {
-                jobState:
-                  scenario === "unexpected runner exit with conflicting receipt"
-                    ? "cancelled"
-                    : JSON.parse(request.body).args.outcome,
-              }
-            : {
-                jobLease: {
-                  jobId: plan.jobId,
-                  projectId: plan.projectId,
-                  planSha256: JSON.parse(request.body).args.planSha256,
-                  checkedAt: new Date(now).toISOString(),
-                  expiresAt: new Date(now + 900).toISOString(),
-                },
-              }),
-        };
-        const body = JSON.stringify({ contract: "omni.link/v2", requestNonce: nonce, state });
-        return new Response(body, {
-          headers: {
-            "X-Omni-Proof": createHmac("sha256", secret)
-              .update(`omni.link/v2\nresponse\n${nonce}\n200\n${body}`)
-              .digest("hex"),
-          },
-        });
-      },
-    };
-    let workspace;
-    const executor = createExecutor(config, {
-      workspace: async () => {
-        workspace = await fs.mkdtemp("/tmp/omni-plan4-test-");
-        await fs.chown(workspace, 65534, 65534);
-        return workspace;
-      },
-    });
-    const running = executor.runPlan(plan);
-    let settled;
-    void running.then(
-      (result) => {
-        settled = { result };
-      },
-      (error) => {
-        settled = { error };
+            "import os; print(os.getuid()); print(os.stat('/workspace').st_uid); open('/workspace/mark','w').write('ok')",
+          ]),
+          command(["/usr/bin/python3", "-c", "print(open('/workspace/mark').read())"]),
+        ]);
+        const task = run(p);
+        const result = await task.result();
+        assert.equal(result.outcome, "completed");
+        assert.match(result.outputs[0].output, /^65534\n65534\n$/);
+        assert.match(result.outputs[1].output, /^ok\n$/);
+        await task.exited;
+        await empty(p.jobId);
+        assert.deepEqual(
+          (await fs.readdir("/run")).filter((name) => name.startsWith("omni-plan4-work-")),
+          before,
+        );
       },
     );
-    try {
-      const deadline = Date.now() + 5000;
-      let ready = false;
-      while (Date.now() < deadline) {
-        if (settled?.error) throw settled.error;
-        if (settled?.result)
-          throw new Error(`Job ended before child started: ${JSON.stringify(settled.result)}`);
-        if (workspace) {
-          ready = await fs.stat(`${workspace}/child-ready`).then(
-            () => true,
-            () => false,
-          );
-          if (ready) break;
+    await t.test("first failing command skips the rest", async () => {
+      const p = plan([command(["/usr/bin/false"]), command(["/usr/bin/printf", "must-not-run"])]);
+      const task = run(p);
+      const result = await task.result();
+      assert.equal(result.outcome, "failed");
+      assert.equal(result.outputs.length, 1);
+      assert.equal(result.outputs[0].exitCode, 1);
+      await task.exited;
+      await empty(p.jobId);
+    });
+    for (const scenario of [
+      "lease expiry",
+      "engaged Stop",
+      "unexpected runner exit",
+      "conflicting receipt",
+      "socket drop",
+    ]) {
+      await t.test(scenario, { timeout: 15000 }, async () => {
+        const p = plan([
+          command(
+            [
+              "/usr/bin/python3",
+              "-c",
+              "import os,time\nif os.fork()==0:\n os.setsid()\n if os.fork()==0:\n  open('/workspace/child-ready','w').close()\n  time.sleep(20)\n os._exit(0)\ntime.sleep(20)",
+            ],
+            10000,
+          ),
+        ]);
+        const task = run(p, scenario);
+        let stopped = false;
+        try {
+          await running(p.jobId);
+          const groupPath = `${parent}/job-${p.jobId}`;
+          if (scenario === "lease expiry") {
+            await until(() => task.messages.some((item) => item.type === "renewal"));
+            process.kill(task.child.pid, "SIGSTOP");
+            stopped = true;
+            await empty(p.jobId);
+            process.kill(task.child.pid, "SIGCONT");
+            stopped = false;
+          } else if (scenario === "engaged Stop") {
+            task.child.send({ type: "engage" });
+          } else if (scenario === "socket drop") {
+            await server.close();
+            server = undefined;
+          } else {
+            const pids = (await fs.readFile(`${groupPath}/cgroup.procs`, "utf8"))
+              .trim()
+              .split("\n");
+            let runner;
+            for (const pid of pids) {
+              const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+              if (args.startsWith("/usr/bin/bwrap\0")) {
+                runner = Number(pid);
+                break;
+              }
+            }
+            assert.ok(runner, "launcher stub must execute inside the job cgroup");
+            process.kill(runner, "SIGKILL");
+          }
+          if (scenario === "conflicting receipt") {
+            await assert.rejects(task.result(), /Terminal job outcome does not match/);
+          } else {
+            const result = await task.result();
+            assert.equal(
+              result.outcome,
+              scenario === "unexpected runner exit" ? "failed" : "cancelled",
+            );
+          }
+          await task.exited;
+          await empty(p.jobId);
+        } finally {
+          if (stopped) process.kill(task.child.pid, "SIGCONT");
+          if (task.child.exitCode === null && task.child.signalCode === null)
+            task.child.kill("SIGKILL");
+          await task.exited;
         }
-        await new Promise((resolve) => setTimeout(resolve, 10));
-      }
-      assert.ok(ready, "double-forked command must start");
-      if (scenario.startsWith("unexpected runner exit")) {
-        const pids = (await fs.readFile(`${parent}/job-${plan.jobId}/cgroup.procs`, "utf8"))
-          .trim()
-          .split("\n");
-        let runnerPid;
-        for (const pid of pids) {
-          const command = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
-          if (command.includes("/plan4-job-runner.mjs")) runnerPid = Number(pid);
-        }
-        assert.ok(runnerPid, "runner must be inside the job cgroup");
-        process.kill(runnerPid, "SIGKILL");
-      } else if (scenario === "engaged Stop") {
-        stop = true;
-      }
-      if (scenario === "unexpected runner exit with conflicting receipt") {
-        await assert.rejects(running, /Terminal job outcome does not match/);
-      } else {
-        const result = await running;
-        assert.equal(
-          result.outcome,
-          scenario === "unexpected runner exit" ? "failed" : "cancelled",
-        );
-      }
-      if (scenario === "lease expiry")
-        assert.ok(renewals >= 2, "one renewal must succeed before the next expires");
-      await assert.rejects(fs.stat(`${parent}/job-${plan.jobId}`), { code: "ENOENT" });
-    } finally {
-      await executor.close();
-      await Promise.allSettled([running]);
+      });
     }
-  });
-}
+  },
+);

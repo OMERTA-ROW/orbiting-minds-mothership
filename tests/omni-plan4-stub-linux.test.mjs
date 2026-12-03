@@ -43,17 +43,31 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
     binary,
   ]);
 
-  for (const mode of ["EOF", "wrong byte", "go"]) {
+  for (const mode of [
+    "EOF",
+    "wrong byte",
+    "empty argv",
+    "oversized argv",
+    "trailing bytes",
+    "go",
+  ]) {
     await t.test(mode, { timeout: 10000 }, async () => {
       const group = createJobCgroup(parent, randomUUID(), limits);
+      const workspace = await fs.mkdtemp("/run/omni-plan4-work-");
+      await fs.chown(workspace, 65534, 65534);
+      await fs.chmod(workspace, 0o700);
       const trace = `${directory}/${randomUUID()}.trace`;
       const marker = `${directory}/${randomUUID()}.fd`;
       const inherited = await fs.open(marker, "w+");
       const args =
-        mode === "go" ? [group.path] : ["-e", "trace=execve", "-o", trace, binary, group.path];
+        mode === "go"
+          ? [group.path, workspace]
+          : ["-e", "trace=execve", "-o", trace, binary, group.path, workspace];
       const child = spawn(mode === "go" ? binary : "/usr/bin/strace", args, {
-        stdio: ["ignore", "ignore", "pipe", "pipe", inherited.fd],
+        stdio: ["ignore", "ignore", "pipe", "pipe", "pipe", inherited.fd],
       });
+      child.stdio[3].on("error", () => {});
+      child.stdio[4].on("error", () => {});
       let stderr = "";
       child.stderr.on("data", (chunk) => {
         stderr += chunk.toString();
@@ -71,9 +85,26 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
           return true;
         }, child);
         assert.equal(await fs.readlink(`/proc/${stubPid}/exe`), binary);
-        assert.equal(await fs.readlink(`/proc/${stubPid}/fd/4`), marker);
+        assert.equal(await fs.readlink(`/proc/${stubPid}/fd/5`), marker);
+        const command = ["/usr/bin/sleep", "10"];
+        const chunks = [Buffer.from([0, 0, 0, command.length])];
+        for (const arg of command) {
+          const bytes = Buffer.from(arg);
+          const size = Buffer.alloc(4);
+          size.writeUInt32BE(bytes.length);
+          chunks.push(size, bytes);
+        }
+        const framing =
+          mode === "empty argv"
+            ? Buffer.alloc(4)
+            : mode === "oversized argv"
+              ? Buffer.from([0, 0, 0, 1, 0, 0, 8, 1])
+              : mode === "trailing bytes"
+                ? Buffer.concat([...chunks, Buffer.from("x")])
+                : Buffer.concat(chunks);
+        child.stdio[4].end(framing);
         if (mode === "EOF") child.stdio[3].end();
-        else child.stdio[3].end(mode === "go" ? "G" : "x");
+        else child.stdio[3].end(mode === "wrong byte" ? "x" : "G");
 
         if (mode === "go") {
           await waitFor(async () => {
@@ -122,6 +153,7 @@ test("pre-exec stub attaches, waits, and drops privileges", { skip: !enabled }, 
         await exited;
         group.remove();
         await inherited.close();
+        await fs.rm(workspace, { recursive: true, force: true });
       }
     });
   }

@@ -1,4 +1,5 @@
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
@@ -7,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #include <unistd.h>
@@ -16,19 +18,39 @@ static void refuse(const char *reason) {
   exit(EXIT_FAILURE);
 }
 
+static void read_exact(int fd, void *buffer, size_t length) {
+  char *cursor = buffer;
+  while (length > 0) {
+    ssize_t n = read(fd, cursor, length);
+    if (n < 0 && errno == EINTR) continue;
+    if (n <= 0) refuse("command data incomplete");
+    cursor += n;
+    length -= (size_t)n;
+  }
+}
+
 int main(int argc, char **argv) {
   char path[4096];
+  char workspace[4096];
   char pid[32];
   char signal;
   struct statfs filesystem;
+  struct stat workspace_stat;
   uid_t ruid, euid, suid;
   gid_t rgid, egid, sgid;
   ssize_t received;
 
-  if (argc != 2 || getuid() != 0 || geteuid() != 0 ||
+  if (argc != 3 || getuid() != 0 || geteuid() != 0 ||
       realpath(argv[1], path) == NULL || strcmp(path, argv[1]) != 0 ||
       strncmp(path, "/sys/fs/cgroup/", sizeof("/sys/fs/cgroup/") - 1) != 0)
     refuse("invalid job cgroup");
+  if (realpath(argv[2], workspace) == NULL || strcmp(workspace, argv[2]) != 0 ||
+      strncmp(workspace, "/run/omni-plan4-work-", sizeof("/run/omni-plan4-work-") - 1) != 0 ||
+      strchr(workspace + sizeof("/run/omni-plan4-work-") - 1, '/') != NULL ||
+      lstat(workspace, &workspace_stat) != 0 || !S_ISDIR(workspace_stat.st_mode) ||
+      workspace_stat.st_uid != 65534 || workspace_stat.st_gid != 65534 ||
+      (workspace_stat.st_mode & 0777) != 0700)
+    refuse("invalid workspace");
   int directory = open(path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
   if (directory < 0 || fstatfs(directory, &filesystem) != 0 ||
       filesystem.f_type != CGROUP2_SUPER_MAGIC)
@@ -41,6 +63,27 @@ int main(int argc, char **argv) {
     refuse("cgroup attachment failed");
   if (close(procs) != 0 || close(directory) != 0)
     refuse("cgroup descriptor close failed");
+
+  uint32_t encoded_count;
+  read_exact(4, &encoded_count, sizeof(encoded_count));
+  uint32_t count = ntohl(encoded_count);
+  if (count == 0 || count > 16) refuse("invalid command count");
+  char *command[17] = {NULL};
+  for (uint32_t i = 0; i < count; i++) {
+    uint32_t encoded_length;
+    read_exact(4, &encoded_length, sizeof(encoded_length));
+    uint32_t size = ntohl(encoded_length);
+    if (size > 2048 || (i == 0 && size == 0)) refuse("invalid argument size");
+    command[i] = malloc((size_t)size + 1);
+    if (command[i] == NULL) refuse("argument allocation failed");
+    read_exact(4, command[i], size);
+    if (memchr(command[i], '\0', size) != NULL) refuse("invalid argument");
+    command[i][size] = '\0';
+  }
+  do {
+    received = read(4, &signal, 1);
+  } while (received < 0 && errno == EINTR);
+  if (received != 0 || close(4) != 0) refuse("invalid command framing");
 
   do {
     received = read(3, &signal, 1);
@@ -56,13 +99,28 @@ int main(int argc, char **argv) {
       prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
     refuse("privilege drop failed");
 
-  char *const arguments[] = {
+  struct rlimit address_space = {536870912, 536870912};
+  struct rlimit cpu = {10, 10};
+  struct rlimit processes = {32, 32};
+  struct rlimit file_size = {1048576, 1048576};
+  struct rlimit files = {64, 64};
+  if (setrlimit(RLIMIT_AS, &address_space) != 0 || setrlimit(RLIMIT_CPU, &cpu) != 0 ||
+      setrlimit(RLIMIT_NPROC, &processes) != 0 || setrlimit(RLIMIT_FSIZE, &file_size) != 0 ||
+      setrlimit(RLIMIT_NOFILE, &files) != 0)
+    refuse("resource limits failed");
+
+  char *arguments[64] = {
       "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
       "--clearenv", "--ro-bind", "/usr", "/usr", "--ro-bind", "/bin", "/bin",
       "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
-      "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--chdir", "/tmp",
+      "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", workspace,
+      "/workspace", "--chdir", "/workspace",
       "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
-      "--", "/usr/bin/sleep", "10", NULL};
+      "--", NULL};
+  size_t end = 0;
+  while (arguments[end] != NULL) end++;
+  for (uint32_t i = 0; i < count; i++) arguments[end++] = command[i];
+  arguments[end] = NULL;
   char *const environment[] = {"PATH=/usr/bin:/bin", NULL};
   if (close_range(3, ~0U, 0) != 0)
     refuse("descriptor cleanup failed");

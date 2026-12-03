@@ -1,18 +1,10 @@
 import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { spawn } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
-import fs from "node:fs/promises";
 import http from "node:http";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import { createInterface } from "node:readline";
-import { createJobCgroup } from "../omni-sandbox/cgroup.mjs";
-import {
-  controlsPublicKey,
-  createStagingControls,
-  loopbackSnapshotSource,
-} from "../omni-sandbox/staging-controls.mjs";
-import { monitorCgroupStop, startRenewingCgroupWatchdog } from "./plan4-cgroup-safety.mjs";
-import { requestVerifiedJobLease } from "./plan4-lease.mjs";
+import { pathToFileURL } from "node:url";
+import { controlsPublicKey, loopbackSnapshotSource } from "../omni-sandbox/staging-controls.mjs";
+import { connectLauncher } from "./plan4-launcher-client.mjs";
+import { verifyForwardedLease, verifyForwardedStop } from "./plan4-launcher-verify.mjs";
 
 export const RELEASE = "omni-bounded-plan-4-unreviewed";
 export const PERMISSION_TIMEOUT_MS = 500;
@@ -209,86 +201,38 @@ async function cappedBody(message, limit) {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-async function newWorkspace(prefix) {
-  const directory = await fs.mkdtemp(`/tmp/${prefix}-`);
-  await fs.chown(directory, 65534, 65534);
-  return directory;
-}
-
-class JobRunnerExitedError extends Error {
-  constructor() {
-    super("Job runner exited.");
-  }
-}
-
-function startJobRunner(group) {
-  const child = spawn(
-    process.execPath,
-    [fileURLToPath(new URL("./plan4-job-runner.mjs", import.meta.url))],
-    {
-      uid: 65534,
-      gid: 65534,
-      env: { PATH: "/usr/bin:/bin" },
-      stdio: ["pipe", "pipe", "ignore"],
-    },
-  );
-  let pending;
-  let sequence = 0;
-  let failure;
-  const fail = (error) => {
-    failure ??= error;
-    if (pending) {
-      pending.reject(failure);
-      pending = undefined;
-    }
-  };
-  const closed = new Promise((resolve) => child.once("close", resolve));
-  child.once("error", fail);
-  child.once("exit", () => fail(new JobRunnerExitedError()));
-  child.stdin.on("error", fail);
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    try {
-      const result = JSON.parse(line);
-      if (!pending || result.id !== sequence) throw new Error("Unexpected job runner response.");
-      const callback = pending;
-      pending = undefined;
-      if (result.reason) callback.reject(new Error(`Job runner failed: ${result.reason}`));
-      else callback.resolve(result);
-    } catch (error) {
-      fail(error);
-    }
+const pause = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(new Error("Monitoring stopped."));
+    const timer = setTimeout(() => {
+      signal.removeEventListener("abort", stop);
+      resolve();
+    }, ms);
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new Error("Monitoring stopped."));
+    };
+    signal.addEventListener("abort", stop, { once: true });
   });
+
+async function bounded(operation) {
+  let timer;
   try {
-    if (!child.pid) throw new Error("Job runner did not start.");
-    group.attach(child.pid);
-  } catch (error) {
-    child.kill("SIGKILL");
-    child.stdin.destroy();
-    throw error;
-  }
-  return {
-    closed,
-    run(command, workspace) {
-      if (failure) return Promise.reject(failure);
-      if (pending) return Promise.reject(new Error("Job runner is busy."));
-      return new Promise((resolve, reject) => {
-        pending = { resolve, reject };
-        sequence++;
-        child.stdin.write(
-          `${JSON.stringify({ args: isolationArguments(command, workspace), timeoutMs: command.timeoutMs })}\n`,
-          (error) => {
-            if (error) fail(error);
-          },
+    return await Promise.race([
+      operation(),
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(new Error("Safety check timed out.")),
+          PERMISSION_TIMEOUT_MS,
         );
-      });
-    },
-  };
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
-export function createExecutor(
-  config,
-  { permission = permissionRequest, workspace: makeWorkspace = newWorkspace } = {},
-) {
+export function createExecutor(config, { permission = permissionRequest } = {}) {
   const jobs = new Map();
   const nonces = new Map();
   let draining = false;
@@ -309,127 +253,107 @@ export function createExecutor(
     const job = { hash: planHash(plan), abort, done: null };
     jobs.set(id, job);
     job.done = (async () => {
-      const outputs = [];
-      let workspace;
+      let outputs = [];
       let outcome = "failed";
-      let group;
-      let runner;
-      let watchdog;
-      let stopMonitor;
-      let safetyTermination = false;
-      const terminateForSafety = () => {
-        safetyTermination = true;
-        abort.abort();
-      };
+      let launcher;
       const monitoring = new AbortController();
+      const monitors = [];
       let claimed = false;
       try {
-        if (!config.cgroupParent || !config.controls)
+        if (
+          !config.launcherSocket ||
+          !config.relayPublicKey ||
+          typeof config.fetchStopEvidence !== "function"
+        )
           throw new Error("Safety controls unavailable");
         const identity = {
           jobId: id,
           projectId: plan.projectId,
           planSha256: job.hash,
-          secret: config.permissionSecret,
+          permissionSecret: config.permissionSecret,
         };
-        const initialLease = await requestVerifiedJobLease({
-          identity,
-          requestPermission: (nonce) => permission(config, "claim", plan, nonce),
-        });
+        const nonce = randomBytes(16).toString("hex");
+        const initial = await bounded(() => permission(config, "claim", plan, nonce));
+        verifyForwardedLease(initial, { ...identity, expectedNonce: nonce });
         claimed = true;
-        workspace = await makeWorkspace("omni-plan");
-        group = createJobCgroup(config.cgroupParent, id, {
-          cpuQuotaMicros: 50000,
-          cpuPeriodMicros: 100000,
-          memoryBytes: 512 * 1024 * 1024,
-          maxProcesses: 32,
+        const stopEvidence = await bounded(() => config.fetchStopEvidence());
+        verifyForwardedStop(stopEvidence, {
+          relayPublicKey: config.relayPublicKey,
+          maxAgeMs: config.maxStopAgeMs,
         });
-        runner = startJobRunner(group);
-        const timeout = AbortSignal.timeout(500);
-        await Promise.race([
-          config.controls.refresh(),
-          new Promise((_, reject) =>
-            timeout.addEventListener("abort", () => reject(new Error("Stop check timed out")), {
-              once: true,
-            }),
-          ),
-        ]);
-        if (config.controls.stopState() !== "released") throw new Error("Stop is not released");
-        stopMonitor = monitorCgroupStop({
-          parent: config.cgroupParent,
-          jobId: id,
-          controls: config.controls,
-          signal: monitoring.signal,
-          onTermination: terminateForSafety,
+        if (abort.signal.aborted) throw new Error("Job cancelled.");
+        launcher = connectLauncher(config.launcherSocket, abort.signal);
+        await launcher.request({
+          type: "start",
+          planBytes: Buffer.from(JSON.stringify(plan)).toString("base64"),
+          leaseEvidence: initial,
+          nonce,
+          stopEvidence,
         });
-        void stopMonitor.catch(() => abort.abort());
-        watchdog = await startRenewingCgroupWatchdog({
-          parent: config.cgroupParent,
-          jobId: id,
-          identity,
-          initialLease,
-          requestPermission: (nonce) => permission(config, "permission", plan, nonce),
-          onTermination: terminateForSafety,
-        });
-        void watchdog.done.catch(() => abort.abort());
-        for (const command of plan.commands) {
-          if (
-            abort.signal.aborted ||
-            Date.now() >= Date.parse(plan.expiresAt) ||
-            !watchdog.hasLease() ||
-            config.controls.stopState() !== "released"
-          ) {
-            abort.abort();
-            break;
+        const renew = async () => {
+          while (!monitoring.signal.aborted) {
+            await pause(200, monitoring.signal);
+            const nextNonce = randomBytes(16).toString("hex");
+            const evidence = await bounded(() => permission(config, "permission", plan, nextNonce));
+            verifyForwardedLease(evidence, { ...identity, expectedNonce: nextNonce });
+            await launcher.request({ type: "renew", leaseEvidence: evidence, nonce: nextNonce });
           }
-          const result = await Promise.race([
-            runner.run(command, workspace),
-            watchdog.done,
-            stopMonitor,
-            new Promise((_, reject) =>
-              abort.signal.addEventListener("abort", () => reject(new Error("Job cancelled")), {
-                once: true,
-              }),
-            ),
-          ]);
-          outputs.push({
-            exitCode: result.code,
-            signal: result.signal,
-            output: result.output,
-            exceeded: false,
-            timedOut: false,
-            cancelled: false,
-          });
-          if (result.code !== 0 || result.signal) break;
-        }
-        outcome = abort.signal.aborted
-          ? "cancelled"
-          : outputs.length === plan.commands.length &&
-              outputs.every(
-                (result) =>
-                  result.exitCode === 0 &&
-                  !result.exceeded &&
-                  !result.timedOut &&
-                  !result.cancelled,
-              )
-            ? "completed"
-            : "failed";
+        };
+        const forwardStop = async () => {
+          while (!monitoring.signal.aborted) {
+            await pause(200, monitoring.signal);
+            const evidence = await bounded(() => config.fetchStopEvidence());
+            await launcher.request({ type: "stop-evidence", stopEvidence: evidence });
+          }
+        };
+        monitors.push(renew(), forwardStop());
+        const result = await Promise.race([launcher.finished, ...monitors]);
+        if (
+          !exact(result, ["event", "outcome", "outputs"]) ||
+          result.event !== "finished" ||
+          !["completed", "failed", "cancelled"].includes(result.outcome) ||
+          !Array.isArray(result.outputs) ||
+          result.outputs.length > plan.commands.length ||
+          result.outputs.some(
+            (entry) =>
+              !exact(entry, [
+                "exitCode",
+                "signal",
+                "output",
+                "exceeded",
+                "timedOut",
+                "cancelled",
+              ]) ||
+              !(entry.exitCode === null || Number.isInteger(entry.exitCode)) ||
+              !(entry.signal === null || typeof entry.signal === "string") ||
+              typeof entry.output !== "string" ||
+              Buffer.byteLength(entry.output) > 8192 ||
+              typeof entry.exceeded !== "boolean" ||
+              typeof entry.timedOut !== "boolean" ||
+              typeof entry.cancelled !== "boolean",
+          ) ||
+          (result.outcome === "completed" &&
+            (result.outputs.length !== plan.commands.length ||
+              result.outputs.some(
+                (entry) =>
+                  entry.exitCode !== 0 ||
+                  entry.signal ||
+                  entry.exceeded ||
+                  entry.timedOut ||
+                  entry.cancelled,
+              )))
+        )
+          throw new Error("Invalid launcher result.");
+        outputs = result.outputs;
+        outcome = result.outcome;
       } catch (error) {
-        if (error instanceof JobRunnerExitedError && watchdog && !watchdog.hasLease())
-          safetyTermination = true;
-        if (abort.signal.aborted || safetyTermination) outcome = "cancelled";
-        else if (error instanceof JobRunnerExitedError) outcome = "failed";
+        if (claimed || abort.signal.aborted) outcome = "cancelled";
         else throw error;
       } finally {
         clearTimeout(expiresTimer);
         monitoring.abort();
-        watchdog?.stop();
-        if (group) await group.stop();
-        if (runner) await runner.closed;
-        if (watchdog) await Promise.allSettled([watchdog.done]);
-        if (stopMonitor) await Promise.allSettled([stopMonitor]);
-        if (group) group.remove();
-        if (workspace) await fs.rm(workspace, { recursive: true, force: true });
+        launcher?.close();
+        await Promise.allSettled(monitors);
         try {
           if (claimed) {
             const recorded = await permission(config, "finish", { ...plan, outcome });
@@ -534,7 +458,7 @@ export function loadConfig(env = process.env) {
     permissionToken: credential("permission-token"),
     clientId: credential("link-client-id"),
     jackboyOrigin: credential("jackboy-origin"),
-    cgroupParent: env.OMNI_PLAN4_CGROUP_PARENT,
+    launcherSocket: env.OMNI_PLAN4_LAUNCHER_SOCKET ?? "/run/omni-plan4-launcher/launcher.sock",
     controlsPublicKey: credential("controls-public-key"),
     fetch: globalThis.fetch,
   };
@@ -546,15 +470,14 @@ export function loadConfig(env = process.env) {
     !/^[A-Za-z0-9_-]{32,256}$/.test(config.permissionToken ?? "") ||
     !/^[A-Za-z0-9_-]{1,64}$/.test(config.clientId ?? "") ||
     !/^https:\/\/[A-Za-z0-9.-]+$/.test(config.jackboyOrigin ?? "") ||
-    typeof config.cgroupParent !== "string" ||
-    !config.cgroupParent.startsWith("/") ||
+    typeof config.launcherSocket !== "string" ||
+    !config.launcherSocket.startsWith("/") ||
     typeof config.controlsPublicKey !== "string"
   )
     throw new Error("Executor configuration is invalid");
-  config.controls = createStagingControls({
-    publicKey: controlsPublicKey(config.controlsPublicKey),
-    fetchSnapshot: loopbackSnapshotSource("http://127.0.0.1:18890/controls"),
-  });
+  config.relayPublicKey = controlsPublicKey(config.controlsPublicKey);
+  config.maxStopAgeMs = 1500;
+  config.fetchStopEvidence = loopbackSnapshotSource("http://127.0.0.1:18890/controls");
   return config;
 }
 

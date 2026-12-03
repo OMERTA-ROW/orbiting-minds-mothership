@@ -20,6 +20,19 @@ function exact(value, keys) {
   );
 }
 
+function encodeArguments(argv) {
+  const count = Buffer.alloc(4);
+  count.writeUInt32BE(argv.length);
+  const parts = [count];
+  for (const arg of argv) {
+    const bytes = Buffer.from(arg, "utf8");
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(bytes.length);
+    parts.push(size, bytes);
+  }
+  return Buffer.concat(parts);
+}
+
 function trustedFile(file) {
   if (!path.isAbsolute(file) || path.normalize(file) !== file)
     throw new Error("Invalid executable path.");
@@ -160,6 +173,8 @@ export async function createLauncherServer({
   async function cleanup(job) {
     if (job.cleanup) return job.cleanup;
     job.cleanup = (async () => {
+      clearTimeout(job.expiryTimer);
+      clearTimeout(job.commandTimer);
       if (job.child && job.child.exitCode === null && job.child.signalCode === null)
         job.child.kill("SIGKILL");
       if (job.monitor) await job.monitor.cancel();
@@ -181,6 +196,7 @@ export async function createLauncherServer({
         await job.group.stop();
         job.group.remove();
       }
+      if (job.workspace) fs.rmSync(job.workspace, { recursive: true, force: true });
       if (active === job) active = undefined;
     })().catch((error) => {
       fatal = error;
@@ -217,13 +233,137 @@ export async function createLauncherServer({
     const reply = (value) => {
       if (!disconnected) socket.write(`${JSON.stringify(value)}\n`);
     };
+    const finish = (current, outcome) => {
+      if (current.finishPromise) return current.finishPromise;
+      current.outcome = outcome;
+      current.finishPromise = cleanup(current).then(() => {
+        reply({ event: "finished", outcome, outputs: current.outputs });
+      });
+      void current.finishPromise.catch(() => socket.destroy());
+      return current.finishPromise;
+    };
+    const check = (current) => {
+      if (disconnected || closing || current.cleanup || Date.now() >= current.expiresAt)
+        throw new Error("Job was terminated.");
+      if (current.monitor) current.monitor.assertReady();
+    };
+    async function spawnCommand(current, command, initial) {
+      check(current);
+      current.child = spawn(stubPath, [current.group.path, current.workspace], {
+        stdio: ["ignore", "pipe", "pipe", "pipe", "pipe"],
+        env: { PATH: "/usr/bin:/bin" },
+      });
+      const child = current.child;
+      for (const stream of [child.stdio[3], child.stdio[4]]) stream.on("error", () => {});
+      let output = "";
+      let outputBytes = 0;
+      let exceeded = false;
+      const capture = (chunk) => {
+        outputBytes += chunk.length;
+        if (outputBytes > 8192) {
+          exceeded = true;
+          void finish(current, "failed");
+        } else output += chunk.toString("utf8");
+      };
+      child.stdout.on("data", capture);
+      child.stderr.on("data", capture);
+      current.exited = new Promise((resolve, reject) => {
+        child.once("error", reject);
+        child.once("close", (code, signal) =>
+          resolve({ exitCode: code, signal, output, exceeded, timedOut: false, cancelled: false }),
+        );
+      });
+      void current.exited.catch(() => {});
+      let frameTimer;
+      try {
+        await Promise.race([
+          new Promise((resolve, reject) => {
+            child.stdio[4].once("error", reject);
+            child.stdio[4].end(encodeArguments(command.argv), (error) =>
+              error ? reject(error) : resolve(),
+            );
+          }),
+          new Promise((_, reject) => {
+            frameTimer = setTimeout(() => reject(new Error("Stub framing timed out.")), 500);
+          }),
+        ]);
+      } finally {
+        clearTimeout(frameTimer);
+      }
+      const deadline = Date.now() + 500;
+      while (true) {
+        check(current);
+        if (
+          child.exitCode !== null ||
+          child.signalCode !== null ||
+          !child.pid ||
+          Date.now() >= deadline
+        )
+          throw new Error("Stub did not attach.");
+        const pids = fs
+          .readFileSync(path.join(current.group.path, "cgroup.procs"), "utf8")
+          .trim()
+          .split("\n");
+        if (pids.includes(String(child.pid))) break;
+        await delay(5);
+      }
+      if (initial) {
+        current.monitor = await watchdog.startJob(initial);
+        current.monitor.done
+          .then(
+            () => finish(current, "cancelled"),
+            () => finish(current, "cancelled"),
+          )
+          .catch(() => socket.destroy());
+      }
+      check(current);
+      current.commandTimer = setTimeout(() => {
+        void finish(current, "failed");
+      }, command.timeoutMs);
+      await new Promise((resolve, reject) => {
+        child.stdio[3].once("error", reject);
+        child.stdio[3].end("G", (error) => (error ? reject(error) : resolve()));
+      });
+      check(current);
+      return { exited: current.exited };
+    }
+    async function runRemaining(current, first) {
+      try {
+        let resultPromise = first.exited;
+        for (let index = 0; index < current.plan.commands.length; index++) {
+          const result = await resultPromise;
+          clearTimeout(current.commandTimer);
+          if (current.finishPromise) return;
+          check(current);
+          current.outputs.push(result);
+          await current.group.stop();
+          check(current);
+          if (result.exitCode !== 0 || result.signal || result.exceeded) {
+            await finish(current, "failed");
+            return;
+          }
+          if (index + 1 < current.plan.commands.length)
+            resultPromise = (await spawnCommand(current, current.plan.commands[index + 1])).exited;
+        }
+        await finish(current, "completed");
+      } catch {
+        if (!current.finishPromise) {
+          let outcome = "failed";
+          try {
+            check(current);
+          } catch {
+            outcome = "cancelled";
+          }
+          await finish(current, outcome);
+        }
+      }
+    }
     async function handle(message) {
       if (!validMessage(message)) throw new Error("Invalid message.");
       if (message.type === "status") {
         reply({
           ok: true,
           status: job && active === job && !job.cleanup ? "running" : "idle",
-          placeholder: true,
         });
         return;
       }
@@ -247,75 +387,30 @@ export async function createLauncherServer({
           ...identity,
           expectedNonce: message.nonce,
         });
-        verifyPlanAgainstLease(bytes, lease);
+        const plan = verifyPlanAgainstLease(bytes, lease);
         if (usedJobs.has(identity.jobId)) throw new Error("Job already admitted.");
         usedJobs.add(identity.jobId);
-        job = { starting: true };
+        job = { starting: true, plan, outputs: [], expiresAt: Date.parse(plan.expiresAt) };
         active = job;
         try {
           job.group = createJobCgroup(parent, identity.jobId, limits);
-          job.child = spawn(stubPath, [job.group.path], {
-            stdio: ["ignore", "ignore", "ignore", "pipe"],
-            env: { PATH: "/usr/bin:/bin" },
-          });
-          job.child.stdio[3].on("error", () => {});
-          job.exited = new Promise((resolve, reject) => {
-            job.child.once("error", reject);
-            job.child.once("exit", resolve);
-          });
-          void job.exited.catch(() => {});
-          const deadline = Date.now() + 500;
-          while (true) {
-            if (
-              disconnected ||
-              closing ||
-              job.cleanup ||
-              job.child.exitCode !== null ||
-              job.child.signalCode !== null ||
-              !job.child.pid ||
-              Date.now() >= deadline
-            )
-              throw new Error("Stub did not attach.");
-            const pids = fs
-              .readFileSync(path.join(job.group.path, "cgroup.procs"), "utf8")
-              .trim()
-              .split("\n");
-            if (pids.includes(String(job.child.pid))) break;
-            await delay(5);
-          }
-          job.monitor = await watchdog.startJob({
+          job.workspace = fs.mkdtempSync("/run/omni-plan4-work-");
+          fs.chownSync(job.workspace, 65534, 65534);
+          fs.chmodSync(job.workspace, 0o700);
+          const currentJob = job;
+          job.expiryTimer = setTimeout(
+            () => void finish(currentJob, "cancelled"),
+            Math.max(0, job.expiresAt - Date.now()),
+          );
+          const first = await spawnCommand(currentJob, plan.commands[0], {
             ...identity,
             leaseEvidence: message.leaseEvidence,
             expectedNonce: message.nonce,
             stopEvidence: message.stopEvidence,
           });
-          if (
-            disconnected ||
-            closing ||
-            job.cleanup ||
-            job.child.exitCode !== null ||
-            job.child.signalCode !== null
-          )
-            throw new Error("Connection or stub closed.");
-          const currentJob = job;
-          currentJob.monitor.done
-            .then(
-              () => cleanup(currentJob),
-              () => cleanup(currentJob),
-            )
-            .catch(() => {});
-          currentJob.child.once("exit", () => {
-            if (!currentJob.starting) void cleanup(currentJob).catch(() => {});
-          });
-          job.monitor.assertReady();
-          await new Promise((resolve, reject) => {
-            job.child.stdio[3].once("error", reject);
-            job.child.stdio[3].end("G", (error) => (error ? reject(error) : resolve()));
-          });
-          if (disconnected || closing || job.cleanup) throw new Error("Job was terminated.");
-          job.monitor.assertReady();
-          job.starting = false;
-          reply({ ok: true, status: "running", placeholder: true });
+          currentJob.starting = false;
+          reply({ ok: true, status: "running" });
+          void runRemaining(currentJob, first).catch(() => socket.destroy());
         } catch (error) {
           job.starting = false;
           await cleanup(job);
