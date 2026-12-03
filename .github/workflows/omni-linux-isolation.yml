@@ -1113,6 +1113,8 @@ jobs:
           node-version: "26"
       - name: Verify the inspect-only staging boundary
         run: node --test tests/omni-staging-inspect.test.mjs
+      - name: Verify the unreviewed safety prototype refuses execution
+        run: node --test tests/omni-plan4-unreviewed.test.mjs
       - name: Install the worker's declared Linux isolation dependencies
         run: |
           sudo apt-get update -qq

@@ -44,6 +44,25 @@ running job; restart must quarantine unfinished work, never resume it.
 These changes require a new reviewed release and coordinated contract review,
 not relabeling the pinned plan-3 blob.
 
+## Unreviewed plan-4 safeguard prototype
+
+`services/omni-autonomous/plan4-unreviewed.mjs` is separate from the pinned
+plan-3 executor and inspector. Its `runPlan` always refuses execution. Its
+standalone monitoring prototype checks a verified relay Stop independently of
+permission polling, times out each check after 500 ms, and requests SIGKILL of
+a supplied process group on Stop, an unverifiable Stop, failed or missed
+permission, or monitoring cancellation. The tests use disposable local
+processes, not staging jobs.
+
+This is not wired to an HTTP service, the real permission client, a launcher,
+or the installer. It cannot enforce the unknown job lease deadline and is not
+an independent watchdog: a stalled or dead monitoring process cannot kill
+anything. A process group is also not a secure containment boundary for
+escaped descendants, and a successful signal does not prove cleanup.
+Do not install or enable it. Independent cgroup supervision, startup and
+restart quarantine, signed job-bound expiry, and end-to-end integration remain
+required before review or deployment.
+
 ## Required evidence
 
 Use synthetic credentials and disposable Linux hosts to verify peer isolation,
