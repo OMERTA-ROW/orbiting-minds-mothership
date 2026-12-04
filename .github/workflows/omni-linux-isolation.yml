@@ -1128,16 +1128,10 @@ jobs:
             --property=RestrictRealtime=yes --property=LockPersonality=yes --property="RestrictAddressFamilies=AF_UNIX AF_NETLINK" \
             --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
             /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          for omitted in ProtectKernelTunables ProtectKernelModules PrivateDevices PrivateNetwork RestrictRealtime LockPersonality; do
-            echo "Capability diagnostic: omit $omitted"
-            args=(--property=NoNewPrivileges=yes --property=User=root --property=Group=root --property=Delegate=yes --property=LoadCredential=fixture:/dev/null "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID")
-            if [ "$omitted" != ProtectSystem ]; then args+=(--property=ProtectSystem=strict); fi
-            if [ "$omitted" != ProtectHome ]; then args+=(--property=ProtectHome=yes); fi
-            if [ "$omitted" != PrivateTmp ]; then args+=(--property=PrivateTmp=yes); fi
-            if [ "$omitted" != RestrictAddressFamilies ]; then args+=("--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK"); fi
-            for property in ProtectKernelTunables ProtectKernelModules PrivateDevices PrivateNetwork RestrictRealtime LockPersonality; do
-              if [ "$property" != "$omitted" ]; then args+=("--property=$property=yes"); fi
-            done
+          args=(--property=NoNewPrivileges=yes --property=User=root --property=Group=root --property=Delegate=yes --property=LoadCredential=fixture:/dev/null "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID")
+          for property in ProtectSystem=strict ProtectHome=yes PrivateTmp=yes PrivateDevices=yes PrivateNetwork=yes ProtectKernelModules=yes ProtectKernelTunables=yes RestrictRealtime=yes LockPersonality=yes "RestrictAddressFamilies=AF_UNIX AF_NETLINK"; do
+            echo "Capability diagnostic: add $property"
+            args+=("--property=$property")
             sudo systemd-run --quiet --wait --pipe --collect "${args[@]}" /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
           done
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
