@@ -1084,6 +1084,8 @@ jobs:
           set -euo pipefail
           sudo apt-get install -y --no-install-recommends nftables
           sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
+          sudo chown root:root /opt
+          sudo chmod 755 /opt
           sudo install -d -m 755 /opt/omni-plan4/services /opt/omni-plan4/tests
           sudo cp -a services/omni-sandbox services/omni-autonomous /opt/omni-plan4/services/
           sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
