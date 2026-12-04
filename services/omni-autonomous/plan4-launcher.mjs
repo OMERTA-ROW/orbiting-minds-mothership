@@ -517,7 +517,7 @@ export async function createLauncherServer({
               current.sleepObserved = true;
               return;
             } catch (error) {
-              if (error.code !== "ENOENT") throw error;
+              if (error.code !== "ENOENT" && error.code !== "ESRCH") throw error;
             }
           }
           await delay(10);

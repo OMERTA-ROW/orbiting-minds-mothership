@@ -88,7 +88,7 @@ export function createLauncherWatchdog({
         /^Gid:\s+65534\s+65534\s+65534\s+65534$/m.test(status)
       );
     } catch (error) {
-      if (error.code === "ENOENT") return false;
+      if (error.code === "ENOENT" || error.code === "ESRCH") return false;
       throw error;
     }
   };

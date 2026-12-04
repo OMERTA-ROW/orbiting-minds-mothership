@@ -249,36 +249,39 @@ test(
     for (const scenario of ["sleeper exits early", "connection drops"]) {
       await t.test(`self-test fails closed when ${scenario}`, async () => {
         const c = client(server.socketPath, 65534);
-        c.send({ type: "self-test" });
-        assert.deepEqual(await c.response(), { ok: true, status: "running" });
         let jobId;
-        let sleeper;
-        await until(async () => {
-          const workspaces = await fs.readdir(`${directory}/state/workspaces`);
-          if (workspaces.length !== 1) return false;
-          jobId = workspaces[0];
-          const pids = (await fs.readFile(`${parent}/job-${jobId}/cgroup.procs`, "utf8"))
-            .trim()
-            .split("\n");
-          for (const pid of pids) {
-            try {
-              const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8");
-              if (args === "/usr/bin/sleep\0" + "10\0") {
-                sleeper = Number(pid);
-                return true;
+        try {
+          c.send({ type: "self-test" });
+          assert.deepEqual(await c.response(), { ok: true, status: "running" });
+          let sleeper;
+          await until(async () => {
+            const workspaces = await fs.readdir(`${directory}/state/workspaces`);
+            if (workspaces.length !== 1) return false;
+            jobId = workspaces[0];
+            const pids = (await fs.readFile(`${parent}/job-${jobId}/cgroup.procs`, "utf8"))
+              .trim()
+              .split("\n");
+            for (const pid of pids) {
+              try {
+                const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8");
+                if (args === "/usr/bin/sleep\0" + "10\0") {
+                  sleeper = Number(pid);
+                  return true;
+                }
+              } catch (error) {
+                if (error.code !== "ENOENT" && error.code !== "ESRCH") throw error;
               }
-            } catch (error) {
-              if (error.code !== "ENOENT") throw error;
             }
+            return false;
+          });
+          if (scenario === "sleeper exits early") {
+            process.kill(sleeper, "SIGKILL");
+            assert.equal((await c.response()).outcome, "failed");
           }
-          return false;
-        });
-        if (scenario === "sleeper exits early") {
-          process.kill(sleeper, "SIGKILL");
-          assert.equal((await c.response()).outcome, "failed");
+        } finally {
+          c.child.kill("SIGKILL");
+          await c.exited;
         }
-        c.child.kill("SIGKILL");
-        await c.exited;
         await until(async () => {
           try {
             await fs.stat(`${parent}/job-${jobId}`);
