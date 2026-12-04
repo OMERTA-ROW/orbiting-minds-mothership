@@ -34,3 +34,7 @@ Enforce owner access, MFA and repository inventory on every repository read. Reu
 - [Blackbird code search](https://github.blog/engineering/architecture-optimization/the-technology-behind-githubs-new-code-search/)
 
 GitHub’s public sources establish the product areas and selected infrastructure. Its private route inventory, database schemas and service wiring are outside this reference.
+
+## Rio chat maintenance
+
+The repository workspace supplies project identity, mirror freshness, and the exact revision for [Rio’s chat and voice maintenance workflow](rio-agent-architecture.md#cross-project-chat-and-voice-architecture). Expose chat maintenance status only from actual task evidence. Preserve repository access checks and owner approval for any proposed change.
