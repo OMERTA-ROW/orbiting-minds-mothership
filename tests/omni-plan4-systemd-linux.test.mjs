@@ -98,6 +98,16 @@ function client(uid, gid) {
       await until(() => output.includes("\n"));
       return JSON.parse(output.slice(0, output.indexOf("\n")));
     },
+    async finished() {
+      await until(
+        () =>
+          output.includes('"event":"finished"') ||
+          child.exitCode !== null ||
+          child.signalCode !== null,
+      );
+      const line = output.split("\n").find((item) => item.includes('"event":"finished"'));
+      return line ? JSON.parse(line) : null;
+    },
     output() {
       return output;
     },
@@ -297,5 +307,86 @@ test(
         }
       });
     }
+    await t.test("launcher capabilities are necessary for the job lifecycle", async (t) => {
+      const capabilities = [
+        "CAP_CHOWN",
+        "CAP_DAC_OVERRIDE",
+        "CAP_FOWNER",
+        "CAP_SETUID",
+        "CAP_SETGID",
+      ];
+      const override = "/etc/systemd/system/omni-plan4-launcher.service.d/ci-capabilities.conf";
+      t.after(() => {
+        execFileSync("/usr/bin/systemctl", ["stop", service], { stdio: "ignore" });
+        execFileSync("/usr/bin/rm", ["-f", "--", override]);
+        systemctl("daemon-reload");
+      });
+      for (const omitted of [null, ...capabilities]) {
+        await t.test(omitted ?? "complete capability set", async () => {
+          systemctl("stop", service);
+          systemctl("reset-failed", service);
+          await fs.writeFile(
+            override,
+            `[Service]\nCapabilityBoundingSet=\nCapabilityBoundingSet=${capabilities.filter((cap) => cap !== omitted).join(" ")}\n`,
+          );
+          systemctl("daemon-reload");
+          let started = false;
+          try {
+            systemctl("start", service);
+            started = true;
+          } catch {
+            assert.ok(omitted, "complete capability set must start the service");
+          }
+          let completed = false;
+          if (started) {
+            const plan = {
+              jobId: randomUUID(),
+              projectId: randomUUID(),
+              expiresAt: new Date(Date.now() + 30000).toISOString(),
+              release: "omni-bounded-plan-4-unreviewed",
+              commands: [
+                {
+                  argv: [
+                    "/usr/bin/python3",
+                    "-c",
+                    "import os\nos.mkdir('/workspace/sticky',0o700)\nos.chmod('/workspace/sticky',0o1777)\nopen('/workspace/sticky/file','w').close()",
+                  ],
+                  timeoutMs: 5000,
+                },
+              ],
+            };
+            const c = client(uid, gid);
+            const nonce = randomBytes(16).toString("hex");
+            try {
+              c.send({
+                type: "start",
+                planBytes: Buffer.from(JSON.stringify(plan)).toString("base64"),
+                leaseEvidence: proof(plan, nonce),
+                nonce,
+                stopEvidence: stop(keys, 1),
+              });
+              const response = await c.firstResponse();
+              if (response.ok) completed = (await c.finished())?.outcome === "completed";
+            } finally {
+              c.child.kill("SIGKILL");
+              await c.exited;
+            }
+          }
+          assert.equal(completed, omitted === null, `${omitted ?? "baseline"} lifecycle result`);
+        });
+      }
+    });
+    await t.test("egress rollback removes only its own nftables table", async () => {
+      const other = `omni_plan4_ci_${randomBytes(4).toString("hex")}`;
+      nft("add", "table", "inet", other);
+      try {
+        systemctl("stop", "omni-plan4-executor.service", service, "omni-plan4-egress.service");
+        const tables = nft("list", "tables").split("\n");
+        assert.ok(!tables.includes("table inet omni_plan4_executor"));
+        assert.ok(tables.includes(`table inet ${other}`));
+      } finally {
+        nft("delete", "table", "inet", other);
+      }
+    });
   },
 );
