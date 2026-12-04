@@ -72,3 +72,11 @@ Every project should have a terminal backed by a real execution environment when
 G-Code is a priority for a working terminal. Its normal flow checks out the selected revision, runs project build and packaging commands, and returns streamed output, exit status, artifacts and checksums for review. Package publication and deployment use their existing separate controls.
 
 Acceptance requires a working project-scoped session, live output, a real exit code, cancellation, and a visible record of who initiated the run. Verify G-Code with a real build or package command against its connected runner before marking it available.
+
+## G-Code as the shared project shell
+
+G-Code provides the common terminal and build environment for Evolution projects. New project creation automatically registers a project-scoped G-Code workspace and exposes its terminal in the project. Register existing projects through the same provisioning path. Keep provisioning state visible until the connected runner is verified.
+
+Use G-Code for shared build, packaging and optimization functions. Select defaults from the project’s stack and declared resource limits. Measure build duration, resource use and artifact size to evaluate proposed optimizations. Route source changes and deployment through the existing review controls. Keep workspaces, credentials and outputs isolated per project.
+
+Rio uses the selected project’s G-Code workspace for approved build and test tasks. Verify the integration by creating a project, confirming automatic registration, and running a real command with streamed output and a recorded result.
