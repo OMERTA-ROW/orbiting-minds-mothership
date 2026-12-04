@@ -1107,6 +1107,14 @@ jobs:
           sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
             --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
             /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
+          for omitted in none ProtectKernelTunables ProtectKernelModules PrivateDevices PrivateNetwork RestrictRealtime LockPersonality; do
+            echo "Capability diagnostic: omit $omitted"
+            args=(--property=NoNewPrivileges=yes "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID")
+            for property in ProtectKernelTunables ProtectKernelModules PrivateDevices PrivateNetwork RestrictRealtime LockPersonality; do
+              if [ "$property" != "$omitted" ]; then args+=("--property=$property=yes"); fi
+            done
+            sudo systemd-run --quiet --wait --pipe --collect "${args[@]}" /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
+          done
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
             sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
             sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
