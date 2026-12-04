@@ -18,6 +18,7 @@ function trustedDirectory(directory, mode) {
   }
   try {
     fs.mkdirSync(directory, { mode });
+    fs.chmodSync(directory, mode);
     const parent = fs.openSync(path.dirname(directory), fs.constants.O_RDONLY);
     try {
       fs.fsyncSync(parent);
