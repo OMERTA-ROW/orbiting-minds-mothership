@@ -36,8 +36,10 @@ static void read_exact(int fd, void *buffer, size_t length) {
 static void drop_privileges(void) {
   uid_t ruid, euid, suid;
   gid_t rgid, egid, sgid;
-  if (setgroups(0, NULL) != 0 || setgid(65534) != 0 || setuid(65534) != 0 ||
-      getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
+  if (setgroups(0, NULL) != 0) refuse("supplementary group drop failed");
+  if (setgid(65534) != 0) refuse("group drop failed");
+  if (setuid(65534) != 0) refuse("user drop failed");
+  if (getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
       ruid != 65534 || euid != 65534 || suid != 65534 ||
       rgid != 65534 || egid != 65534 || sgid != 65534 || getgroups(0, NULL) != 0 ||
       prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)

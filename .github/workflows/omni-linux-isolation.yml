@@ -1104,6 +1104,7 @@ jobs:
           sudo systemctl daemon-reload
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
             sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
+            sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
             exit 1
           }
   workspace-watchdog:
