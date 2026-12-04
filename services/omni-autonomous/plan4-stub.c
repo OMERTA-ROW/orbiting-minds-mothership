@@ -4,12 +4,14 @@
 #include <fcntl.h>
 #include <grp.h>
 #include <linux/magic.h>
+#include <linux/capability.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 
@@ -40,6 +42,10 @@ static void drop_privileges(void) {
   if (setgid(65534) != 0) refuse("group drop failed");
   if (setuid(65534) != 0) {
     perror("plan4-stub: setuid");
+    struct __user_cap_header_struct header = {_LINUX_CAPABILITY_VERSION_3, 0};
+    struct __user_cap_data_struct data[2] = {{0}};
+    if (syscall(SYS_capget, &header, data) == 0)
+      fprintf(stderr, "plan4-stub: effective capabilities %08x%08x\n", data[1].effective, data[0].effective);
     refuse("user drop failed");
   }
   if (getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
