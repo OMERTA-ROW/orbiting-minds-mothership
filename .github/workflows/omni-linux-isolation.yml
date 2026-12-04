@@ -1099,7 +1099,7 @@ jobs:
           sudo install -m 755 scripts/staging/plan4-egress.sh /opt/omni-plan4/bin/omni-plan4-egress
           sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor,egress}.service /etc/systemd/system/
           sudo install -d -m 755 /etc/systemd/system/omni-plan4-{launcher,egress}.service.d
-          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\nAmbientCapabilities=CAP_SETUID\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
           printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/staging-hostname:/usr/bin/hostname /opt/omni-plan4/bin/staging-hostname:/usr/bin/hostnamectl\n' | sudo tee /etc/systemd/system/omni-plan4-egress.service.d/ci-hostname.conf >/dev/null
           sudo apparmor_parser -a /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
           trap 'sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor' EXIT
