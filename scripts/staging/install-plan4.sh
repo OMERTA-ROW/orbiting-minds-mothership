@@ -16,6 +16,8 @@ case "${1:-}" in
     [[ $# -eq 1 ]] || fail "invalid rollback arguments"
     systemctl stop omni-plan4-executor.service omni-plan4-launcher.service
     systemctl stop omni-plan4-egress.service
+    [[ -f /opt/omni-plan4/bin/omni-plan4-egress && ! -L /opt/omni-plan4/bin/omni-plan4-egress && "$(stat -c '%u:%a' /opt/omni-plan4/bin/omni-plan4-egress)" == 0:755 ]] || fail "untrusted egress helper"
+    /opt/omni-plan4/bin/omni-plan4-egress remove
     exit 0
     ;;
   install) ;;

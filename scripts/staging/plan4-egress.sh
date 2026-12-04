@@ -4,6 +4,12 @@ umask 077
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin
 fail() { printf 'Plan-4 egress refused: %s\n' "$1" >&2; exit 1; }
 [[ ${EUID} -eq 0 && $# -eq 1 ]] || fail "invalid invocation"
+[[ "$(hostname)" == "Omni-Staging" && "$(hostnamectl --static)" == "Omni-Staging" ]] || fail "not Omni-Staging"
+system_environment="$(systemctl show-environment)" || fail "cannot inspect system environment"
+fqdn="$(hostname --fqdn)" || fail "cannot inspect hostname"
+if { env; printf '%s\n%s\n' "$system_environment" "$fqdn"; } | grep -Ei '(^|[=_/-])(prod|production)([=_/.-]|$)' >/dev/null; then
+  fail "production indicator in environment"
+fi
 uid="$(id -u omni-plan4-executor)" || fail "executor account missing"
 [[ "$uid" =~ ^[1-9][0-9]*$ ]] || fail "invalid executor UID"
 state=/var/lib/omni-plan4
