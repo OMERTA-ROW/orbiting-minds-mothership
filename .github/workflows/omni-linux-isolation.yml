@@ -1125,7 +1125,7 @@ jobs:
             sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
             printf '[Service]\nExecStart=\nExecStart=/usr/bin/strace -f -o /var/lib/omni-plan4/cap.trace -e trace=capset,setuid,setgid,setgroups,execve /usr/bin/node /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-trace.conf >/dev/null
             sudo systemctl daemon-reload
-            sudo systemctl reset-failed omni-plan4-launcher.service
+            sudo systemctl reset-failed omni-plan4-launcher.service || true
             sudo systemctl start omni-plan4-launcher.service || true
             sudo systemctl stop omni-plan4-launcher.service || true
             sudo grep -E 'capset|setuid|setgid|setgroups' /var/lib/omni-plan4/cap.trace || true
