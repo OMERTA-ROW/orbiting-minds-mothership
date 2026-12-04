@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, fork } from "node:child_process";
-import { generateKeyPairSync, randomUUID } from "node:crypto";
+import { createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import fs from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { createLauncherServer } from "../services/omni-autonomous/plan4-launcher.mjs";
-import { createExecutor, RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
+import { createExecutor, PATH, RELEASE } from "../services/omni-autonomous/executor-plan4.mjs";
 
 const parent = process.env.OMNI_WORKSPACE_DELEGATED_CGROUP;
 const enabled = process.platform === "linux" && parent && process.getuid() === 0;
@@ -45,6 +45,119 @@ test("execution is refused unless explicitly enabled", async () => {
     executor.runPlan(plan([command(["/usr/bin/true"])])),
     /Autonomous execution is disabled/,
   );
+  await executor.close();
+});
+
+test("disabled executor accepts only authenticated, input-free self-tests and signs the result", async () => {
+  const controlSecret = "c".repeat(32);
+  let resolveFinished;
+  const finished = new Promise((resolve) => {
+    resolveFinished = resolve;
+  });
+  const sent = [];
+  let closed = false;
+  const executor = createExecutor(
+    { enabled: false, controlSecret, launcherSocket: "/unused" },
+    {
+      permission: () => {
+        throw new Error("Self-test must not request job permissions.");
+      },
+      launcherConnect: () => ({
+        finished,
+        request: async (message) => {
+          sent.push(message);
+          return { ok: true, status: "running" };
+        },
+        close: () => {
+          closed = true;
+        },
+      }),
+    },
+  );
+  function signed(args = {}, secret = controlSecret) {
+    const body = JSON.stringify({ operation: "self-test", args });
+    const nonce = randomBytes(16).toString("hex");
+    const timestamp = String(Math.floor(Date.now() / 1000));
+    const signature = createHmac("sha256", secret)
+      .update(`omni.autonomous/v1\n${PATH}\n${timestamp}\n${nonce}\n${body}`)
+      .digest("hex");
+    return {
+      nonce,
+      request: new Request(`http://localhost${PATH}`, {
+        method: "POST",
+        headers: {
+          "X-Executor-Nonce": nonce,
+          "X-Executor-Timestamp": timestamp,
+          "X-Executor-Signature": signature,
+        },
+        body,
+      }),
+    };
+  }
+  assert.equal((await executor.handle(signed({}, "x".repeat(32)).request)).status, 401);
+  assert.equal((await executor.handle(signed({ argv: ["/usr/bin/true"] }).request)).status, 400);
+  assert.deepEqual(sent, []);
+  const signedRequest = signed();
+  const pending = executor.handle(signedRequest.request);
+  await until(() => sent.length === 1);
+  assert.deepEqual(sent, [{ type: "self-test" }]);
+  assert.equal((await executor.handle(signed().request)).status, 503);
+  await assert.rejects(executor.runPlan(plan([command(["/usr/bin/true"])])));
+  resolveFinished({ event: "finished", outcome: "completed", outputs: [] });
+  const response = await pending;
+  const raw = await response.text();
+  assert.equal(response.status, 200);
+  assert.deepEqual(JSON.parse(raw), { passed: true, release: RELEASE });
+  assert.equal(
+    response.headers.get("X-Executor-Proof"),
+    createHmac("sha256", controlSecret)
+      .update(`omni.autonomous/v1\nresponse\n${signedRequest.nonce}\n200\n${raw}`)
+      .digest("hex"),
+  );
+  assert.equal(closed, true);
+  await executor.close();
+});
+
+test("self-test never reports a failed or malformed launcher result as passed", async () => {
+  for (const result of [
+    { event: "finished", outcome: "failed", outputs: [] },
+    { event: "finished", outcome: "completed", outputs: [{ exitCode: 0 }] },
+    { event: "finished", outcome: "cancelled", outputs: [] },
+  ]) {
+    const executor = createExecutor(
+      { enabled: false, launcherSocket: "/unused" },
+      {
+        launcherConnect: () => ({
+          finished: Promise.resolve(result),
+          request: async () => ({ ok: true, status: "running" }),
+          close: () => {},
+        }),
+      },
+    );
+    if (result.outcome === "failed") assert.equal((await executor.selfTest()).passed, false);
+    else await assert.rejects(executor.selfTest(), /Invalid self-test result/);
+    await executor.close();
+  }
+});
+
+test("self-test excludes normal jobs even when execution is enabled", async () => {
+  let finish;
+  const executor = createExecutor(
+    { enabled: true, reviewedRelease: RELEASE, launcherSocket: "/unused" },
+    {
+      launcherConnect: () => ({
+        finished: new Promise((resolve) => {
+          finish = resolve;
+        }),
+        request: async () => ({ ok: true, status: "running" }),
+        close: () => {},
+      }),
+    },
+  );
+  const pending = executor.selfTest();
+  await assert.rejects(executor.runPlan(plan([command(["/usr/bin/true"])])), /disabled/);
+  finish({ event: "finished", outcome: "completed", outputs: [] });
+  assert.equal((await pending).passed, true);
   await executor.close();
 });
 

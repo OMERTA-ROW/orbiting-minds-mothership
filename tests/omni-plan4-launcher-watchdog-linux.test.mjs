@@ -74,6 +74,39 @@ test("idle watchdog sends heartbeats", async () => {
   assert.ok(heartbeats >= 2);
 });
 
+for (const earlyExit of [false, true]) {
+  test(
+    `self-test watchdog ${earlyExit ? "rejects an early exit" : "kills the verified sleeper"}`,
+    { skip: !enabled, timeout: 8000 },
+    async () => {
+      const id = randomUUID();
+      const group = createJobCgroup(parent, id, limits);
+      const child = spawn("/usr/bin/sleep", ["10"], { uid: 65534, gid: 65534, stdio: "ignore" });
+      const exited = once(child, "exit");
+      const watchdog = createLauncherWatchdog({ parent, notify: () => {} });
+      try {
+        group.attach(child.pid);
+        const job = await watchdog.startSelfTest(id);
+        await sleep(50);
+        job.expectSleeper(child.pid);
+        if (earlyExit) {
+          child.kill("SIGKILL");
+          await exited;
+        }
+        const result = await job.done;
+        assert.equal(result.reason, earlyExit ? "self-test process missing" : "self-test deadline");
+        assert.equal((await exited)[1], "SIGKILL");
+        assert.equal((await fs.readFile(`${group.path}/cgroup.procs`, "utf8")).trim(), "");
+      } finally {
+        await watchdog.close();
+        await group.stop();
+        await exited;
+        group.remove();
+      }
+    },
+  );
+}
+
 for (const scenario of [
   "deadline",
   "replayed nonce",

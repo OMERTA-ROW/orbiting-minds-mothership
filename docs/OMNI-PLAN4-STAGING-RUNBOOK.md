@@ -8,9 +8,8 @@ No live staging installation or verification is implied by this document.
 
 The updated Jackboy and Mothership gates accept only plan-4, and require the
 matching `OMNI_AUTONOMY_REVIEWED_RELEASE` on all three systems. Configuration
-and deployment remain separate owner actions. Plan-4's `self-test` is currently
-unavailable, so **Verify executor cannot pass**, even if loopback health answers.
-Do not bypass verification or use plan-3 as a substitute.
+and deployment remain separate owner actions. Do not bypass verification or
+use plan-3 as a substitute.
 
 The executor unit does not set the reviewed-release pin by default. After
 separate authorization, the owner must set `OMNI_AUTONOMY_REVIEWED_RELEASE`
@@ -149,9 +148,13 @@ curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 
 The health endpoint reports the reviewed release; it is **not signed** and
 is not Step 10 verification. The owner can use Mothership's **Verify executor**
-control, but a failure is expected because plan-4's self-test refuses. A green
-plan-3 inspection is not evidence that
-plan-4 is verified. Do not arm, run a job, or alter the gate to bypass this.
+control. The control-secret-authenticated self-test runs while execution is
+disabled and exercises the launcher, stub, cgroup, bubblewrap, UID/GID 65534,
+watchdog deadline and confirmed cleanup. It runs only built-in `true` and
+`sleep` commands, not a caller-supplied plan; normal jobs still require their
+signed lease and Stop evidence. Jackboy's existing safety checks still apply.
+A green plan-3 inspection is not evidence that plan-4 is verified. Do not arm,
+run a job, or alter the gate to bypass this.
 
 ## Rollback
 

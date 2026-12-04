@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -66,6 +66,7 @@ function validMessage(message) {
     typeof value.signature === "string";
   const nonce = (value) => typeof value === "string" && /^[a-f0-9]{32}$/.test(value);
   if (message.type === "status") return exact(message, ["type"]);
+  if (message.type === "self-test") return exact(message, ["type"]);
   if (message.type === "start")
     return (
       exact(message, ["type", "planBytes", "leaseEvidence", "nonce", "stopEvidence"]) &&
@@ -404,14 +405,21 @@ export async function createLauncherServer({
         await delay(5);
       }
       if (initial) {
-        current.monitor = await watchdog.startJob(initial);
+        current.monitor = current.selfTest
+          ? await watchdog.startSelfTest(current.plan.jobId)
+          : await watchdog.startJob(initial);
         current.monitor.done
           .then(
             ({ reason }) => {
               if (!current.cleanup) current.reason = reason;
-              return finish(current, "cancelled");
+              const outcome = current.selfTest
+                ? reason === "self-test deadline" && current.sleepObserved
+                  ? "completed"
+                  : "failed"
+                : "cancelled";
+              return finish(current, outcome);
             },
-            () => finish(current, "cancelled"),
+            () => finish(current, current.selfTest ? "failed" : "cancelled"),
           )
           .catch(() => socket.destroy());
       }
@@ -458,6 +466,67 @@ export async function createLauncherServer({
         }
       }
     }
+    async function runSelfTest(current, first) {
+      try {
+        const result = await first.exited;
+        clearTimeout(current.commandTimer);
+        if (current.finishPromise) return;
+        check(current);
+        if (
+          result.exitCode !== 0 ||
+          result.signal ||
+          result.exceeded ||
+          result.output ||
+          fs.readFileSync(path.join(current.group.path, "cgroup.procs"), "utf8").trim()
+        )
+          throw new Error("Self-test command failed.");
+        const sleep = await spawnCommand(current, {
+          argv: ["/usr/bin/sleep", "10"],
+          timeoutMs: 5000,
+        });
+        void sleep.exited.then(
+          () => {
+            if (
+              !current.finishPromise &&
+              current.monitor.terminationReason() !== "self-test deadline"
+            )
+              void finish(current, "failed");
+          },
+          () => void finish(current, "failed"),
+        );
+        const deadline = performance.now() + 1800;
+        while (!current.finishPromise && performance.now() < deadline) {
+          check(current);
+          const pids = fs
+            .readFileSync(path.join(current.group.path, "cgroup.procs"), "utf8")
+            .trim()
+            .split("\n")
+            .filter(Boolean);
+          for (const pid of pids) {
+            try {
+              const args = fs.readFileSync(`/proc/${pid}/cmdline`, "utf8");
+              if (args !== "/usr/bin/sleep\0" + "10\0") continue;
+              const status = fs.readFileSync(`/proc/${pid}/status`, "utf8");
+              if (
+                !/^Uid:\s+65534\s+65534\s+65534\s+65534$/m.test(status) ||
+                !/^Gid:\s+65534\s+65534\s+65534\s+65534$/m.test(status)
+              )
+                throw new Error("Self-test privilege drop failed.");
+              check(current);
+              current.monitor.expectSleeper(Number(pid));
+              current.sleepObserved = true;
+              return;
+            } catch (error) {
+              if (error.code !== "ENOENT") throw error;
+            }
+          }
+          await delay(10);
+        }
+        if (!current.finishPromise) throw new Error("Self-test sleeper did not start.");
+      } catch {
+        if (!current.finishPromise) await finish(current, "failed");
+      }
+    }
     async function handle(message) {
       if (!validMessage(message)) throw new Error("Invalid message.");
       if (message.type === "status") {
@@ -465,6 +534,51 @@ export async function createLauncherServer({
           ok: true,
           status: job && active === job && !job.cleanup ? "running" : "idle",
         });
+        return;
+      }
+      if (message.type === "self-test") {
+        if (active || fatal || closing || disconnected) throw new Error("Launcher unavailable.");
+        await synchronizedClock();
+        if (active || fatal || closing || disconnected) throw new Error("Launcher unavailable.");
+        const jobId = randomUUID();
+        job = {
+          starting: true,
+          selfTest: true,
+          plan: { jobId },
+          outputs: [],
+          expiresAt: Date.now() + 5000,
+        };
+        job.terminate = () => finish(job, "failed");
+        active = job;
+        try {
+          try {
+            state.start(jobId);
+          } catch (error) {
+            fatal = error;
+            throw error;
+          }
+          job.journaled = true;
+          job.group = createJobCgroup(parent, jobId, limits);
+          job.workspace = path.join(state.workspaces, jobId);
+          fs.mkdirSync(job.workspace, { mode: 0o700 });
+          fs.chownSync(job.workspace, 65534, 65534);
+          fs.chmodSync(job.workspace, 0o700);
+          const currentJob = job;
+          job.expiryTimer = setTimeout(() => void finish(currentJob, "failed"), 5000);
+          const first = await spawnCommand(
+            currentJob,
+            { argv: ["/usr/bin/true"], timeoutMs: 2500 },
+            { selfTest: true },
+          );
+          currentJob.starting = false;
+          reply({ ok: true, status: "running" });
+          void runSelfTest(currentJob, first).catch(() => socket.destroy());
+        } catch (error) {
+          job.starting = false;
+          job.reason ??= "self-test start refused";
+          await cleanup(job);
+          throw error;
+        }
         return;
       }
       if (message.type === "start") {

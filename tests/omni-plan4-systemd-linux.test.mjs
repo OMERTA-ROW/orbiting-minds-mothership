@@ -172,6 +172,58 @@ test(
         systemctl("stop", "omni-plan4-executor.service", service, "omni-plan4-egress.service");
       } catch {}
     });
+    await t.test(
+      "signed self-test works while execution is disabled and confirms watchdog cleanup",
+      async () => {
+        systemctl("start", "omni-plan4-executor.service");
+        try {
+          await until(async () => {
+            try {
+              return (await fetch("http://127.0.0.1:8080/healthz")).ok;
+            } catch {
+              return false;
+            }
+          });
+          const nonce = randomBytes(16).toString("hex");
+          const ts = String(Math.floor(Date.now() / 1000));
+          const body = JSON.stringify({ operation: "self-test", args: {} });
+          const signature = createHmac("sha256", "c".repeat(32))
+            .update(`omni.autonomous/v1\n/omni-autonomous/v1\n${ts}\n${nonce}\n${body}`)
+            .digest("hex");
+          const response = await fetch("http://127.0.0.1:8080/omni-autonomous/v1", {
+            method: "POST",
+            headers: {
+              "X-Executor-Nonce": nonce,
+              "X-Executor-Timestamp": ts,
+              "X-Executor-Signature": signature,
+            },
+            body,
+          });
+          const raw = await response.text();
+          assert.equal(response.status, 200);
+          assert.deepEqual(JSON.parse(raw), { passed: true, release: "omni-bounded-plan-4" });
+          assert.equal(
+            response.headers.get("X-Executor-Proof"),
+            createHmac("sha256", "c".repeat(32))
+              .update(`omni.autonomous/v1\nresponse\n${nonce}\n200\n${raw}`)
+              .digest("hex"),
+          );
+          const records = (await fs.readFile("/var/lib/omni-plan4/journal", "utf8"))
+            .trim()
+            .split("\n")
+            .map((line) => JSON.parse(line));
+          const end = records.at(-1);
+          assert.equal(end.reason, "self-test deadline");
+          assert.equal(end.event, "end");
+          await assert.rejects(fs.stat(`${root}/job-${end.jobId}`), { code: "ENOENT" });
+          await assert.rejects(fs.stat(`/var/lib/omni-plan4/workspaces/${end.jobId}`), {
+            code: "ENOENT",
+          });
+        } finally {
+          systemctl("stop", "omni-plan4-executor.service", service);
+        }
+      },
+    );
     for (const scenario of ["launcher death", "launcher stall", "connection drop"]) {
       await t.test(scenario, async () => {
         if (scenario !== "launcher death") systemctl("reset-failed", service);

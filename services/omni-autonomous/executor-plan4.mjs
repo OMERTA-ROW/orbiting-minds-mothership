@@ -232,16 +232,52 @@ async function bounded(operation) {
   }
 }
 
-export function createExecutor(config, { permission = permissionRequest } = {}) {
+export function createExecutor(
+  config,
+  { permission = permissionRequest, launcherConnect = connectLauncher } = {},
+) {
   const jobs = new Map();
   const nonces = new Map();
   let draining = false;
+  let verification;
   async function selfTest() {
-    throw new Error("Plan-4 self-test is unavailable.");
+    if (jobs.size || verification || draining) throw new Error("Executor is occupied");
+    const abort = new AbortController();
+    const current = { abort, done: null };
+    verification = current;
+    current.done = (async () => {
+      let launcher;
+      const timer = setTimeout(() => abort.abort(), 8000);
+      try {
+        launcher = launcherConnect(config.launcherSocket, abort.signal);
+        const started = await launcher.request({ type: "self-test" });
+        if (
+          !exact(started, ["ok", "status"]) ||
+          started.ok !== true ||
+          started.status !== "running"
+        )
+          throw new Error("Invalid self-test acknowledgement.");
+        const result = await launcher.finished;
+        if (
+          !exact(result, ["event", "outcome", "outputs"]) ||
+          result.event !== "finished" ||
+          !["completed", "failed"].includes(result.outcome) ||
+          !Array.isArray(result.outputs) ||
+          result.outputs.length !== 0
+        )
+          throw new Error("Invalid self-test result.");
+        return { passed: result.outcome === "completed", release: RELEASE };
+      } finally {
+        clearTimeout(timer);
+        launcher?.close();
+        verification = undefined;
+      }
+    })();
+    return current.done;
   }
   async function runPlan(input) {
     const plan = parsePlan(input);
-    if (!config.enabled || config.reviewedRelease !== RELEASE || draining)
+    if (!config.enabled || config.reviewedRelease !== RELEASE || draining || verification)
       throw new Error("Autonomous execution is disabled");
     const id = plan.jobId;
     if (jobs.has(id) || jobs.size) throw new Error("Job duplicate or executor occupied");
@@ -282,7 +318,7 @@ export function createExecutor(config, { permission = permissionRequest } = {}) 
           maxAgeMs: config.maxStopAgeMs,
         });
         if (abort.signal.aborted) throw new Error("Job cancelled.");
-        launcher = connectLauncher(config.launcherSocket, abort.signal);
+        launcher = launcherConnect(config.launcherSocket, abort.signal);
         await launcher.request({
           type: "start",
           planBytes: Buffer.from(JSON.stringify(plan)).toString("base64"),
@@ -407,6 +443,8 @@ export function createExecutor(config, { permission = permissionRequest } = {}) 
       nonces.set(nonce, Date.now());
       const input = JSON.parse(raw);
       if (!exact(input, ["operation", "args"])) return plain(400, "invalid_request");
+      if (input.operation === "self-test" && !exact(input.args, []))
+        return plain(400, "invalid_request");
       const result =
         input.operation === "inspect"
           ? {
@@ -440,7 +478,12 @@ export function createExecutor(config, { permission = permissionRequest } = {}) 
   async function close() {
     draining = true;
     for (const job of jobs.values()) job.abort.abort();
-    await Promise.allSettled([...jobs.values()].map((job) => job.done));
+    const current = verification;
+    current?.abort.abort();
+    await Promise.allSettled([
+      ...[...jobs.values()].map((job) => job.done),
+      ...(current ? [current.done] : []),
+    ]);
   }
   return { handle, close, runPlan, cancel, selfTest };
 }
