@@ -1107,6 +1107,11 @@ jobs:
           sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
             --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
             /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
+          echo "Capability diagnostic: explicit User=root Group=root"
+          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
+            --property=User=root --property=Group=root \
+            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
+            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
           for omitted in none ProtectKernelTunables ProtectKernelModules PrivateDevices PrivateNetwork RestrictRealtime LockPersonality; do
             echo "Capability diagnostic: omit $omitted"
             args=(--property=NoNewPrivileges=yes "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID")
