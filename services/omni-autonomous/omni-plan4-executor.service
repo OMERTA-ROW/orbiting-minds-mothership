@@ -1,7 +1,7 @@
 [Unit]
 Description=OMNI plan-4 unreviewed executor
-Requires=omni-plan4-launcher.service
-After=omni-plan4-launcher.service
+Requires=omni-plan4-launcher.service omni-plan4-egress.service
+After=omni-plan4-launcher.service omni-plan4-egress.service
 
 [Service]
 Type=simple

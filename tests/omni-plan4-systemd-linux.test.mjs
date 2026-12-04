@@ -134,7 +134,7 @@ test(
     );
     t.after(() => {
       try {
-        systemctl("stop", "omni-plan4-executor.service", service);
+        systemctl("stop", "omni-plan4-executor.service", service, "omni-plan4-egress.service");
       } catch {}
     });
     for (const scenario of ["launcher death", "launcher stall"]) {
@@ -146,7 +146,11 @@ test(
         const executorPid = Number(
           systemctl("show", "omni-plan4-executor.service", "--property=MainPID", "--value"),
         );
-        const status = await fs.readFile(`/proc/${executorPid}/status`, "utf8");
+        let status;
+        await until(async () => {
+          status = await fs.readFile(`/proc/${executorPid}/status`, "utf8");
+          return new RegExp(`^Uid:\\s+${uid}\\s+${uid}\\s+${uid}\\s+${uid}$`, "m").test(status);
+        });
         assert.match(status, /^CapEff:\s+0+$/m);
         assert.match(status, /^CapBnd:\s+0+$/m);
         const plan = {

@@ -114,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap strace
+          sudo apt-get install -y --no-install-recommends bubblewrap strace nftables
           bwrap --version
           sudo -u runner strace -f -e trace=clone,clone3,unshare,setns,mount,umount2,pivot_root \
             -o /tmp/omni-bwrap-trace \
@@ -1095,13 +1095,14 @@ jobs:
           sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
           sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-synced-clock.c -o /opt/omni-plan4/bin/synced-clock
           sudo chmod 755 /opt/omni-plan4/bin/plan4-{stub,peercred} /opt/omni-plan4/bin/synced-clock
+          sudo install -m 755 scripts/staging/plan4-egress.sh /opt/omni-plan4/bin/omni-plan4-egress
           stat -c '%u:%g %a %F %n' / /opt /opt/omni-plan4 /opt/omni-plan4/bin /opt/omni-plan4/bin/plan4-{stub,peercred}
-          sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor}.service /etc/systemd/system/
+          sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor,egress}.service /etc/systemd/system/
           sudo install -d -m 755 /etc/systemd/system/omni-plan4-launcher.service.d
           printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
           sudo systemctl daemon-reload
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
-            sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -n 50 --no-pager
+            sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
             exit 1
           }
   workspace-lifecycle:
