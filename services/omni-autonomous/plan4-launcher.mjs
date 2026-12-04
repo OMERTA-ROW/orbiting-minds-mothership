@@ -262,8 +262,8 @@ export async function createLauncherServer({
     job.cleanup = (async () => {
       clearTimeout(job.expiryTimer);
       clearTimeout(job.commandTimer);
-      if (job.child && job.child.exitCode === null && job.child.signalCode === null)
-        job.child.kill("SIGKILL");
+      job.child?.stdio[3]?.destroy();
+      job.child?.stdio[4]?.destroy();
       if (job.monitor) await job.monitor.cancel();
       else if (job.group) await job.group.stop();
       if (job.child) {
@@ -314,8 +314,8 @@ export async function createLauncherServer({
       disconnected = true;
       connections.delete(socket);
       if (job && !job.cleanup && !job.reason) job.reason = "connection closed";
-      if (job?.child && job.child.exitCode === null && job.child.signalCode === null)
-        job.child.kill("SIGKILL");
+      job?.child?.stdio[3]?.destroy();
+      job?.child?.stdio[4]?.destroy();
       if (job && !job.starting) void cleanup(job).catch(() => {});
     }
     socket.on("close", disconnect);

@@ -152,7 +152,7 @@ test(
         systemctl("stop", "omni-plan4-executor.service", service, "omni-plan4-egress.service");
       } catch {}
     });
-    for (const scenario of ["launcher death", "launcher stall"]) {
+    for (const scenario of ["launcher death", "launcher stall", "connection drop"]) {
       await t.test(scenario, async () => {
         if (scenario !== "launcher death") systemctl("reset-failed", service);
         systemctl("start", "omni-plan4-executor.service");
@@ -280,7 +280,8 @@ test(
           c.send({ type: "stop-evidence", stopEvidence: stop(keys, ++sequence) });
         }, 200);
         try {
-          process.kill(mainPid, scenario === "launcher stall" ? "SIGSTOP" : "SIGKILL");
+          if (scenario === "connection drop") c.child.kill("SIGKILL");
+          else process.kill(mainPid, scenario === "launcher stall" ? "SIGSTOP" : "SIGKILL");
           await until(async () => {
             try {
               const contents = await fs.readFile(`/proc/${jobPid}/status`, "utf8");
@@ -290,13 +291,26 @@ test(
               throw error;
             }
           });
-          await until(
-            () => systemctl("show", service, "--property=ActiveState", "--value") === "failed",
-          );
-          assert.equal(
-            systemctl("show", service, "--property=Result", "--value"),
-            scenario === "launcher stall" ? "watchdog" : "signal",
-          );
+          if (scenario === "connection drop") {
+            await until(async () => {
+              try {
+                await fs.stat(`${root}/job-${plan.jobId}`);
+                return false;
+              } catch (error) {
+                if (error.code === "ENOENT") return true;
+                throw error;
+              }
+            });
+            assert.equal(systemctl("show", service, "--property=ActiveState", "--value"), "active");
+          } else {
+            await until(
+              () => systemctl("show", service, "--property=ActiveState", "--value") === "failed",
+            );
+            assert.equal(
+              systemctl("show", service, "--property=Result", "--value"),
+              scenario === "launcher stall" ? "watchdog" : "signal",
+            );
+          }
         } finally {
           clearInterval(renewals);
           c.child.kill("SIGKILL");
