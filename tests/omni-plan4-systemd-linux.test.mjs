@@ -307,7 +307,7 @@ test(
               const contents = await fs.readFile(`/proc/${jobPid}/status`, "utf8");
               return /^State:\s+Z/m.test(contents);
             } catch (error) {
-              if (error.code === "ENOENT") return true;
+              if (error.code === "ENOENT" || error.code === "ESRCH") return true;
               throw error;
             }
           });
