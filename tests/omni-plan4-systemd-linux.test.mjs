@@ -242,7 +242,11 @@ test(
         let status;
         await until(async () => {
           status = await fs.readFile(`/proc/${executorPid}/status`, "utf8");
-          return new RegExp(`^Uid:\\s+${uid}\\s+${uid}\\s+${uid}\\s+${uid}$`, "m").test(status);
+          return (
+            new RegExp(`^Uid:\\s+${uid}\\s+${uid}\\s+${uid}\\s+${uid}$`, "m").test(status) &&
+            /^CapEff:\s+0+$/m.test(status) &&
+            /^CapBnd:\s+0+$/m.test(status)
+          );
         });
         assert.match(status, /^CapEff:\s+0+$/m);
         assert.match(status, /^CapBnd:\s+0+$/m);
