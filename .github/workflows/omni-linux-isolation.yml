@@ -1039,7 +1039,7 @@ jobs:
           sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-stub.c -o /opt/omni-plan4/bin/plan4-stub
           sudo chmod 755 /opt/omni-plan4/bin/plan4-stub
           sudo install -m 644 scripts/staging/omni-plan4-{stub,bwrap}.apparmor /opt/omni-plan4/scripts/staging/
-          sed -n '/^profile_marker=/,/^case "${1:-}" in/{ /^case "${1:-}" in/d; p; }' scripts/staging/install-plan4.sh > "$RUNNER_TEMP/plan4-profile-functions"
+          sed -n '/^profile_marker=/,/^case "${1:-}" in/{ /^case "${1:-}" in/d; s@ >/dev/null 2>\&1$@@; p; }' scripts/staging/install-plan4.sh > "$RUNNER_TEMP/plan4-profile-functions"
           sudo bash -c '
             set -euo pipefail
             fail() { printf "Plan-4 admission refused: %s\n" "$1" >&2; exit 1; }
