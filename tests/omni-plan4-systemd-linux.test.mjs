@@ -178,6 +178,7 @@ test(
         systemctl("start", "omni-plan4-executor.service");
         const mainPid = Number(systemctl("show", service, "--property=MainPID", "--value"));
         assert.ok(mainPid > 1);
+        assert.match(await fs.readFile(`/proc/${mainPid}/status`, "utf8"), /^CapEff:\s+0*cb$/m);
         assert.match(await fs.readFile(`/proc/${mainPid}/status`, "utf8"), /^CapBnd:\s+0*cb$/m);
         assert.notEqual(
           await fs.readlink(`/proc/${mainPid}/ns/net`),
