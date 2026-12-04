@@ -1083,6 +1083,8 @@ jobs:
         run: |
           set -euo pipefail
           sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
+          sudo chown root:root /opt
+          sudo chmod 755 /opt
           sudo install -d -m 755 /opt/omni-plan4/bin /opt/omni-plan4/services /opt/omni-plan4/tests
           sudo cp -a /opt/omni-watchdog-fixture/services/omni-sandbox /opt/omni-plan4/services/
           sudo cp -a /opt/omni-watchdog-fixture/services/omni-autonomous /opt/omni-plan4/services/

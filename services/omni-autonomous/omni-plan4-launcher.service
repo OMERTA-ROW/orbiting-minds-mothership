@@ -25,6 +25,7 @@ ReadWritePaths=/var/lib/omni-plan4 /run/omni-plan4-launcher /sys/fs/cgroup/syste
 ProtectHome=yes
 PrivateTmp=yes
 PrivateDevices=yes
+PrivateNetwork=yes
 ProtectKernelModules=yes
 ProtectKernelTunables=yes
 ProtectControlGroups=no
