@@ -17,6 +17,8 @@ const secret = "s".repeat(32);
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const systemctl = (...args) =>
   execFileSync("/usr/bin/systemctl", args, { encoding: "utf8", timeout: 10000 }).trim();
+const nft = (...args) =>
+  execFileSync("/usr/sbin/nft", args, { encoding: "utf8", timeout: 5000 }).trim();
 
 async function until(check, timeout = 5000) {
   const deadline = Date.now() + timeout;
@@ -146,6 +148,11 @@ test(
         systemctl("start", "omni-plan4-executor.service");
         const mainPid = Number(systemctl("show", service, "--property=MainPID", "--value"));
         assert.ok(mainPid > 1);
+        assert.match(await fs.readFile(`/proc/${mainPid}/status`, "utf8"), /^CapBnd:\s+0*cb$/m);
+        assert.notEqual(
+          await fs.readlink(`/proc/${mainPid}/ns/net`),
+          await fs.readlink("/proc/self/ns/net"),
+        );
         const executorPid = Number(
           systemctl("show", "omni-plan4-executor.service", "--property=MainPID", "--value"),
         );
@@ -156,12 +163,59 @@ test(
         });
         assert.match(status, /^CapEff:\s+0+$/m);
         assert.match(status, /^CapBnd:\s+0+$/m);
+        if (scenario === "launcher death") {
+          const sendPackets = (senderUid, senderGid) => {
+            const code = `const d=require("node:dgram").createSocket("udp4"),n=require("node:net");d.on("error",()=>{});
+              d.send("x",53,"192.0.2.1");d.send("x",4242,"192.0.2.1");d.send("x",9,"127.0.0.1");
+              for(const port of [53,443,4242]){const s=n.connect(port,"192.0.2.1");s.on("error",()=>{});}
+              setTimeout(()=>process.exit(0),300);`;
+            execFileSync(process.execPath, ["-e", code], {
+              uid: senderUid,
+              gid: senderGid,
+              stdio: "ignore",
+              timeout: 3000,
+            });
+          };
+          const counts = () => {
+            const rules = nft("-n", "list", "table", "inet", "omni_plan4_executor");
+            const lines = rules.split("\n");
+            const count = (needle) => {
+              const line = lines.find((entry) => entry.includes(needle));
+              const match = /counter packets (\d+)/.exec(line ?? "");
+              assert.ok(match, `missing counter for ${needle}`);
+              return Number(match[1]);
+            };
+            return {
+              loopback: count('oifname "lo"'),
+              dnsUdp: count("udp dport 53"),
+              dnsTcp: count("tcp dport 53"),
+              https: count("tcp dport 443"),
+              dropped: count("drop"),
+            };
+          };
+          const before = counts();
+          sendPackets(0, 0);
+          assert.deepEqual(counts(), before, "other users must not match executor rules");
+          sendPackets(uid, gid);
+          const after = counts();
+          for (const field of Object.keys(before))
+            assert.ok(after[field] > before[field], `${field} rule was not exercised`);
+        }
         const plan = {
           jobId: randomUUID(),
           projectId: randomUUID(),
           expiresAt: new Date(Date.now() + 30000).toISOString(),
           release: "omni-bounded-plan-4-unreviewed",
-          commands: [{ argv: ["/usr/bin/sleep", "10"], timeoutMs: 10000 }],
+          commands: [
+            {
+              argv: [
+                "/usr/bin/python3",
+                "-c",
+                "import socket,time\ntry:\n socket.socket(socket.AF_INET)\n open('/workspace/network','w').write('online')\nexcept OSError:\n open('/workspace/network','w').write('offline')\ntime.sleep(10)",
+              ],
+              timeoutMs: 10000,
+            },
+          ],
         };
         const c = client(uid, gid);
         const nonce = randomBytes(16).toString("hex");
@@ -189,12 +243,25 @@ test(
           }
           for (const pid of pids) {
             const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
-            if (args.startsWith("/usr/bin/sleep\0")) {
+            if (args.startsWith("/usr/bin/python3\0")) {
               jobPid = Number(pid);
               return true;
             }
           }
           return false;
+        });
+        await until(async () => {
+          try {
+            return (
+              (await fs.readFile(
+                `/var/lib/omni-plan4/workspaces/${plan.jobId}/network`,
+                "utf8",
+              )) === "offline"
+            );
+          } catch (error) {
+            if (error.code === "ENOENT") return false;
+            throw error;
+          }
         });
         let sequence = 1;
         const renewals = setInterval(() => {
