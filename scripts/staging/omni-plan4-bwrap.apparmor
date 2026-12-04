@@ -1,0 +1,5 @@
+abi <abi/4.0>,
+
+profile omni-plan4-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}

@@ -1,0 +1,6 @@
+abi <abi/4.0>,
+
+profile omni-plan4-stub /opt/omni-plan4/bin/plan4-stub flags=(unconfined) {
+  userns,
+  /usr/bin/bwrap ix,
+}

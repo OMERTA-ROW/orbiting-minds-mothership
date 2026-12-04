@@ -1020,6 +1020,43 @@ jobs:
           node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs
           node --test tests/omni-sandbox-mothership-gate.test.mjs tests/omni-sandbox-coordinator-gate.test.mjs
           bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
+  workspace-plan4-userns:
+    if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test plan-4 AppArmor admission on a disposable runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo install -d -m 755 /opt/omni-plan4/bin /opt/omni-plan4/scripts/staging
+          sudo install -d -m 711 /var/lib/omni-plan4
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-stub.c -o /opt/omni-plan4/bin/plan4-stub
+          sudo chmod 755 /opt/omni-plan4/bin/plan4-stub
+          sudo install -m 644 scripts/staging/omni-plan4-{stub,bwrap}.apparmor /opt/omni-plan4/scripts/staging/
+          sed -n '/^profile_marker=/,/^case "${1:-}" in/{ /^case "${1:-}" in/d; p; }' scripts/staging/install-plan4.sh > "$RUNNER_TEMP/plan4-profile-functions"
+          sudo bash -c '
+            set -euo pipefail
+            fail() { printf "Plan-4 admission refused: %s\n" "$1" >&2; exit 1; }
+            source "$1"
+            trap "remove_plan4_profile" EXIT
+            ensure_bubblewrap
+            probe_bubblewrap
+            if test -f "$profile_marker"; then
+              kind="$(cat "$profile_marker")"
+              name="$(profile_name "$kind")"
+              verify_managed_profile "$kind"
+              remove_plan4_profile
+              test ! -e "$profile_marker"
+              test ! -e "/etc/apparmor.d/$name"
+              ! grep -Fqx "$name (unconfined)" /sys/kernel/security/apparmor/profiles
+            fi
+          ' bash "$RUNNER_TEMP/plan4-profile-functions"
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04

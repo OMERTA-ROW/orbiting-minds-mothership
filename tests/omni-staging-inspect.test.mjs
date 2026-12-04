@@ -41,6 +41,8 @@ systemctl() {
   [[ "$*" != "$failure" ]]
 }
 remove_plan4_egress() { echo remove-firewall; [[ "$failure" != firewall ]]; }
+remove_plan4_profile() { echo remove-profile; [[ "$failure" != profile ]]; }
+remove_low_memory_override() { echo remove-memory-override; [[ "$failure" != memory ]]; }
 verify_plan3_boot_dependency() { echo check-boot; [[ "$failure" != boot ]]; }
 wait_for_plan3_listener() { echo check-listener; [[ "$failure" != listener ]]; }
 verify_plan3_inspect() { echo check-signed-loopback-and-https; [[ "$failure" != health ]]; }
@@ -56,6 +58,9 @@ rollback
     "systemctl disable omni-plan4-executor.service omni-plan4-launcher.service omni-plan4-egress.service",
     "systemctl stop omni-plan4-egress.service",
     "remove-firewall",
+    "remove-profile",
+    "remove-memory-override",
+    "systemctl daemon-reload",
     "systemctl start omni-bounded-inspect.service",
     "systemctl add-wants multi-user.target omni-bounded-inspect.service",
     "check-boot",
@@ -73,6 +78,8 @@ rollback
       "could not disable plan-4 services",
     ],
     ["firewall", "could not remove plan-4 firewall rules"],
+    ["profile", "could not remove managed plan-4 AppArmor profile"],
+    ["memory", "could not remove managed plan-4 memory override"],
     ["start omni-bounded-inspect.service", "could not start plan-3 inspect-only service"],
     ["boot", "boot dependency is missing"],
     ["listener", "loopback listener did not become ready"],
@@ -83,6 +90,26 @@ rollback
     assert.ok(result.stderr.includes(message), result.stderr);
     assert.ok(!result.stdout.includes("restored and verified"), failure);
   }
+});
+
+test("plan-4 installer enforces the RAM threshold and low-memory exception", () => {
+  const installer = readFileSync("scripts/staging/install-plan4.sh", "utf8");
+  const match = installer.match(/check_total_memory\(\) \{\n[\s\S]*?\n\}/);
+  assert.ok(match);
+  const script = `
+set -euo pipefail
+fail() { echo "$1" >&2; exit 1; }
+awk() { printf '%s\\n' "$test_total"; }
+test_total="$1"; low_memory="$2"
+${match[0]}
+check_total_memory
+`;
+  const run = (total, low) =>
+    spawnSync("bash", ["-c", script, "test", total, low], { encoding: "utf8" });
+  assert.equal(run("1572864", "false").status, 0);
+  assert.equal(run("1572863", "false").status, 1);
+  assert.equal(run("1572863", "true").status, 0);
+  assert.equal(run("invalid", "true").status, 1);
 });
 
 test("plan-4 rollback waits for the exact active plan-3 loopback listener", (t) => {

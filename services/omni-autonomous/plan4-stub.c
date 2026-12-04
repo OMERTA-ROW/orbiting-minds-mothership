@@ -33,6 +33,32 @@ static void read_exact(int fd, void *buffer, size_t length) {
   }
 }
 
+static void drop_privileges(void) {
+  uid_t ruid, euid, suid;
+  gid_t rgid, egid, sgid;
+  if (setgroups(0, NULL) != 0 || setgid(65534) != 0 || setuid(65534) != 0 ||
+      getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
+      ruid != 65534 || euid != 65534 || suid != 65534 ||
+      rgid != 65534 || egid != 65534 || sgid != 65534 || getgroups(0, NULL) != 0 ||
+      prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
+    refuse("privilege drop failed");
+}
+
+static void probe(void) {
+  char *const arguments[] = {
+      "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
+      "--clearenv", "--ro-bind", "/usr", "/usr", "--ro-bind", "/bin", "/bin",
+      "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
+      "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+      "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
+      "--", "/usr/bin/true", NULL};
+  char *const environment[] = {"PATH=/usr/bin:/bin", NULL};
+  drop_privileges();
+  if (close_range(3, ~0U, 0) != 0) refuse("descriptor cleanup failed");
+  execve(arguments[0], arguments, environment);
+  refuse("bubblewrap probe exec failed");
+}
+
 int main(int argc, char **argv) {
   char path[4096];
   char workspace[4096];
@@ -42,10 +68,10 @@ int main(int argc, char **argv) {
   char signal;
   struct statfs filesystem;
   struct stat workspace_stat;
-  uid_t ruid, euid, suid;
-  gid_t rgid, egid, sgid;
   ssize_t received;
 
+  if (argc == 2 && strcmp(argv[1], "--probe") == 0 && getuid() == 0 && geteuid() == 0)
+    probe();
   if (argc != 3 || getuid() != 0 || geteuid() != 0 ||
       realpath(argv[1], path) == NULL || strcmp(path, argv[1]) != 0 ||
       strncmp(path, "/sys/fs/cgroup/", sizeof("/sys/fs/cgroup/") - 1) != 0)
@@ -116,12 +142,7 @@ int main(int argc, char **argv) {
     refuse("go signal not received");
   if (close(3) != 0)
     refuse("go descriptor close failed");
-  if (setgroups(0, NULL) != 0 || setgid(65534) != 0 || setuid(65534) != 0 ||
-      getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
-      ruid != 65534 || euid != 65534 || suid != 65534 ||
-      rgid != 65534 || egid != 65534 || sgid != 65534 || getgroups(0, NULL) != 0 ||
-      prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
-    refuse("privilege drop failed");
+  drop_privileges();
 
   struct rlimit address_space = {536870912, 536870912};
   struct rlimit cpu = {10, 10};
