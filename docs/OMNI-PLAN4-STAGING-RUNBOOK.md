@@ -90,6 +90,10 @@ for staging. The installer prints which profile, if any, passed. It refuses to
 finish when the probe fails and never changes the global sysctl. Rollback
 removes only the managed profile.
 
+Jobs receive an empty tmpfs at `/proc`, not a procfs. The five allowlisted
+executables can run, but Python programs or arguments requiring `/proc` will
+fail; plan-4 is not fully compatible with plan-3 workloads that depend on it.
+
 The plan-4 services remain stopped and disabled; the dedicated egress
 restriction is installed. No job is started.
 

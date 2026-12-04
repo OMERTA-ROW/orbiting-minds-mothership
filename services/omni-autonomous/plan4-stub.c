@@ -49,7 +49,7 @@ static void probe(void) {
       "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
       "--clearenv", "--ro-bind", "/usr", "/usr", "--ro-bind", "/bin", "/bin",
       "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
-      "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
+      "--tmpfs", "/proc", "--dev", "/dev", "--tmpfs", "/tmp",
       "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
       "--", "/usr/bin/true", NULL};
   char *const environment[] = {"PATH=/usr/bin:/bin", NULL};
@@ -158,7 +158,7 @@ int main(int argc, char **argv) {
       "/usr/bin/bwrap", "--unshare-all", "--die-with-parent", "--new-session",
       "--clearenv", "--ro-bind", "/usr", "/usr", "--ro-bind", "/bin", "/bin",
       "--ro-bind", "/lib", "/lib", "--ro-bind-try", "/lib64", "/lib64",
-      "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", workspace,
+      "--tmpfs", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--bind", workspace,
       "/workspace", "--chdir", "/workspace",
       "--uid", "65534", "--gid", "65534", "--cap-drop", "ALL",
       "--", NULL};

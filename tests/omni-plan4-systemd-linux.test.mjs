@@ -341,6 +341,71 @@ test(
         }
       });
     }
+    await t.test("allowlisted executables work with an empty proc mount", async () => {
+      systemctl("reset-failed", service);
+      systemctl("start", "omni-plan4-executor.service");
+      try {
+        for (const [commands, outcome, expected] of [
+          [
+            [
+              ["/usr/bin/true"],
+              ["/usr/bin/sleep", "0"],
+              ["/usr/bin/printf", "%s", "ok"],
+              [
+                "/usr/bin/python3",
+                "-c",
+                "import os; assert os.getuid() == 65534; assert os.listdir('/proc') == []; print('python-ok')",
+              ],
+            ],
+            "completed",
+            [0, 0, 0, 0],
+          ],
+          [[["/usr/bin/false"]], "failed", [1]],
+        ]) {
+          const plan = {
+            jobId: randomUUID(),
+            projectId: randomUUID(),
+            expiresAt: new Date(Date.now() + 30000).toISOString(),
+            release: "omni-bounded-plan-4-unreviewed",
+            commands: commands.map((argv) => ({ argv, timeoutMs: 5000 })),
+          };
+          const c = client(uid, gid);
+          const nonce = randomBytes(16).toString("hex");
+          let sequence = 1;
+          c.send({
+            type: "start",
+            planBytes: Buffer.from(JSON.stringify(plan)).toString("base64"),
+            leaseEvidence: proof(plan, nonce),
+            nonce,
+            stopEvidence: stop(keys, sequence),
+          });
+          const renewals = setInterval(() => {
+            const next = randomBytes(16).toString("hex");
+            c.send({ type: "renew", nonce: next, leaseEvidence: proof(plan, next) });
+            c.send({ type: "stop-evidence", stopEvidence: stop(keys, ++sequence) });
+          }, 200);
+          try {
+            assert.deepEqual(await c.firstResponse(), { ok: true, status: "running" });
+            const result = await c.finished();
+            assert.equal(result?.outcome, outcome);
+            assert.deepEqual(
+              result.outputs.map((entry) => entry.exitCode),
+              expected,
+            );
+            if (outcome === "completed") {
+              assert.equal(result.outputs[2].output, "ok");
+              assert.equal(result.outputs[3].output, "python-ok\n");
+            }
+          } finally {
+            clearInterval(renewals);
+            c.child.kill("SIGKILL");
+            await c.exited;
+          }
+        }
+      } finally {
+        systemctl("stop", "omni-plan4-executor.service", service);
+      }
+    });
     await t.test("launcher capabilities are necessary for the job lifecycle", async (t) => {
       const capabilities = [
         "CAP_CHOWN",
