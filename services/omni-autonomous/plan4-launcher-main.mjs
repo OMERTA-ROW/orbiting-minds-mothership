@@ -89,7 +89,22 @@ async function main() {
   process.once("SIGINT", () => void stop().catch(() => process.exit(1)));
 }
 
-main().catch(() => {
-  console.error(`plan4-launcher: failed during ${stage}`);
+main().catch((error) => {
+  const known = [
+    "Untrusted executable path.",
+    "Untrusted socket directory ancestor.",
+    "Untrusted socket directory.",
+    "Untrusted launcher state ancestor.",
+    "Untrusted launcher state directory.",
+    "Untrusted launcher state file.",
+    "Cgroup recovery is incomplete; admission must remain closed.",
+    "Another launcher is listening.",
+  ];
+  const detail = known.includes(error.message)
+    ? error.message
+    : /^[A-Z0-9_]{1,32}$/.test(error.code ?? "")
+      ? error.code
+      : "operation refused";
+  console.error(`plan4-launcher: failed during ${stage}: ${detail}`);
   process.exitCode = 1;
 });
