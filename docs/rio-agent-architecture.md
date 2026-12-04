@@ -60,3 +60,15 @@ Provide an owner account in each project. A single sign-in shared across project
 4. Return the diff, verification evidence, and a proposed draft PR through the existing owner approval flow. Track feedback and outcomes in the project’s maintenance record.
 
 This specifies the maintenance architecture and design inventory. It does not assert that a runner, project connection or fix is operational.
+
+## Jackboy chat reference and project terminals
+
+### Chat reference
+Use Jackboy’s main AI Chat as the reference implementation for Rio and the other project assistants. Audit its real entry point, conversation layout, composer, streaming, reactions, history, voice controls, and error states. Capture the working interaction patterns in the shared chat architecture. Track the recurring block-rendering issue and smaller-text request as Jackboy repairs. Let each project supply its own theme, orb, voice, and agent capabilities.
+
+### Terminal access
+Every project should have a terminal backed by a real execution environment when its runner is connected. The owner opens a terminal in the selected project and sees the repository, revision, workspace, and session status. Rio can request a terminal session in the same workspace for approved coding, build, and test tasks. Reuse existing terminal and runner services where they fit. Keep Git mirrors separate from working checkouts and preserve existing project authorization and stop controls. A disconnected project shows the actual unavailable state.
+
+G-Code is a priority for a working terminal. Its normal flow checks out the selected revision, runs project build and packaging commands, and returns streamed output, exit status, artifacts and checksums for review. Package publication and deployment use their existing separate controls.
+
+Acceptance requires a working project-scoped session, live output, a real exit code, cancellation, and a visible record of who initiated the run. Verify G-Code with a real build or package command against its connected runner before marking it available.
