@@ -1103,6 +1103,10 @@ jobs:
           trap 'sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor' EXIT
           sudo systemctl daemon-reload
           sudo systemctl cat omni-plan4-launcher.service
+          getcap /usr/bin/node || true
+          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
+            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
+            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
             sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
             sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
