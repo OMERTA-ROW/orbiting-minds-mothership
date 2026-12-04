@@ -44,8 +44,9 @@ function rootFile(file, flags, mode) {
 
 export async function openLauncherState({ directory, parent, checkSocket }) {
   // The lock spans all launcher instances, including instances using different socket paths.
+  trustedDirectory("/var/lib/omni-plan4", 0o711);
   const lock = rootFile(
-    "/run/omni-plan4-launcher.lock",
+    "/var/lib/omni-plan4/launcher.lock",
     fs.constants.O_CREAT | fs.constants.O_RDWR,
     0o600,
   );

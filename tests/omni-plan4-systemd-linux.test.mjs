@@ -1,0 +1,218 @@
+import assert from "node:assert/strict";
+import { execFileSync, spawn } from "node:child_process";
+import { createHash, createHmac, generateKeyPairSync, randomBytes, randomUUID } from "node:crypto";
+import { once } from "node:events";
+import fs from "node:fs/promises";
+import test from "node:test";
+import {
+  CONTROLS_CONTRACT,
+  signControlsSnapshot,
+} from "../services/omni-sandbox/staging-controls.mjs";
+
+const enabled = process.platform === "linux" && process.env.OMNI_PLAN4_SYSTEMD_TEST === "1";
+const service = "omni-plan4-launcher.service";
+const socket = "/run/omni-plan4-launcher/launcher.sock";
+const root = `/sys/fs/cgroup/system.slice/${service}`;
+const secret = "s".repeat(32);
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const systemctl = (...args) =>
+  execFileSync("/usr/bin/systemctl", args, { encoding: "utf8", timeout: 10000 }).trim();
+
+async function until(check, timeout = 5000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    if (await check()) return;
+    await wait(20);
+  }
+  throw new Error("Timed out waiting for systemd fixture.");
+}
+
+function proof(plan, nonce) {
+  const now = Date.now();
+  const body = JSON.stringify({
+    contract: "omni.link/v2",
+    requestNonce: nonce,
+    state: {
+      allowed: true,
+      emergencyStop: false,
+      killSwitch: false,
+      projectId: plan.projectId,
+      jobLease: {
+        jobId: plan.jobId,
+        projectId: plan.projectId,
+        planSha256: createHash("sha256").update(JSON.stringify(plan)).digest("hex"),
+        checkedAt: new Date(now).toISOString(),
+        expiresAt: new Date(now + 950).toISOString(),
+      },
+    },
+  });
+  return {
+    status: 200,
+    body,
+    proof: createHmac("sha256", secret)
+      .update(`omni.link/v2\nresponse\n${nonce}\n200\n${body}`)
+      .digest("hex"),
+  };
+}
+
+function stop(keys, sequence) {
+  const now = Date.now();
+  return signControlsSnapshot(keys.privateKey, {
+    contract: CONTROLS_CONTRACT,
+    sequence,
+    issuedAt: now,
+    expiresAt: now + 1500,
+    emergencyStop: { engaged: false, revision: 1 },
+    spend: { day: "2026-01-01", dayUsd: 0, totalUsd: 0 },
+    repoAllowlist: [],
+    approvals: [],
+    leases: [],
+  });
+}
+
+function client(uid, gid) {
+  const code = `const net=require("node:net"); const s=net.connect(process.argv[1]);
+    process.stdin.pipe(s); s.pipe(process.stdout);
+    s.on("error",()=>process.exit(2)); s.on("close",()=>process.exit(0));`;
+  const child = spawn(process.execPath, ["-e", code, socket], {
+    uid,
+    gid,
+    stdio: ["pipe", "pipe", "pipe"],
+    env: { PATH: "/usr/bin:/bin" },
+  });
+  child.stdin.on("error", () => {});
+  let output = "";
+  child.stdout.on("data", (chunk) => {
+    output += chunk.toString();
+  });
+  const exited = once(child, "exit");
+  return {
+    child,
+    exited,
+    send(message) {
+      child.stdin.write(`${JSON.stringify(message)}\n`);
+    },
+    async firstResponse() {
+      await until(() => output.includes("\n"));
+      return JSON.parse(output.slice(0, output.indexOf("\n")));
+    },
+  };
+}
+
+test(
+  "systemd service kills job cgroups on launcher death and watchdog stall",
+  { skip: !enabled, timeout: 90000 },
+  async (t) => {
+    const keys = generateKeyPairSync("ed25519");
+    const rawKey = keys.publicKey
+      .export({ type: "spki", format: "der" })
+      .subarray(-32)
+      .toString("base64");
+    for (const [directory, files] of [
+      ["/etc/omni-plan4/launcher", { "permission-secret": secret, "controls-public-key": rawKey }],
+      [
+        "/etc/omni-plan4/executor",
+        {
+          "control-secret": "c".repeat(32),
+          "permission-secret": secret,
+          "permission-token": "t".repeat(32),
+          "link-client-id": "fixture",
+          "jackboy-origin": "https://fixture.example",
+          "controls-public-key": rawKey,
+        },
+      ],
+    ]) {
+      await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+      for (const [name, value] of Object.entries(files))
+        await fs.writeFile(`${directory}/${name}`, value, { mode: 0o600 });
+    }
+    const uid = Number(
+      execFileSync("/usr/bin/id", ["-u", "omni-plan4-executor"], { encoding: "utf8" }),
+    );
+    const gid = Number(
+      execFileSync("/usr/bin/id", ["-g", "omni-plan4-executor"], { encoding: "utf8" }),
+    );
+    t.after(() => {
+      try {
+        systemctl("stop", "omni-plan4-executor.service", service);
+      } catch {}
+    });
+    for (const scenario of ["launcher death", "launcher stall"]) {
+      await t.test(scenario, async () => {
+        systemctl("reset-failed", service);
+        systemctl("start", "omni-plan4-executor.service");
+        const mainPid = Number(systemctl("show", service, "--property=MainPID", "--value"));
+        assert.ok(mainPid > 1);
+        const executorPid = Number(
+          systemctl("show", "omni-plan4-executor.service", "--property=MainPID", "--value"),
+        );
+        const status = await fs.readFile(`/proc/${executorPid}/status`, "utf8");
+        assert.match(status, /^CapEff:\s+0+$/m);
+        assert.match(status, /^CapBnd:\s+0+$/m);
+        const plan = {
+          jobId: randomUUID(),
+          projectId: randomUUID(),
+          expiresAt: new Date(Date.now() + 30000).toISOString(),
+          release: "omni-bounded-plan-4-unreviewed",
+          commands: [{ argv: ["/usr/bin/sleep", "10"], timeoutMs: 10000 }],
+        };
+        const c = client(uid, gid);
+        const nonce = randomBytes(16).toString("hex");
+        c.send({
+          type: "start",
+          planBytes: Buffer.from(JSON.stringify(plan)).toString("base64"),
+          leaseEvidence: proof(plan, nonce),
+          nonce,
+          stopEvidence: stop(keys, 1),
+        });
+        assert.deepEqual(await c.firstResponse(), { ok: true, status: "running" });
+        let jobPid;
+        await until(async () => {
+          const pids = (await fs.readFile(`${root}/job-${plan.jobId}/cgroup.procs`, "utf8"))
+            .trim()
+            .split("\n");
+          for (const pid of pids) {
+            const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
+            if (args.startsWith("/usr/bin/sleep\0")) {
+              jobPid = Number(pid);
+              return true;
+            }
+          }
+          return false;
+        });
+        let sequence = 1;
+        const renewals = setInterval(() => {
+          const next = randomBytes(16).toString("hex");
+          c.send({ type: "renew", nonce: next, leaseEvidence: proof(plan, next) });
+          c.send({ type: "stop-evidence", stopEvidence: stop(keys, ++sequence) });
+        }, 200);
+        try {
+          process.kill(mainPid, scenario === "launcher stall" ? "SIGSTOP" : "SIGKILL");
+          await until(async () => {
+            try {
+              const contents = await fs.readFile(`/proc/${jobPid}/status`, "utf8");
+              return /^State:\s+Z/m.test(contents);
+            } catch (error) {
+              if (error.code === "ENOENT") return true;
+              throw error;
+            }
+          });
+          await until(
+            () => systemctl("show", service, "--property=ActiveState", "--value") === "failed",
+          );
+          assert.equal(
+            systemctl("show", service, "--property=Result", "--value"),
+            scenario === "launcher stall" ? "watchdog" : "signal",
+          );
+        } finally {
+          clearInterval(renewals);
+          c.child.kill("SIGKILL");
+          await c.exited;
+          try {
+            systemctl("stop", "omni-plan4-executor.service", service);
+          } catch {}
+        }
+      });
+    }
+  },
+);

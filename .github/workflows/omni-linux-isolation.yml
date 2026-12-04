@@ -1079,6 +1079,24 @@ jobs:
               export OMNI_WORKSPACE_DELEGATED_CGROUP="$root"
               exec node --test --test-concurrency=1 tests/omni-plan4-cgroup.test.mjs
             '
+      - name: Test plan-4 units and systemd watchdog on this disposable runner
+        run: |
+          set -euo pipefail
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
+          sudo install -d -m 755 /opt/omni-plan4/bin /opt/omni-plan4/services /opt/omni-plan4/tests
+          sudo cp -a /opt/omni-watchdog-fixture/services/omni-sandbox /opt/omni-plan4/services/
+          sudo cp -a /opt/omni-watchdog-fixture/services/omni-autonomous /opt/omni-plan4/services/
+          sudo install -m 644 services/omni-autonomous/{plan4-launcher-main,plan4-launcher-state}.mjs /opt/omni-plan4/services/omni-autonomous/
+          sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
+          sudo install -m 755 "$(command -v node)" /usr/bin/node
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-stub.c -o /opt/omni-plan4/bin/plan4-stub
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-synced-clock.c -o /opt/omni-plan4/bin/synced-clock
+          sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor}.service /etc/systemd/system/
+          sudo install -d -m 755 /etc/systemd/system/omni-plan4-launcher.service.d
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
+          sudo systemctl daemon-reload
+          sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs
   workspace-lifecycle:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-24.04
