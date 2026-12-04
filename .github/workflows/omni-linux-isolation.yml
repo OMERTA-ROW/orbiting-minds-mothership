@@ -114,7 +114,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap strace
+          sudo apt-get install -y --no-install-recommends bubblewrap strace nftables
           bwrap --version
           sudo -u runner strace -f -e trace=clone,clone3,unshare,setns,mount,umount2,pivot_root \
             -o /tmp/omni-bwrap-trace \
@@ -408,11 +408,37 @@ jobs:
               sed -n 's/^-- cursor: //p'
           )"
           test -n "$APPARMOR_AUDIT_CURSOR"
+          # Normalize only the disposable runner's resolver path. The file contents stay the
+          # same and the worker still receives the existing, audited AppArmor read denial.
+          resolver_target=/run/systemd/resolve/stub-resolv.conf
+          resolver_backup=/etc/resolv.conf.omni-ci-backup
+          resolver_target_backup=/run/systemd/resolve/stub-resolv.conf.omni-ci-backup
+          resolver_copy="$RUNNER_TEMP/omni-ci-resolver"
+          resolver_saved=false
+          resolver_target_saved=false
+          resolver_target_created=false
+          resolver_copy_created=false
+          smoke_started=false
           dump_apparmor_on_failure() {
             status=$?
             trap - EXIT
+            if [ "$smoke_started" = true ]; then
+              sudo systemctl stop omni-workspace@ci1.service || status=1
+              sudo journalctl --no-pager -u omni-workspace@ci1.service || status=1
+            fi
             if [ -n "${FOREIGN_PID:-}" ]; then
               sudo kill "$FOREIGN_PID" 2>/dev/null || true
+            fi
+            if [ "$resolver_saved" = true ]; then
+              sudo mv -f "$resolver_backup" /etc/resolv.conf || status=1
+            fi
+            if [ "$resolver_target_saved" = true ]; then
+              sudo mv -f "$resolver_target_backup" "$resolver_target" || status=1
+            elif [ "$resolver_target_created" = true ]; then
+              sudo rm -f "$resolver_target" || status=1
+            fi
+            if [ "$resolver_copy_created" = true ]; then
+              sudo rm -f "$resolver_copy" || status=1
             fi
             if [ "$status" -ne 0 ]; then
               echo '=== AppArmor failure audit ==='
@@ -422,6 +448,25 @@ jobs:
             exit "$status"
           }
           trap dump_apparmor_on_failure EXIT
+          if [ "$(readlink -f /etc/resolv.conf)" != "$resolver_target" ]; then
+            test -f /etc/resolv.conf
+            test ! -e "$resolver_backup" && test ! -L "$resolver_backup"
+            test ! -e "$resolver_target_backup" && test ! -L "$resolver_target_backup"
+            test ! -e "$resolver_copy" && test ! -L "$resolver_copy"
+            resolver_copy_created=true
+            sudo cp -L /etc/resolv.conf "$resolver_copy"
+            sudo install -d -m 755 /run/systemd/resolve
+            if [ -e "$resolver_target" ] || [ -L "$resolver_target" ]; then
+              sudo mv "$resolver_target" "$resolver_target_backup"
+              resolver_target_saved=true
+            else
+              resolver_target_created=true
+            fi
+            sudo cp "$resolver_copy" "$resolver_target"
+            sudo mv /etc/resolv.conf "$resolver_backup"
+            resolver_saved=true
+            sudo ln -s "$resolver_target" /etc/resolv.conf
+          fi
           sudo sh -c 'sleep 300 >/dev/null 2>&1 & echo $! > /run/omni-foreign-proc.pid'
           FOREIGN_PID="$(cat /run/omni-foreign-proc.pid)"
           test -r "/proc/$FOREIGN_PID/cmdline"
@@ -598,7 +643,7 @@ jobs:
           sudo chmod 0600 /etc/omni-workspace/worker-ci1.env
           test -z "$(sudo sed -n '/OMNI_SANDBOX_HMAC_SECRET/p' /etc/omni-workspace/worker-ci1.env)"
           sudo systemctl daemon-reload
-          trap 'sudo systemctl stop omni-workspace@ci1.service; sudo journalctl --no-pager -u omni-workspace@ci1.service' EXIT
+          smoke_started=true
           SMOKE_AUDIT_CURSOR="$(
             sudo journalctl -k -n 0 --show-cursor --no-pager |
               sed -n 's/^-- cursor: //p'
@@ -975,6 +1020,77 @@ jobs:
           node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs
           node --test tests/omni-sandbox-mothership-gate.test.mjs tests/omni-sandbox-coordinator-gate.test.mjs
           bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
+  workspace-plan4-userns:
+    if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test plan-4 AppArmor admission on a disposable runner
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=1
+          sudo install -d -m 755 /opt/omni-plan4/bin /opt/omni-plan4/scripts/staging
+          sudo install -d -m 711 /var/lib/omni-plan4
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-stub.c -o /opt/omni-plan4/bin/plan4-stub
+          sudo chmod 755 /opt/omni-plan4/bin/plan4-stub
+          sudo install -m 644 scripts/staging/omni-plan4-{stub,bwrap}.apparmor /opt/omni-plan4/scripts/staging/
+          sed -n '/^profile_marker=/,/^case "${1:-}" in/{ /^case "${1:-}" in/d; s@ >/dev/null 2>\&1$@@; p; }' scripts/staging/install-plan4.sh > "$RUNNER_TEMP/plan4-profile-functions"
+          sudo bash -c '
+            set -euo pipefail
+            fail() { printf "Plan-4 admission refused: %s\n" "$1" >&2; exit 1; }
+            source "$1"
+            trap "remove_plan4_profile" EXIT
+            ensure_bubblewrap
+            probe_bubblewrap
+            test "$(cat "$profile_marker")" = stub
+            if test -f "$profile_marker"; then
+              kind="$(cat "$profile_marker")"
+              name="$(profile_name "$kind")"
+              verify_managed_profile "$kind"
+              remove_plan4_profile
+              test ! -e "$profile_marker"
+              test ! -e "/etc/apparmor.d/$name"
+              ! grep -Fqx "$name (unconfined)" /sys/kernel/security/apparmor/profiles
+            fi
+          ' bash "$RUNNER_TEMP/plan4-profile-functions"
+      - name: Report disposable probe diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u 'omni-plan4-userns-probe-*' -n 80 --no-pager
+          sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
+      - name: Test real hardened launcher with the stub-only profile
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y --no-install-recommends nftables
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
+          sudo chown root:root /opt
+          sudo chmod 755 /opt
+          sudo install -d -m 755 /opt/omni-plan4/services /opt/omni-plan4/tests
+          sudo cp -a services/omni-sandbox services/omni-autonomous /opt/omni-plan4/services/
+          sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
+          sudo install -m 755 "$(command -v node)" /usr/bin/node
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-synced-clock.c -o /opt/omni-plan4/bin/synced-clock
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-staging-hostname.c -o /opt/omni-plan4/bin/staging-hostname
+          sudo chmod 755 /opt/omni-plan4/bin/{plan4-peercred,synced-clock,staging-hostname}
+          sudo install -m 755 scripts/staging/plan4-egress.sh /opt/omni-plan4/bin/omni-plan4-egress
+          sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor,egress}.service /etc/systemd/system/
+          sudo install -d -m 755 /etc/systemd/system/omni-plan4-{launcher,egress}.service.d
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/staging-hostname:/usr/bin/hostname /opt/omni-plan4/bin/staging-hostname:/usr/bin/hostnamectl\n' | sudo tee /etc/systemd/system/omni-plan4-egress.service.d/ci-hostname.conf >/dev/null
+          sudo apparmor_parser -a /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
+          trap 'sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor' EXIT
+          sudo systemctl daemon-reload
+          sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
+            sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
+            sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
+            exit 1
+          }
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04
@@ -986,13 +1102,23 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "22"
+      - name: Install plan-4 isolation dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends bubblewrap strace
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
       - name: Test independent watchdog identities on delegated disposable cgroups
         run: |
           set -euo pipefail
           git rev-parse HEAD
-          sudo install -d -m 755 /opt/omni-watchdog-fixture/services/omni-sandbox /opt/omni-watchdog-fixture/tests/fixtures
-          sudo install -m 644 services/omni-sandbox/{cgroup,worker-leases,worker-watchdog,worker-authority}.mjs /opt/omni-watchdog-fixture/services/omni-sandbox/
-          sudo install -m 644 tests/fixtures/omni-worker-watchdog-process.mjs /opt/omni-watchdog-fixture/tests/fixtures/
+          sudo install -d -m 755 /opt/omni-watchdog-fixture/services/{omni-sandbox,omni-autonomous} /opt/omni-watchdog-fixture/tests/fixtures
+          sudo install -m 644 services/omni-sandbox/{cgroup,worker-leases,worker-watchdog,worker-authority,staging-controls,mothership-gate}.mjs /opt/omni-watchdog-fixture/services/omni-sandbox/
+          sudo install -m 644 services/omni-autonomous/{executor,executor-plan4,plan4-job-runner,plan4-cgroup-safety,plan4-cgroup-watchdog,plan4-lease,plan4-unreviewed,plan4-launcher-verify,plan4-launcher-watchdog,plan4-launcher,plan4-launcher-client,plan4-clock,plan4-recovery,plan4-launcher-state}.mjs /opt/omni-watchdog-fixture/services/omni-autonomous/
+          sudo install -m 644 services/omni-autonomous/{plan4-stub,plan4-peercred}.c /opt/omni-watchdog-fixture/services/omni-autonomous/
+          sudo install -m 644 tests/omni-plan4-{executor,stub,launcher-watchdog,launcher}-linux.test.mjs /opt/omni-watchdog-fixture/tests/
+          sudo install -m 644 tests/fixtures/{omni-worker-watchdog-process,omni-plan4-executor-process}.mjs /opt/omni-watchdog-fixture/tests/fixtures/
           sudo systemd-run --quiet --wait --pipe --collect \
             --unit="omni-watchdog-fixture-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
             --property=Delegate=yes --property="WorkingDirectory=$GITHUB_WORKSPACE" \
@@ -1003,8 +1129,60 @@ jobs:
               echo 0 > "$root/manager/cgroup.procs"
               echo "+cpu +memory +pids" > "$root/cgroup.subtree_control"
               export OMNI_WORKSPACE_DELEGATED_CGROUP="$root" OMNI_WORKSPACE_WATCHDOG_TEST=1
-              exec node --test --test-concurrency=1 tests/omni-workspace-watchdog-linux.test.mjs
+              exec node --test --test-concurrency=1 tests/omni-workspace-watchdog-linux.test.mjs /opt/omni-watchdog-fixture/tests/omni-plan4-{executor,stub,launcher-watchdog,launcher}-linux.test.mjs
             '
+      - name: Test unprivileged plan-4 cgroup termination on this disposable runner
+        run: |
+          set -euo pipefail
+          sudo systemd-run --quiet --wait --pipe --collect \
+            --unit="omni-plan4-cgroup-fixture-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            --property=Delegate=yes --property="User=$(id -un)" \
+            --property=NoNewPrivileges=yes --property=CapabilityBoundingSet= \
+            --property="WorkingDirectory=$GITHUB_WORKSPACE" \
+            --setenv="PATH=$PATH" /bin/bash -c '
+              set -euo pipefail
+              grep -Eq "^CapEff:[[:space:]]+0+$" /proc/self/status
+              grep -Eq "^CapBnd:[[:space:]]+0+$" /proc/self/status
+              root="/sys/fs/cgroup$(cut -d: -f3 /proc/self/cgroup)"
+              mkdir "$root/manager"
+              echo 0 > "$root/manager/cgroup.procs"
+              echo "+cpu +memory +pids" > "$root/cgroup.subtree_control"
+              export OMNI_WORKSPACE_DELEGATED_CGROUP="$root"
+              exec node --test --test-concurrency=1 tests/omni-plan4-cgroup.test.mjs
+            '
+      - name: Test plan-4 units and systemd watchdog on this disposable runner
+        run: |
+          set -euo pipefail
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
+          sudo chown root:root /opt
+          sudo chmod 755 /opt
+          sudo install -d -m 755 /opt/omni-plan4/bin /opt/omni-plan4/services /opt/omni-plan4/tests
+          sudo cp -a /opt/omni-watchdog-fixture/services/omni-sandbox /opt/omni-plan4/services/
+          sudo cp -a /opt/omni-watchdog-fixture/services/omni-autonomous /opt/omni-plan4/services/
+          sudo install -m 644 services/omni-autonomous/{plan4-launcher-main,plan4-launcher-state}.mjs /opt/omni-plan4/services/omni-autonomous/
+          sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
+          sudo install -m 755 "$(command -v node)" /usr/bin/node
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-stub.c -o /opt/omni-plan4/bin/plan4-stub
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-synced-clock.c -o /opt/omni-plan4/bin/synced-clock
+          sudo cc -std=c11 -Wall -Wextra -Werror -O2 tests/fixtures/omni-plan4-staging-hostname.c -o /opt/omni-plan4/bin/staging-hostname
+          sudo chmod 755 /opt/omni-plan4/bin/plan4-{stub,peercred} /opt/omni-plan4/bin/{synced-clock,staging-hostname}
+          sudo install -m 755 scripts/staging/plan4-egress.sh /opt/omni-plan4/bin/omni-plan4-egress
+          stat -c '%u:%g %a %F %n' / /opt /opt/omni-plan4 /opt/omni-plan4/bin /opt/omni-plan4/bin/plan4-{stub,peercred}
+          sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor,egress}.service /etc/systemd/system/
+          sudo install -d -m 755 /etc/systemd/system/omni-plan4-launcher.service.d
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
+          sudo install -d -m 755 /etc/systemd/system/omni-plan4-egress.service.d
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/staging-hostname:/usr/bin/hostname /opt/omni-plan4/bin/staging-hostname:/usr/bin/hostnamectl\n' | sudo tee /etc/systemd/system/omni-plan4-egress.service.d/ci-hostname.conf >/dev/null
+          sudo systemctl daemon-reload
+          if sudo bash scripts/staging/install-plan4.sh rollback >/dev/null 2>&1; then
+            echo "Installer accepted a non-staging host" >&2
+            exit 1
+          fi
+          sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
+            sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
+            exit 1
+          }
   workspace-lifecycle:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-24.04
@@ -1111,10 +1289,19 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: "26"
+      - name: Verify the inspect-only staging boundary
+        run: node --test tests/omni-staging-inspect.test.mjs
+      - name: Verify the unreviewed safety prototype refuses execution
+        run: node --test tests/omni-plan4-unreviewed.test.mjs tests/omni-plan4-lease.test.mjs
       - name: Install the worker's declared Linux isolation dependencies
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends bubblewrap util-linux python3
+          sudo apt-get install -y --no-install-recommends apparmor bubblewrap util-linux python3
+      - name: Check staging service scripts and AppArmor syntax
+        run: |
+          bash -n scripts/staging/install-bounded-executor.sh scripts/staging/verify-bounded-executor.sh
+          sudo apparmor_parser -Q services/omni-autonomous/omni-bounded-inspect.apparmor
+          sudo apparmor_parser -Q scripts/staging/omni-gateway-staging.apparmor
       - name: Verify real namespaces and process cancellation in this disposable VM
         run: |
           set -euo pipefail

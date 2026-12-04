@@ -60,7 +60,7 @@ vi.mock("./jackboy-link.server", () => ({
 }));
 vi.mock("./unified-activation.server", () => ({
   readExecutionState: mocks.execution,
-  REVIEWED_EXECUTOR_RELEASE: "omni-bounded-plan-3",
+  REVIEWED_EXECUTOR_RELEASE: "omni-bounded-plan-4",
 }));
 vi.mock("@/integrations/supabase/client.server", () => ({
   supabaseAdmin: {

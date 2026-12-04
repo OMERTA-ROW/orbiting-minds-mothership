@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 
-const previews = Object.fromEntries(siteTemplates.map((t) => [t.id, templateDraft(t.id, "x").pages]));
+const previews = Object.fromEntries(
+  siteTemplates.map((t) => [t.id, templateDraft(t.id, "x").pages]),
+);
 
 export function SiteCreate() {
   const [template, setTemplate] = useState<SiteTemplateId | null>(null);

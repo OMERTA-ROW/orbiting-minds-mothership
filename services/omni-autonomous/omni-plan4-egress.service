@@ -1,0 +1,24 @@
+[Unit]
+Description=OMNI plan-4 executor egress restrictions
+Before=omni-plan4-executor.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+User=root
+ExecStart=/opt/omni-plan4/bin/omni-plan4-egress apply
+ExecStop=/opt/omni-plan4/bin/omni-plan4-egress remove
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=
+ProtectSystem=strict
+ReadWritePaths=/var/lib/omni-plan4
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictRealtime=yes
+LockPersonality=yes

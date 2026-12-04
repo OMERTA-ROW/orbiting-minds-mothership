@@ -1,0 +1,46 @@
+[Unit]
+Description=OMNI staging bounded executor (inspect only)
+After=apparmor.service
+Requires=apparmor.service
+
+[Service]
+Type=simple
+User=omni-bounded-inspect
+Group=omni-bounded-inspect
+WorkingDirectory=/opt/omni-bounded-inspect-current
+ExecStart=/usr/bin/node /opt/omni-bounded-inspect-current/services/omni-autonomous/staging-inspect.mjs
+Environment=OMNI_AUTONOMOUS_ENABLED=false
+LoadCredential=control-secret:/etc/omni-bounded-inspect/control-secret
+LoadCredential=controls-public-key:/etc/omni-bounded-inspect/controls-public-key
+SetCredential=controls-public-key:unavailable
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+IPAddressDeny=any
+IPAddressAllow=localhost
+AppArmorProfile=omni-bounded-inspect
+TasksMax=32
+LimitNPROC=32
+LimitNOFILE=1024
+MemoryHigh=80M
+MemoryMax=96M
+MemorySwapMax=0
+CPUQuota=40%
+OOMPolicy=stop
+KillMode=control-group
+TimeoutStopSec=10s
+SendSIGKILL=yes
+Restart=no

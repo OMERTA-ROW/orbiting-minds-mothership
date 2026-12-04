@@ -13,8 +13,8 @@ const ATTEMPTS = {
 };
 const ENABLED = {
   ok: true as const,
-  release: "omni-bounded-plan-3",
-  reviewedRelease: "omni-bounded-plan-3",
+  release: "omni-bounded-plan-4",
+  reviewedRelease: "omni-bounded-plan-4",
   enabled: true,
 };
 
@@ -121,15 +121,26 @@ describe("combined activation sequencing", () => {
 describe("executor owner action", () => {
   it("asks for the Vultr reviewed-release setting before the enable switch", () => {
     const action = executorOwnerAction({ ...ENABLED, reviewedRelease: null, enabled: false }, true);
-    expect(action).toContain("OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-3");
-    expect(action).toContain("env file on the Vultr server");
-    expect(action).toContain("restart omni-executor.service");
+    expect(action).toContain("OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-4");
+    expect(action).toContain("omni-plan4-executor.service");
+    expect(action).toContain("plan-4 staging runbook");
     expect(action).not.toMatch(/Railway|secret value/i);
   });
   it("asks for Mothership's pin when the staging executor is ready", () => {
     expect(executorOwnerAction(ENABLED, false)).toContain("Mothership's secrets");
     expect(executorOwnerAction(ENABLED, true)).toBeNull();
   });
+  it.each(["omni-bounded-plan-3", "omni-bounded-plan-4-unreviewed", "omni-bounded-plan-4-extra"])(
+    "rejects a non-reviewed executor release or executor pin: %s",
+    (release) => {
+      expect(executorOwnerAction({ ...ENABLED, release }, true)).toContain(
+        "not omni-bounded-plan-4",
+      );
+      expect(executorOwnerAction({ ...ENABLED, reviewedRelease: release }, true)).toContain(
+        "OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-4",
+      );
+    },
+  );
 });
 
 const NOW = Date.parse("2026-11-16T22:30:00Z");
@@ -153,7 +164,7 @@ function ready(over: Partial<ReadinessInput> = {}): ReadinessInput {
       running: false,
       emergencyStop: false,
       killSwitch: false,
-      executorRelease: "omni-bounded-plan-3",
+      executorRelease: "omni-bounded-plan-4",
       cancellationPending: false,
     },
     executor: ENABLED,

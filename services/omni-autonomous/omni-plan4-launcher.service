@@ -1,0 +1,44 @@
+[Unit]
+Description=OMNI plan-4 launcher
+After=systemd-timesyncd.service
+
+[Service]
+Type=notify
+NotifyAccess=all
+WatchdogSec=1s
+User=root
+Group=root
+WorkingDirectory=/opt/omni-plan4
+ExecStart=/usr/bin/node /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs
+LoadCredential=permission-secret:/etc/omni-plan4/launcher/permission-secret
+LoadCredential=controls-public-key:/etc/omni-plan4/launcher/controls-public-key
+StateDirectory=omni-plan4
+StateDirectoryMode=0711
+RuntimeDirectory=omni-plan4-launcher
+RuntimeDirectoryMode=0750
+UMask=0077
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID
+AmbientCapabilities=CAP_SETUID
+ProtectSystem=strict
+ReadWritePaths=/var/lib/omni-plan4 /run/omni-plan4-launcher /sys/fs/cgroup/system.slice/omni-plan4-launcher.service
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=no
+RestrictRealtime=yes
+LockPersonality=yes
+RestrictAddressFamilies=AF_UNIX AF_NETLINK
+TasksMax=80
+LimitNOFILE=1024
+MemoryMax=384M
+MemorySwapMax=0
+CPUQuota=100%
+Delegate=yes
+KillMode=control-group
+TimeoutStopSec=1s
+SendSIGKILL=yes
+Restart=no
