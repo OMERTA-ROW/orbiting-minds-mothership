@@ -29,6 +29,96 @@ import {
   signControlsSnapshot,
 } from "../services/omni-sandbox/staging-controls.mjs";
 
+test("plan-4 rollback disables services and verifies restored plan-3", () => {
+  const installer = readFileSync("scripts/staging/install-plan4.sh", "utf8");
+  const match = installer.match(/rollback\(\) \{\n[\s\S]*?\n\}/);
+  assert.ok(match, "missing rollback function");
+  const script = `
+set -euo pipefail
+fail() { printf 'FAIL: %s\\n' "$1" >&2; exit 1; }
+systemctl() {
+  printf 'systemctl %s\\n' "$*"
+  [[ "$*" != "$failure" ]]
+}
+remove_plan4_egress() { echo remove-firewall; [[ "$failure" != firewall ]]; }
+verify_plan3_boot_dependency() { echo check-boot; [[ "$failure" != boot ]]; }
+wait_for_plan3_listener() { echo check-listener; [[ "$failure" != listener ]]; }
+verify_plan3_inspect() { echo check-signed-loopback-and-https; [[ "$failure" != health ]]; }
+failure="$1"
+${match[0]}
+rollback
+`;
+  const run = (failure) => spawnSync("bash", ["-c", script, "test", failure], { encoding: "utf8" });
+  const success = run("");
+  assert.equal(success.status, 0, success.stderr);
+  assert.deepEqual(success.stdout.trim().split("\n"), [
+    "systemctl stop omni-plan4-executor.service omni-plan4-launcher.service",
+    "systemctl disable omni-plan4-executor.service omni-plan4-launcher.service omni-plan4-egress.service",
+    "systemctl stop omni-plan4-egress.service",
+    "remove-firewall",
+    "systemctl start omni-bounded-inspect.service",
+    "systemctl add-wants multi-user.target omni-bounded-inspect.service",
+    "check-boot",
+    "check-listener",
+    "check-signed-loopback-and-https",
+    "Plan-3 inspect-only service restored and verified.",
+  ]);
+  for (const [failure, message] of [
+    [
+      "stop omni-plan4-executor.service omni-plan4-launcher.service",
+      "could not stop plan-4 services",
+    ],
+    [
+      "disable omni-plan4-executor.service omni-plan4-launcher.service omni-plan4-egress.service",
+      "could not disable plan-4 services",
+    ],
+    ["firewall", "could not remove plan-4 firewall rules"],
+    ["start omni-bounded-inspect.service", "could not start plan-3 inspect-only service"],
+    ["boot", "boot dependency is missing"],
+    ["listener", "loopback listener did not become ready"],
+    ["health", "signed loopback or public HTTPS health check failed"],
+  ]) {
+    const result = run(failure);
+    assert.equal(result.status, 1, failure);
+    assert.ok(result.stderr.includes(message), result.stderr);
+    assert.ok(!result.stdout.includes("restored and verified"), failure);
+  }
+});
+
+test("plan-4 rollback waits for the exact active plan-3 loopback listener", (t) => {
+  const installer = readFileSync("scripts/staging/install-plan4.sh", "utf8");
+  const match = installer.match(/wait_for_plan3_listener\(\) \{\n[\s\S]*?\n\}/);
+  assert.ok(match);
+  const directory = mkdtempSync(join(tmpdir(), "omni-plan3-rollback-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const calls = join(directory, "calls");
+  const script = `
+set -euo pipefail
+calls="$1"; mock_address="$2"; ready_at="$3"; active="$4"
+systemctl() { [[ "$*" == "is-active --quiet omni-bounded-inspect.service" && "$active" == yes ]]; }
+ss() {
+  [[ "$*" == "-H -ltn sport = :8080" ]] || return 1
+  printf x >> "$calls"
+  if (( $(wc -c < "$calls") >= ready_at )); then
+    printf 'LISTEN 0 128 %s 0.0.0.0:*\\n' "$mock_address"
+  fi
+}
+sleep() { :; }
+${match[0]}
+wait_for_plan3_listener
+`;
+  const run = (address, readyAt, active = "yes") => {
+    writeFileSync(calls, "");
+    return spawnSync("bash", ["-c", script, "test", calls, address, String(readyAt), active], {
+      encoding: "utf8",
+    }).status;
+  };
+  assert.equal(run("127.0.0.1:8080", 3), 0);
+  assert.equal(run("127.0.0.1:8080", 12), 1);
+  assert.equal(run("0.0.0.0:8080", 1), 1);
+  assert.equal(run("127.0.0.1:8080", 1, "no"), 1);
+});
+
 test("installer waits for the exact loopback listener before verification", (t) => {
   const installer = readFileSync("scripts/staging/install-bounded-executor.sh", "utf8");
   const match = installer.match(/wait_for_inspect_listener\(\) \{\n[\s\S]*?\n\}/);

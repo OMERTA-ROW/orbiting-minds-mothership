@@ -115,6 +115,26 @@ function client(uid, gid) {
 }
 
 test(
+  "a static inspect unit can be enabled with a target dependency",
+  { skip: !enabled },
+  async () => {
+    const name = "omni-plan4-ci-inspect.service";
+    const unit = `/run/systemd/system/${name}`;
+    const link = `/etc/systemd/system/multi-user.target.wants/${name}`;
+    await fs.writeFile(unit, "[Service]\nType=oneshot\nExecStart=/usr/bin/true\n");
+    try {
+      systemctl("daemon-reload");
+      systemctl("add-wants", "multi-user.target", name);
+      assert.equal(await fs.realpath(link), await fs.realpath(unit));
+    } finally {
+      systemctl("disable", name);
+      await fs.rm(unit);
+      systemctl("daemon-reload");
+    }
+  },
+);
+
+test(
   "systemd service kills job cgroups on launcher death and watchdog stall",
   { skip: !enabled, timeout: 90000 },
   async (t) => {

@@ -11,13 +11,51 @@ if { env; printf '%s\n%s\n' "$system_environment" "$fqdn"; } | grep -Ei '(^|[=_/
   fail "production indicator in environment"
 fi
 [[ "$(systemctl is-enabled omni-executor.service 2>/dev/null || true)" == masked ]] || fail "legacy executor is not masked"
+rollback() {
+  systemctl stop omni-plan4-executor.service omni-plan4-launcher.service || fail "could not stop plan-4 services"
+  systemctl disable omni-plan4-executor.service omni-plan4-launcher.service omni-plan4-egress.service || fail "could not disable plan-4 services"
+  systemctl stop omni-plan4-egress.service || fail "could not stop plan-4 egress"
+  remove_plan4_egress || fail "could not remove plan-4 firewall rules"
+  systemctl start omni-bounded-inspect.service || fail "could not start plan-3 inspect-only service"
+  # The existing inspect-only unit is static, so add its boot dependency explicitly.
+  systemctl add-wants multi-user.target omni-bounded-inspect.service || fail "could not enable plan-3 inspect-only service"
+  verify_plan3_boot_dependency || fail "plan-3 inspect-only boot dependency is missing"
+  wait_for_plan3_listener || fail "plan-3 inspect-only loopback listener did not become ready"
+  verify_plan3_inspect || fail "plan-3 inspect-only signed loopback or public HTTPS health check failed"
+  printf 'Plan-3 inspect-only service restored and verified.\n'
+}
+remove_plan4_egress() {
+  [[ -f /opt/omni-plan4/bin/omni-plan4-egress && ! -L /opt/omni-plan4/bin/omni-plan4-egress && "$(stat -c '%u:%a' /opt/omni-plan4/bin/omni-plan4-egress)" == 0:755 ]] || return 1
+  /opt/omni-plan4/bin/omni-plan4-egress remove
+}
+verify_plan3_boot_dependency() {
+  local link=/etc/systemd/system/multi-user.target.wants/omni-bounded-inspect.service fragment resolved_link resolved_fragment
+  fragment="$(systemctl show -p FragmentPath --value omni-bounded-inspect.service)" || return 1
+  [[ -n "$fragment" && -f "$fragment" && -L "$link" ]] || return 1
+  resolved_link="$(readlink -e "$link")" || return 1
+  resolved_fragment="$(readlink -e "$fragment")" || return 1
+  [[ "$resolved_link" == "$resolved_fragment" ]]
+}
+wait_for_plan3_listener() {
+  local attempt listeners state recv send address peer
+  for ((attempt = 0; attempt <= 10; attempt++)); do
+    systemctl is-active --quiet omni-bounded-inspect.service || return 1
+    listeners="$(ss -H -ltn 'sport = :8080')" || return 1
+    while read -r state recv send address peer; do
+      [[ "$address" != "127.0.0.1:8080" ]] || return 0
+    done <<< "$listeners"
+    ((attempt < 10)) || break
+    sleep 1
+  done
+  return 1
+}
+verify_plan3_inspect() {
+  /usr/bin/node /opt/omni-bounded-inspect-current/services/omni-autonomous/verify-staging-inspect.mjs
+}
 case "${1:-}" in
   rollback)
     [[ $# -eq 1 ]] || fail "invalid rollback arguments"
-    systemctl stop omni-plan4-executor.service omni-plan4-launcher.service
-    systemctl stop omni-plan4-egress.service
-    [[ -f /opt/omni-plan4/bin/omni-plan4-egress && ! -L /opt/omni-plan4/bin/omni-plan4-egress && "$(stat -c '%u:%a' /opt/omni-plan4/bin/omni-plan4-egress)" == 0:755 ]] || fail "untrusted egress helper"
-    /opt/omni-plan4/bin/omni-plan4-egress remove
+    rollback
     exit 0
     ;;
   install) ;;
