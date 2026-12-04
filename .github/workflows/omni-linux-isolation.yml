@@ -1088,6 +1088,8 @@ jobs:
           sudo chmod 755 /opt
           sudo install -d -m 755 /opt/omni-plan4/services /opt/omni-plan4/tests
           sudo cp -a services/omni-sandbox services/omni-autonomous /opt/omni-plan4/services/
+          sudo sed -i '/^async function main() {/a\  console.error("CI capability startup", fs.readFileSync("/proc/self/status", "utf8").match(/^CapEff:.*$/m)[0]);' /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs
+          sudo sed -i '/^  stage = /a\  console.error("CI capability", stage, fs.readFileSync("/proc/self/status", "utf8").match(/^CapEff:.*$/m)[0]);' /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs
           sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
           sudo install -m 755 "$(command -v node)" /usr/bin/node
           sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
