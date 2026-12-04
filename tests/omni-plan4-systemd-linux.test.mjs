@@ -139,7 +139,7 @@ test(
     });
     for (const scenario of ["launcher death", "launcher stall"]) {
       await t.test(scenario, async () => {
-        systemctl("reset-failed", service);
+        if (scenario !== "launcher death") systemctl("reset-failed", service);
         systemctl("start", "omni-plan4-executor.service");
         const mainPid = Number(systemctl("show", service, "--property=MainPID", "--value"));
         assert.ok(mainPid > 1);

@@ -44,6 +44,7 @@ function delegatedParent() {
   return parent;
 }
 
+let stage = "credentials";
 async function main() {
   const credentials = process.env.CREDENTIALS_DIRECTORY;
   if (!credentials?.startsWith("/")) throw new Error("Systemd credentials are required.");
@@ -51,9 +52,12 @@ async function main() {
     fs.readFileSync(path.join(credentials, name), "utf8").replace(/\r?\n$/, "");
   const permissionSecret = credential("permission-secret");
   const relayPublicKey = controlsPublicKey(credential("controls-public-key"));
+  stage = "executor account";
   const executorUid = accountId("-u");
   const executorGid = accountId("-g");
+  stage = "cgroup delegation";
   const parent = delegatedParent();
+  stage = "launcher recovery";
   const server = await createLauncherServer({
     directory: "/run/omni-plan4-launcher",
     executorUid,
@@ -71,6 +75,7 @@ async function main() {
       maxProcesses: 32,
     },
   });
+  stage = "systemd readiness";
   try {
     execFileSync("/usr/bin/systemd-notify", ["--ready"], { stdio: "ignore", timeout: 1000 });
   } catch (error) {
@@ -85,6 +90,6 @@ async function main() {
 }
 
 main().catch(() => {
-  console.error("plan4-launcher: startup or shutdown failed");
+  console.error(`plan4-launcher: failed during ${stage}`);
   process.exitCode = 1;
 });

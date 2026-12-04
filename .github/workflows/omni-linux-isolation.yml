@@ -1096,7 +1096,10 @@ jobs:
           sudo install -d -m 755 /etc/systemd/system/omni-plan4-launcher.service.d
           printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
           sudo systemctl daemon-reload
-          sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs
+          sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
+            sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -n 50 --no-pager
+            exit 1
+          }
   workspace-lifecycle:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-24.04
