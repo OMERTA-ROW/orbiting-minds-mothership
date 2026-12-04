@@ -3,7 +3,7 @@ import { parsePlan, RELEASE as PLAN3_RELEASE } from "./executor.mjs";
 import { verifyJobLease } from "./plan4-lease.mjs";
 import { verifyControlsSnapshot } from "../omni-sandbox/staging-controls.mjs";
 
-const PLAN4_RELEASE = "omni-bounded-plan-4-unreviewed";
+const PLAN4_RELEASE = "omni-bounded-plan-4";
 const SAFETY_MS = 25;
 
 export function verifyForwardedLease(

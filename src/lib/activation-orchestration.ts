@@ -4,7 +4,7 @@
  * a stop, enables CODE, changes caps or starts work, and nothing reports "ready" on missing proof.
  */
 
-export const REVIEWED_RELEASE = "omni-bounded-plan-3";
+export const REVIEWED_RELEASE = "omni-bounded-plan-4";
 
 export type OrchestrationSelection = { liveLink: boolean; autonomy: boolean; arm: boolean };
 export type StageId = "live_link" | "autonomy" | "arm";
@@ -41,13 +41,13 @@ export function executorOwnerAction(inspect: ExecutorInspect, pinned: boolean): 
   if (!inspect.ok)
     return inspect.issue === "not_configured"
       ? "Mothership has no executor settings: add OMNI_EXECUTOR_ORIGIN and OMNI_EXECUTOR_CONTROL_SECRET in Mothership's secrets."
-      : "The staging executor (Vultr) did not give a signed answer. Check that omni-executor.service is running on the Vultr server and that its env file has the same executor settings Mothership already has, then restart omni-executor.service.";
+      : "The staging executor (Vultr) did not give a signed answer. Check omni-plan4-executor.service and its staging settings using the plan-4 staging runbook; never unmask the legacy omni-executor.service.";
   if (inspect.release !== REVIEWED_RELEASE)
-    return `The staging executor (Vultr) runs release ${inspect.release}, not ${REVIEWED_RELEASE}. Deploy the reviewed services/omni-autonomous release on the Vultr server, then restart omni-executor.service.`;
+    return `The staging executor (Vultr) runs release ${inspect.release}, not ${REVIEWED_RELEASE}. Follow the plan-4 staging runbook for the reviewed release.`;
   if (inspect.reviewedRelease !== REVIEWED_RELEASE)
-    return `Edit the executor's env file on the Vultr server: set OMNI_AUTONOMY_REVIEWED_RELEASE=${REVIEWED_RELEASE}, then restart omni-executor.service.`;
+    return `Set OMNI_AUTONOMY_REVIEWED_RELEASE=${REVIEWED_RELEASE} for omni-plan4-executor.service using the plan-4 staging runbook.`;
   if (!inspect.enabled)
-    return "Edit the executor's env file on the Vultr server: set OMNI_AUTONOMOUS_ENABLED=true, then restart omni-executor.service. (Verification works while it is off; arming and plans do not.)";
+    return "The executor is disabled. Only the owner may set OMNI_AUTONOMOUS_ENABLED=true for omni-plan4-executor.service using the plan-4 staging runbook; arming and plans remain unavailable while it is off.";
   if (!pinned)
     return `In Mothership's secrets, set OMNI_AUTONOMY_REVIEWED_RELEASE=${REVIEWED_RELEASE}, then publish.`;
   return null;

@@ -1,5 +1,5 @@
 [Unit]
-Description=OMNI plan-4 unreviewed executor
+Description=OMNI plan-4 executor
 Requires=omni-plan4-launcher.service omni-plan4-egress.service
 After=omni-plan4-launcher.service omni-plan4-egress.service
 

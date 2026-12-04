@@ -6,7 +6,7 @@ import { controlsPublicKey, loopbackSnapshotSource } from "../omni-sandbox/stagi
 import { connectLauncher } from "./plan4-launcher-client.mjs";
 import { verifyForwardedLease, verifyForwardedStop } from "./plan4-launcher-verify.mjs";
 
-export const RELEASE = "omni-bounded-plan-4-unreviewed";
+export const RELEASE = "omni-bounded-plan-4";
 export const PERMISSION_TIMEOUT_MS = 500;
 export const PERMISSION_MAX_AGE_MS = 6000;
 export const PATH = "/omni-autonomous/v1";

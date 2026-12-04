@@ -1,5 +1,5 @@
 [Unit]
-Description=OMNI plan-4 unreviewed launcher
+Description=OMNI plan-4 launcher
 After=systemd-timesyncd.service
 
 [Service]

@@ -114,7 +114,7 @@ beforeEach(() => {
   mocks.activation = null;
   mocks.approvalMs = 3_600_000;
   mocks.localAllowed = true;
-  vi.stubEnv("OMNI_AUTONOMY_REVIEWED_RELEASE", "omni-bounded-plan-3");
+  vi.stubEnv("OMNI_AUTONOMY_REVIEWED_RELEASE", "omni-bounded-plan-4");
   vi.stubEnv("OMNI_EXECUTOR_ORIGIN", "https://executor.fixture.invalid");
   vi.stubEnv("OMNI_EXECUTOR_CONTROL_SECRET", "c".repeat(32));
   mocks.rpc.mockImplementation((name: string) => {
@@ -135,7 +135,7 @@ beforeEach(() => {
     mocks.calls.push(operation);
     return {
       projectId,
-      executorRelease: "omni-bounded-plan-3",
+      executorRelease: "omni-bounded-plan-4",
       executorOrigin: "https://executor.fixture.invalid",
       executionReady: true,
       allowed: true,
@@ -352,10 +352,10 @@ it("executor verify reports success only when Jackboy's signed state records a r
     projectId,
     connected: true,
     armed: false,
-    executorRelease: "omni-bounded-plan-3",
+    executorRelease: "omni-bounded-plan-4",
     checkedAt: new Date().toISOString(),
   }));
-  await expect(verify()).resolves.toMatchObject({ executorRelease: "omni-bounded-plan-3" });
+  await expect(verify()).resolves.toMatchObject({ executorRelease: "omni-bounded-plan-4" });
   expect(mocks.state).toHaveBeenLastCalledWith("verify", {});
   mocks.state.mockImplementationOnce(async () => ({
     projectId,

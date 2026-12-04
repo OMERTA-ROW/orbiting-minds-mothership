@@ -40,7 +40,7 @@ function request(keys) {
       jobId,
       projectId,
       expiresAt: new Date(Date.now() + 30000).toISOString(),
-      release: "omni-bounded-plan-4-unreviewed",
+      release: "omni-bounded-plan-4",
       commands: [{ argv: ["/usr/bin/sleep", "10"], timeoutMs: 10000 }],
     }),
   );

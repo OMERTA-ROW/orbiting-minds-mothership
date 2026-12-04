@@ -101,7 +101,7 @@ function forwardedPlan(command = "/usr/bin/true") {
     jobId: identity.jobId,
     projectId: identity.projectId,
     expiresAt: new Date(Date.now() + 30_000).toISOString(),
-    release: "omni-bounded-plan-4-unreviewed",
+    release: "omni-bounded-plan-4",
     commands: [{ argv: [command], timeoutMs: 1000 }],
   };
 }
@@ -162,14 +162,16 @@ test("forwarded lease and plan require authentic, fresh, nonce-bound and allowed
   const disallowedSigned = forwardedLease(disallowed);
   const disallowedLease = verifyForwardedLease(disallowedSigned.evidence, disallowedSigned.options);
   assert.throws(() => verifyPlanAgainstLease(disallowed, disallowedLease), /Invalid command/);
-  const wrongRelease = Buffer.from(JSON.stringify({ ...plan, release: "omni-bounded-plan-3" }));
-  const wrongReleaseSigned = forwardedLease(wrongRelease);
-  assert.throws(() =>
-    verifyPlanAgainstLease(
-      wrongRelease,
-      verifyForwardedLease(wrongReleaseSigned.evidence, wrongReleaseSigned.options),
-    ),
-  );
+  for (const release of ["omni-bounded-plan-3", "omni-bounded-plan-4-unreviewed", "omni-bounded-plan-4-extra"]) {
+    const wrongRelease = Buffer.from(JSON.stringify({ ...plan, release }));
+    const wrongReleaseSigned = forwardedLease(wrongRelease);
+    assert.throws(() =>
+      verifyPlanAgainstLease(
+        wrongRelease,
+        verifyForwardedLease(wrongReleaseSigned.evidence, wrongReleaseSigned.options),
+      ),
+    );
+  }
   assert.throws(() =>
     verifyPlanAgainstLease(bytes, {
       ...lease,

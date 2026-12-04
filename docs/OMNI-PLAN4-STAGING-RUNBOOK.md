@@ -2,15 +2,21 @@
 
 Only the owner may run these commands on **Omni-Staging**, after reviewing and
 approving the exact commit. Do not use them on production. Plan-4 is
-`omni-bounded-plan-4-unreviewed`; installation leaves execution off and does
+`omni-bounded-plan-4`; installation leaves execution off and does
 not change the legacy mask, Stops, approvals, caps, gates, or reviewed release.
 No live staging installation or verification is implied by this document.
 
-The existing Jackboy/Mothership gate accepts plan-3, not plan-4. Plan-4's
-`self-test` is currently unavailable. Consequently **Verify executor cannot
-pass for plan-4**, even if its loopback health endpoint answers. Do not change
-the release gate or `OMNI_AUTONOMY_REVIEWED_RELEASE` as a workaround; those
-require separate review and authorization.
+The updated Jackboy and Mothership gates accept only plan-4, and require the
+matching `OMNI_AUTONOMY_REVIEWED_RELEASE` on all three systems. Configuration
+and deployment remain separate owner actions. Plan-4's `self-test` is currently
+unavailable, so **Verify executor cannot pass**, even if loopback health answers.
+Do not bypass verification or use plan-3 as a substitute.
+
+The executor unit does not set the reviewed-release pin by default. After
+separate authorization, the owner must set `OMNI_AUTONOMY_REVIEWED_RELEASE`
+to `omni-bounded-plan-4` for the executor unit and in the staging Mothership
+and Jackboy settings. Unmanaged executor drop-ins must be removed before
+re-running the installer; no pin is changed by installation.
 
 ## Credentials
 
@@ -107,7 +113,7 @@ restriction is installed. No job is started.
 ## Owner-only start and disable
 
 Only after separate owner review and authorization, the owner can explicitly
-start the unreviewed executor. This takes over loopback port 8080 from
+start the executor. This takes over loopback port 8080 from
 inspect-only. It does not change the release gate or by itself permit a job.
 Do not run this during installation:
 
@@ -141,10 +147,10 @@ sudo systemctl show omni-plan4-launcher.service omni-plan4-executor.service -p A
 curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 ```
 
-The health endpoint reports the unreviewed release; it is **not signed** and
+The health endpoint reports the reviewed release; it is **not signed** and
 is not Step 10 verification. The owner can use Mothership's **Verify executor**
-control, but a failure is expected: the current gate rejects plan-4 and
-plan-4's self-test refuses. A green plan-3 inspection is not evidence that
+control, but a failure is expected because plan-4's self-test refuses. A green
+plan-3 inspection is not evidence that
 plan-4 is verified. Do not arm, run a job, or alter the gate to bypass this.
 
 ## Rollback

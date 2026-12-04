@@ -2,7 +2,7 @@ import { z } from "zod";
 import { sendExecutionControl } from "./jackboy-link.server";
 
 /** The only executor release Mothership accepts (Jackboy's `omni.autonomous/v1` bounded executor). */
-export const REVIEWED_EXECUTOR_RELEASE = "omni-bounded-plan-3";
+export const REVIEWED_EXECUTOR_RELEASE = "omni-bounded-plan-4";
 
 /**
  * Release facts for display: what Jackboy reports for its verified executor and whether Mothership's own
@@ -23,7 +23,7 @@ export function verifiedExecutorRelease(state: {
   armed: boolean;
   executorRelease: string | null;
 }): string {
-  if (!state.connected || state.armed || !state.executorRelease)
+  if (!state.connected || state.armed || state.executorRelease !== REVIEWED_EXECUTOR_RELEASE)
     throw new Error(
       "Jackboy did not report a verified executor release; nothing was recorded as verified",
     );

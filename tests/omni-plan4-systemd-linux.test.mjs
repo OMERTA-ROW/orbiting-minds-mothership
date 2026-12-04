@@ -236,7 +236,7 @@ test(
           jobId: randomUUID(),
           projectId: randomUUID(),
           expiresAt: new Date(Date.now() + 30000).toISOString(),
-          release: "omni-bounded-plan-4-unreviewed",
+          release: "omni-bounded-plan-4",
           commands: [
             {
               argv: [
@@ -370,7 +370,7 @@ test(
             jobId: randomUUID(),
             projectId: randomUUID(),
             expiresAt: new Date(Date.now() + 30000).toISOString(),
-            release: "omni-bounded-plan-4-unreviewed",
+            release: "omni-bounded-plan-4",
             commands: commands.map((argv) => ({ argv, timeoutMs: 5000 })),
           };
           const c = client(uid, gid);
@@ -446,7 +446,7 @@ test(
               jobId: randomUUID(),
               projectId: randomUUID(),
               expiresAt: new Date(Date.now() + 30000).toISOString(),
-              release: "omni-bounded-plan-4-unreviewed",
+              release: "omni-bounded-plan-4",
               commands: [
                 {
                   argv: [

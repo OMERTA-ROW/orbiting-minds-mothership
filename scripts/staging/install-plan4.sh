@@ -214,7 +214,7 @@ root="$(git rev-parse --show-toplevel)" || fail "not a checkout"
 cd "$root"
 [[ "$(git rev-parse HEAD)" == "$sha" && -z "$(git status --porcelain --untracked-files=normal)" ]] || fail "checkout is not the clean approved revision"
 [[ "$(git rev-parse "$sha:services/omni-autonomous/executor.mjs")" == 93d63966fe5288f4a462f2a73d6d2e1492d8a575 ]] || fail "unexpected plan-3 source"
-git show "$sha:services/omni-autonomous/executor-plan4.mjs" | grep -Fxq 'export const RELEASE = "omni-bounded-plan-4-unreviewed";' || fail "unexpected plan-4 release"
+git show "$sha:services/omni-autonomous/executor-plan4.mjs" | grep -Fxq 'export const RELEASE = "omni-bounded-plan-4";' || fail "unexpected plan-4 release"
 for command in git node cc nft systemctl systemd-run id timeout apparmor_parser; do command -v "$command" >/dev/null || fail "required tool missing"; done
 [[ -x /usr/bin/node ]] || fail "node is required at /usr/bin/node"
 [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap && ! -u /usr/bin/bwrap && ! -g /usr/bin/bwrap && "$(stat -Lc '%u' /usr/bin/bwrap)" == 0 ]] || fail "untrusted bubblewrap executable"

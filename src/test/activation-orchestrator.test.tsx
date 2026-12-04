@@ -23,8 +23,8 @@ const facts = {
   },
   executor: {
     ok: true,
-    release: "omni-bounded-plan-3",
-    reviewedRelease: "omni-bounded-plan-3",
+    release: "omni-bounded-plan-4",
+    reviewedRelease: "omni-bounded-plan-4",
     enabled: false,
   },
   pinned: true,
