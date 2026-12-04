@@ -1,3 +1,4 @@
+import { foldUntrustedHistory } from "./chat-history-guard";
 import { z } from "zod";
 import { assertNonSensitive } from "./beta";
 import { chatAgentById } from "./omni-chat-agents";
@@ -298,7 +299,7 @@ export async function runNativeChat(
           apiKey,
           model,
           system,
-          messages: context.messages,
+          messages: foldUntrustedHistory(context.messages),
           signal: requestSignal,
           ...(deps.claudeFetch ? { fetchImpl: deps.claudeFetch } : {}),
         });

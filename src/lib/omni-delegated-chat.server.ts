@@ -93,14 +93,15 @@ const serviceInference: ChatInference = async ({
   memory,
 }) => {
   const { createOmniCall } = await import("./ai/omni-responses.server");
-  const last = messages[messages.length - 1]!;
+  const { foldUntrustedHistory } = await import("./chat-history-guard");
+  const last = foldUntrustedHistory(messages)[0]!;
   const call = createOmniCall(
     request,
     apiKey,
     JSON.stringify({ project: null, source: "OMNI web through an owner delegation" }),
     last.content,
     signal,
-    messages.slice(0, -1),
+    [],
     memory ? `${agent.persona}\n\n${memory}` : agent.persona,
   );
   let text = "";

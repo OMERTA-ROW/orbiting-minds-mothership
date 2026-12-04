@@ -4611,7 +4611,12 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      activation_autonomy_authorized_impl: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       activation_effective: { Args: { _kind: string }; Returns: boolean }
+      activation_effective_impl: { Args: { _kind: string }; Returns: boolean }
       activation_prereq_blocker: { Args: { _kind: string }; Returns: string }
       activation_rollback_confirmed: {
         Args: { _attempt: string; _kind: string }
@@ -4866,6 +4871,10 @@ export type Database = {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
+      jackboy_manual_blocked_impl: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       jackboy_permit_active: {
         Args: { _job: string; _kind: string }
         Returns: boolean
@@ -4913,6 +4922,10 @@ export type Database = {
         Returns: number
       }
       jackboy_safety_clear: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
+      jackboy_safety_clear_impl: {
         Args: Record<PropertyKey, never>
         Returns: boolean
       }
@@ -5533,6 +5546,10 @@ export type Database = {
       }
       omni_stop_delivered: { Args: { _revision: number }; Returns: undefined }
       omni_stop_engaged: { Args: Record<PropertyKey, never>; Returns: boolean }
+      omni_stop_engaged_impl: {
+        Args: Record<PropertyKey, never>
+        Returns: boolean
+      }
       omni_stop_pending: { Args: Record<PropertyKey, never>; Returns: number }
       omni_task_handoff_begin: {
         Args: { _digest: string; _kind: string; _task: string }
