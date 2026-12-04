@@ -96,6 +96,9 @@ function client(uid, gid) {
       await until(() => output.includes("\n"));
       return JSON.parse(output.slice(0, output.indexOf("\n")));
     },
+    output() {
+      return output;
+    },
   };
 }
 
@@ -172,9 +175,18 @@ test(
         assert.deepEqual(await c.firstResponse(), { ok: true, status: "running" });
         let jobPid;
         await until(async () => {
-          const pids = (await fs.readFile(`${root}/job-${plan.jobId}/cgroup.procs`, "utf8"))
-            .trim()
-            .split("\n");
+          let pids;
+          try {
+            pids = (await fs.readFile(`${root}/job-${plan.jobId}/cgroup.procs`, "utf8"))
+              .trim()
+              .split("\n");
+          } catch (error) {
+            if (error.code === "ENOENT") {
+              await wait(100);
+              throw new Error(`Job ended early: ${c.output()}`);
+            }
+            throw error;
+          }
           for (const pid of pids) {
             const args = await fs.readFile(`/proc/${pid}/cmdline`, "utf8").catch(() => "");
             if (args.startsWith("/usr/bin/sleep\0")) {
