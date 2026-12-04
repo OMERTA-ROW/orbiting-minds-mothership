@@ -20,3 +20,43 @@ The initial repository phase remains read-only. This entry defines the proposed 
 - [Context management](https://docs.github.com/en/copilot/concepts/prompting-and-context/context-management)
 - [Agent sessions and audit trail](https://docs.github.com/en/copilot/how-tos/copilot-on-github/use-copilot-agents/manage-and-track-agents)
 - [GitHub Copilot Agents application card](https://docs.github.com/en/copilot/responsible-use/agents)
+
+## Cross-project chat and voice architecture
+
+Rio maintains a catalog of every existing project chat and agent. Record the project, repository, revision, normal chat route, theme, agent identity, model and voice availability, conversation storage, and layout. Identify broken and missing chats separately. Each project gets its own assistant and a user experience suited to its purpose.
+
+### Shared chat foundation
+- Use a consistent conversation structure for messages, streaming, cancel, retry, history and useful errors. Preserve each project’s theme, typography and branding. Test keyboard navigation, mobile layout, readable text and long replies.
+- Support natural assistant voices where configured. Provide mic consent, start and stop controls, text fallback and truthful idle, listening, thinking, speaking and error states. Verify input, playback and interruption end to end where available.
+- Reuse OMNI’s Earth-at-night globe concept. Size and position it to fit each layout. Make it react to real audio levels during listening or speaking, provide reduced motion, and give it a clear chat-opening action in text-only projects. Preserve OMNI’s existing artwork.
+- Keep agent behavior specific to the project. Use its actual data, permissions and task flow. Render missing capabilities and empty states honestly.
+
+### Project assignments
+| Project | Design or repair |
+|---|---|
+| OMNI | Keep the existing Double Dragon orb as the reference. |
+| Jackboy | Black and silver Earth at night. Preserve the app theme, reduce chat font size slightly, and diagnose the recurring blocks before changing their rendering. |
+| Rio | Match Jackboy’s black-and-silver globe and place it behind Rio. |
+| Hercules | Black Earth at night with gold city lights. |
+| Jail Assist | Black and white globe. |
+| It’s Anomaly | Start with black and green. Consider a theme-matched multicolor variant with gold and silver. |
+| NanoDrift | Black and purple. Let the screen determine which color dominates. |
+| CyberLink | Add an agent with a black-and-gold globe. |
+| Royal Estates / Stacy | Purple and gold. Place the landing globe above the crown and Stacy’s globe directly above chat. Fix Stacy’s chat. Track mailbox verification as a separate integration. |
+| Razul | Black and gold. |
+| JAX | Black with turquoise or its existing green accent. |
+| G-Code | Add a working chat. Black and purple with optional silver. |
+| Federal R&B | Red accents on the shared dark globe. |
+| Midas | Black and purple with a little gold and optional silver. |
+| X-Federal | Black, red and white. |
+| Other existing project chats | Inventory first, then adapt the shared experience to the current theme and actual chat capabilities. |
+
+Provide an owner account in each project. A single sign-in shared across projects remains a separate product decision.
+
+### Evolution and Rio maintenance workflow
+1. Evolution identifies the project and supplies its approved repository mirror, revision and existing access controls.
+2. Rio inspects that project’s actual chat and voice paths, reproduces ordinary UX defects, then proposes a design and repair against the selected revision.
+3. When an approved isolated runner is available, validate text and voice flows, interaction states, mobile layout and regressions. Report unavailable checks explicitly.
+4. Return the diff, verification evidence, and a proposed draft PR through the existing owner approval flow. Track feedback and outcomes in the project’s maintenance record.
+
+This specifies the maintenance architecture and design inventory. It does not assert that a runner, project connection or fix is operational.
