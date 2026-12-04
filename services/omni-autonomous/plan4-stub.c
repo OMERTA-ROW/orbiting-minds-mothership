@@ -38,19 +38,18 @@ static void read_exact(int fd, void *buffer, size_t length) {
 static void drop_privileges(void) {
   uid_t ruid, euid, suid;
   gid_t rgid, egid, sgid;
+  struct __user_cap_header_struct header = {_LINUX_CAPABILITY_VERSION_3, 0};
+  struct __user_cap_data_struct data[2] = {{0}};
+  if (prctl(PR_SET_KEEPCAPS, 0, 0, 0, 0) != 0) refuse("capability retention disable failed");
   if (setgroups(0, NULL) != 0) refuse("supplementary group drop failed");
   if (setgid(65534) != 0) refuse("group drop failed");
-  if (setuid(65534) != 0) {
-    perror("plan4-stub: setuid");
-    struct __user_cap_header_struct header = {_LINUX_CAPABILITY_VERSION_3, 0};
-    struct __user_cap_data_struct data[2] = {{0}};
-    if (syscall(SYS_capget, &header, data) == 0)
-      fprintf(stderr, "plan4-stub: effective capabilities %08x%08x\n", data[1].effective, data[0].effective);
-    refuse("user drop failed");
-  }
+  if (setuid(65534) != 0) refuse("user drop failed");
   if (getresuid(&ruid, &euid, &suid) != 0 || getresgid(&rgid, &egid, &sgid) != 0 ||
       ruid != 65534 || euid != 65534 || suid != 65534 ||
       rgid != 65534 || egid != 65534 || sgid != 65534 || getgroups(0, NULL) != 0 ||
+      syscall(SYS_capget, &header, data) != 0 || data[0].permitted || data[1].permitted ||
+      data[0].effective || data[1].effective ||
+      prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_IS_SET, CAP_SETUID, 0, 0) != 0 ||
       prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) != 0)
     refuse("privilege drop failed");
 }

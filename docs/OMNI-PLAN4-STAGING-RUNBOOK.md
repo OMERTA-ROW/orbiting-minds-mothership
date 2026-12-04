@@ -90,6 +90,13 @@ for staging. The installer prints which profile, if any, passed. It refuses to
 finish when the probe fails and never changes the global sysctl. Rollback
 removes only the managed profile.
 
+The launcher is bounded to `CAP_CHOWN`, `CAP_DAC_OVERRIDE`, `CAP_FOWNER`,
+`CAP_SETUID`, and `CAP_SETGID`. It carries `CAP_SETUID` as an ambient
+capability so the hardened systemd unit retains the already-bounded capability
+on Ubuntu 24.04. Before bubblewrap, the stub drops to UID/GID 65534 and
+refuses unless permitted and effective capabilities are empty and ambient
+`CAP_SETUID` has cleared.
+
 Jobs receive an empty tmpfs at `/proc`, not a procfs. The five allowlisted
 executables can run, but Python programs or arguments requiring `/proc` will
 fail; plan-4 is not fully compatible with plan-3 workloads that depend on it.

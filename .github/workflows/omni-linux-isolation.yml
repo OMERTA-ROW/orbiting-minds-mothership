@@ -1063,33 +1063,15 @@ jobs:
         run: |
           sudo journalctl -u 'omni-plan4-userns-probe-*' -n 80 --no-pager
           sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
-          sudo apparmor_parser -a /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
-          for omitted in none ProtectKernelTunables PrivateDevices ProtectSystem; do
-            echo "Diagnostic only: omit $omitted"
-            args=(--property=NoNewPrivileges=yes --property=PrivateNetwork=yes
-              --property=PrivateTmp=yes --property=ProtectHome=yes
-              "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID"
-              "--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK")
-            for property in ProtectKernelTunables PrivateDevices ProtectSystem; do
-              if [ "$property" != "$omitted" ]; then
-                if [ "$property" = ProtectSystem ]; then value=strict; else value=yes; fi
-                args+=("--property=$property=$value")
-              fi
-            done
-            sudo timeout 20 systemd-run --quiet --wait --pipe --collect "${args[@]}" /opt/omni-plan4/bin/plan4-stub --probe || true
-          done
-          sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
       - name: Test real hardened launcher with the stub-only profile
         run: |
           set -euo pipefail
-          sudo apt-get install -y --no-install-recommends nftables strace
+          sudo apt-get install -y --no-install-recommends nftables
           sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin omni-plan4-executor
           sudo chown root:root /opt
           sudo chmod 755 /opt
           sudo install -d -m 755 /opt/omni-plan4/services /opt/omni-plan4/tests
           sudo cp -a services/omni-sandbox services/omni-autonomous /opt/omni-plan4/services/
-          sudo sed -i '/^async function main() {/a\  console.error("CI capability startup", fs.readFileSync("/proc/self/status", "utf8").match(/^CapEff:.*$/m)[0]);' /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs
-          sudo sed -i '/^  stage = /a\  console.error("CI capability", stage, fs.readFileSync("/proc/self/status", "utf8").match(/^CapEff:.*$/m)[0]);' /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs
           sudo install -m 644 tests/omni-plan4-systemd-linux.test.mjs /opt/omni-plan4/tests/
           sudo install -m 755 "$(command -v node)" /usr/bin/node
           sudo cc -std=c11 -Wall -Wextra -Werror -O2 services/omni-autonomous/plan4-peercred.c -o /opt/omni-plan4/bin/plan4-peercred
@@ -1099,50 +1081,14 @@ jobs:
           sudo install -m 755 scripts/staging/plan4-egress.sh /opt/omni-plan4/bin/omni-plan4-egress
           sudo install -m 644 services/omni-autonomous/omni-plan4-{launcher,executor,egress}.service /etc/systemd/system/
           sudo install -d -m 755 /etc/systemd/system/omni-plan4-{launcher,egress}.service.d
-          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\nAmbientCapabilities=CAP_SETUID\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
+          printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/synced-clock:/usr/bin/timedatectl\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-clock.conf >/dev/null
           printf '[Service]\nBindReadOnlyPaths=/opt/omni-plan4/bin/staging-hostname:/usr/bin/hostname /opt/omni-plan4/bin/staging-hostname:/usr/bin/hostnamectl\n' | sudo tee /etc/systemd/system/omni-plan4-egress.service.d/ci-hostname.conf >/dev/null
           sudo apparmor_parser -a /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
           trap 'sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor' EXIT
           sudo systemctl daemon-reload
-          sudo systemctl cat omni-plan4-launcher.service
-          getcap /usr/bin/node || true
-          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
-            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
-            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          echo "Capability diagnostic: explicit User=root Group=root"
-          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
-            --property=User=root --property=Group=root \
-            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
-            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          echo "Capability diagnostic: credentials and delegation"
-          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
-            --property=User=root --property=Group=root --property=Delegate=yes \
-            --property=LoadCredential=fixture:/dev/null \
-            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
-            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          echo "Capability diagnostic: full hardening"
-          sudo systemd-run --quiet --wait --pipe --collect --property=NoNewPrivileges=yes \
-            --property=User=root --property=Group=root --property=Delegate=yes --property=LoadCredential=fixture:/dev/null \
-            --property=ProtectSystem=strict --property=ProtectHome=yes --property=PrivateTmp=yes --property=PrivateDevices=yes \
-            --property=PrivateNetwork=yes --property=ProtectKernelModules=yes --property=ProtectKernelTunables=yes \
-            --property=RestrictRealtime=yes --property=LockPersonality=yes --property="RestrictAddressFamilies=AF_UNIX AF_NETLINK" \
-            --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
-            /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          args=(--property=NoNewPrivileges=yes --property=User=root --property=Group=root --property=Delegate=yes --property=LoadCredential=fixture:/dev/null "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID")
-          for property in ProtectSystem=strict ProtectHome=yes PrivateTmp=yes PrivateDevices=yes PrivateNetwork=yes ProtectKernelModules=yes ProtectKernelTunables=yes RestrictRealtime=yes LockPersonality=yes "RestrictAddressFamilies=AF_UNIX AF_NETLINK"; do
-            echo "Capability diagnostic: add $property"
-            args+=("--property=$property")
-            sudo systemd-run --quiet --wait --pipe --collect "${args[@]}" /usr/bin/node -e 'console.log(require("fs").readFileSync("/proc/self/status","utf8").match(/^Cap(?:Prm|Eff|Bnd):.*$/gm).join("\n"))'
-          done
           sudo env OMNI_PLAN4_SYSTEMD_TEST=1 /usr/bin/node --test /opt/omni-plan4/tests/omni-plan4-systemd-linux.test.mjs || {
             sudo journalctl -u omni-plan4-launcher.service -u omni-plan4-executor.service -u omni-plan4-egress.service -n 50 --no-pager
             sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
-            printf '[Service]\nExecStart=\nExecStart=/usr/bin/strace -f -o /var/lib/omni-plan4/cap.trace -e trace=capset,setuid,setgid,setgroups,execve /usr/bin/node /opt/omni-plan4/services/omni-autonomous/plan4-launcher-main.mjs\n' | sudo tee /etc/systemd/system/omni-plan4-launcher.service.d/ci-trace.conf >/dev/null
-            sudo systemctl daemon-reload
-            sudo systemctl reset-failed omni-plan4-launcher.service || true
-            sudo systemctl start omni-plan4-launcher.service || true
-            sudo systemctl stop omni-plan4-launcher.service || true
-            sudo grep -E 'capset|setuid|setgid|setgroups' /var/lib/omni-plan4/cap.trace || true
             exit 1
           }
   workspace-watchdog:

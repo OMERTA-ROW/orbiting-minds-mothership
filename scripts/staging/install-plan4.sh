@@ -155,8 +155,10 @@ probe_bubblewrap() {
     --property=RuntimeMaxSec=10s --property=TimeoutStopSec=1s \
     --property=PrivateTmp=yes --property=PrivateDevices=yes \
     --property=ProtectSystem=strict --property=ProtectHome=yes \
-    --property=ProtectKernelTunables=yes \
+    --property=ProtectKernelTunables=yes --property=ProtectKernelModules=yes \
+    --property=RestrictRealtime=yes --property=LockPersonality=yes \
     --property="CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID" \
+    --property=AmbientCapabilities=CAP_SETUID \
     --property="RestrictAddressFamilies=AF_UNIX AF_NETLINK" \
     /opt/omni-plan4/bin/plan4-stub --probe >/dev/null 2>&1
 }

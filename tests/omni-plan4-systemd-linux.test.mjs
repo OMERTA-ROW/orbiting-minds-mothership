@@ -281,6 +281,9 @@ test(
           }
           return false;
         });
+        const jobStatus = await fs.readFile(`/proc/${jobPid}/status`, "utf8");
+        for (const field of ["CapPrm", "CapEff", "CapAmb"])
+          assert.match(jobStatus, new RegExp(`^${field}:\\s+0+$`, "m"));
         await until(async () => {
           try {
             return (
