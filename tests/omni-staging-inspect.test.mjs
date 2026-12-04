@@ -37,12 +37,17 @@ test("plan-4 rollback disables services and verifies restored plan-3", () => {
 set -euo pipefail
 fail() { printf 'FAIL: %s\\n' "$1" >&2; exit 1; }
 systemctl() {
+  if [[ "$*" == "show -p Environment --value omni-plan4-executor.service" ]]; then
+    [[ "$failure" != armed ]] && echo OMNI_AUTONOMOUS_ENABLED=false
+    return 0
+  fi
   printf 'systemctl %s\\n' "$*"
   [[ "$*" != "$failure" ]]
 }
 remove_plan4_egress() { echo remove-firewall; [[ "$failure" != firewall ]]; }
 remove_plan4_profile() { echo remove-profile; [[ "$failure" != profile ]]; }
 remove_low_memory_override() { echo remove-memory-override; [[ "$failure" != memory ]]; }
+remove_owner_enable_override() { echo remove-owner-enable; [[ "$failure" != enable-override ]]; }
 verify_plan3_boot_dependency() { echo check-boot; [[ "$failure" != boot ]]; }
 wait_for_plan3_listener() { echo check-listener; [[ "$failure" != listener ]]; }
 verify_plan3_inspect() { echo check-signed-loopback-and-https; [[ "$failure" != health ]]; }
@@ -60,6 +65,7 @@ rollback
     "remove-firewall",
     "remove-profile",
     "remove-memory-override",
+    "remove-owner-enable",
     "systemctl daemon-reload",
     "systemctl start omni-bounded-inspect.service",
     "systemctl add-wants multi-user.target omni-bounded-inspect.service",
@@ -80,6 +86,8 @@ rollback
     ["firewall", "could not remove plan-4 firewall rules"],
     ["profile", "could not remove managed plan-4 AppArmor profile"],
     ["memory", "could not remove managed plan-4 memory override"],
+    ["enable-override", "could not remove owner enable override"],
+    ["armed", "plan-4 execution override remains"],
     ["start omni-bounded-inspect.service", "could not start plan-3 inspect-only service"],
     ["boot", "boot dependency is missing"],
     ["listener", "loopback listener did not become ready"],

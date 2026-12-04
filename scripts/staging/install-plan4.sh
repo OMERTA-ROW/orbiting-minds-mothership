@@ -18,7 +18,9 @@ rollback() {
   remove_plan4_egress || fail "could not remove plan-4 firewall rules"
   remove_plan4_profile || fail "could not remove managed plan-4 AppArmor profile"
   remove_low_memory_override || fail "could not remove managed plan-4 memory override"
+  remove_owner_enable_override || fail "could not remove owner enable override"
   systemctl daemon-reload || fail "could not reload systemd"
+  [[ "$(systemctl show -p Environment --value omni-plan4-executor.service)" == "OMNI_AUTONOMOUS_ENABLED=false" ]] || fail "plan-4 execution override remains"
   systemctl start omni-bounded-inspect.service || fail "could not start plan-3 inspect-only service"
   # The existing inspect-only unit is static, so add its boot dependency explicitly.
   systemctl add-wants multi-user.target omni-bounded-inspect.service || fail "could not enable plan-3 inspect-only service"
@@ -56,6 +58,13 @@ verify_plan3_inspect() {
   /usr/bin/node /opt/omni-bounded-inspect-current/services/omni-autonomous/verify-staging-inspect.mjs
 }
 memory_override=/etc/systemd/system/omni-plan4-launcher.service.d/10-plan4-memory.conf
+owner_enable_override=/etc/systemd/system/omni-plan4-executor.service.d/10-owner-enable.conf
+remove_owner_enable_override() {
+  [[ -e "$owner_enable_override" || -L "$owner_enable_override" ]] || return 0
+  [[ -f "$owner_enable_override" && ! -L "$owner_enable_override" && "$(stat -c '%u:%a' "$owner_enable_override")" == 0:644 ]] || return 1
+  cmp -s "$owner_enable_override" <(printf '[Service]\nEnvironment=OMNI_AUTONOMOUS_ENABLED=true\n') || return 1
+  rm -f -- "$owner_enable_override"
+}
 valid_low_memory_override() {
   [[ -f "$memory_override" && ! -L "$memory_override" && "$(stat -c '%u:%a' "$memory_override")" == 0:644 ]] &&
     cmp -s "$memory_override" <(printf '[Service]\nMemoryMax=256M\n')

@@ -1057,6 +1057,11 @@ jobs:
               ! grep -Fqx "$name (unconfined)" /sys/kernel/security/apparmor/profiles
             fi
           ' bash "$RUNNER_TEMP/plan4-profile-functions"
+      - name: Report disposable probe diagnostics
+        if: failure()
+        run: |
+          sudo journalctl -u 'omni-plan4-userns-probe-*' -n 80 --no-pager
+          sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04
