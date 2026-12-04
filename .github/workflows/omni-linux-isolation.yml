@@ -1062,6 +1062,22 @@ jobs:
         run: |
           sudo journalctl -u 'omni-plan4-userns-probe-*' -n 80 --no-pager
           sudo journalctl -k -n 100 --no-pager | grep -E 'apparmor="DENIED".*(plan4-stub|bwrap)' || true
+          sudo apparmor_parser -a /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
+          for omitted in none ProtectKernelTunables PrivateDevices ProtectSystem; do
+            echo "Diagnostic only: omit $omitted"
+            args=(--property=NoNewPrivileges=yes --property=PrivateNetwork=yes
+              --property=PrivateTmp=yes --property=ProtectHome=yes
+              "--property=CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER CAP_SETUID CAP_SETGID"
+              "--property=RestrictAddressFamilies=AF_UNIX AF_NETLINK")
+            for property in ProtectKernelTunables PrivateDevices ProtectSystem; do
+              if [ "$property" != "$omitted" ]; then
+                if [ "$property" = ProtectSystem ]; then value=strict; else value=yes; fi
+                args+=("--property=$property=$value")
+              fi
+            done
+            sudo timeout 20 systemd-run --quiet --wait --pipe --collect "${args[@]}" /opt/omni-plan4/bin/plan4-stub --probe || true
+          done
+          sudo apparmor_parser -R /opt/omni-plan4/scripts/staging/omni-plan4-stub.apparmor
   workspace-watchdog:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-22.04
