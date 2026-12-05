@@ -456,12 +456,15 @@ mkdir      ["-m", "0700", WORK]
 rmdir      ["--", WORK]
 install-dropin ["<uid>", "<memoryMb>", "<pids>", "<cpuPercent>", "<runtimeSec>"]
 remove-dropin  []
-systemctl  ["daemon-reload"]
+systemctl  ["daemon-reload"] or ["stop", "omni-session-worker@<uuid>.service"]
 ```
 
 The helper requires a root-controlled storage tree and creates the image
 and mountpoint exclusively. It will not detach
 an unrelated or locally mounted loop device or remove an attached image.
+Only the watchdog socket may request the exact per-session worker stop; either
+socket may request daemon-reload. A successful stop alone does not establish
+an empty cgroup or verified cleanup.
 
 The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires
 a root test oracle; it does not meet the requested direct-login non-root,

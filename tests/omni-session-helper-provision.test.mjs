@@ -113,3 +113,22 @@ test("drop-in cleanup refuses unexpected files rather than recursively deleting 
     fs.rmSync(f.root, { recursive: true, force: true });
   }
 });
+
+test("systemctl stop is restricted to the exact session worker unit", async () => {
+  const f = fixture();
+  try {
+    const unit = f.unitDir.slice("/etc/systemd/system/".length, -2);
+    await f.run("systemctl", ["stop", unit]);
+    assert.deepEqual(f.calls[0].args, ["stop", unit]);
+    assert.equal(f.calls[0].options.shell, false);
+    for (const args of [
+      ["stop", `omni-session-worker@${randomUUID()}.service`],
+      ["stop", unit, "--force"],
+      ["start", unit],
+      ["stop", "omni-session-worker@*.service"],
+    ]) await assert.rejects(f.run("systemctl", args), /allowlisted/);
+    assert.equal(f.calls.length, 1);
+  } finally {
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+});

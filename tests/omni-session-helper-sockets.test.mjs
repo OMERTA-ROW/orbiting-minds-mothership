@@ -30,7 +30,6 @@ test("socket role gates commands and logs accepted and refused requests", async 
       request("chown", []),
       request("mkdir", []),
       request("install-dropin", []),
-      request("systemctl", []),
     ];
     const watchdogRequests = [
       request("losetup", ["-d", "/dev/loop7"]),
@@ -49,11 +48,18 @@ test("socket role gates commands and logs accepted and refused requests", async 
     }
     await assert.rejects(watchdog(request("verify", [])), /not available/);
     await assert.rejects(coord({ ...request("truncate", []), callerUid: 2001 }), /not permitted/);
-    assert.equal(calls.length, 13);
+    const stop = request("systemctl", ["stop", `omni-session-worker@${sessionId}.service`]);
+    await watchdog(stop);
+    await assert.rejects(coord(stop), /not permitted/);
+    const reload = request("systemctl", ["daemon-reload"]);
+    await coord(reload);
+    await watchdog(reload);
+    await assert.rejects(watchdog(request("systemctl", ["start", "any"])), /not permitted/);
+    assert.equal(calls.length, 15);
     const records = fs.readFileSync(path.join(directory, "audit.jsonl"), "utf8")
       .trim().split("\n").map((line) => JSON.parse(line));
-    assert.equal(records.filter((entry) => entry.result === "received").length, 28);
-    assert.equal(records.filter((entry) => entry.result === "refused").length, 15);
+    assert.equal(records.filter((entry) => entry.result === "received").length, 31);
+    assert.equal(records.filter((entry) => entry.result === "refused").length, 16);
     assert.ok(records.every((entry) => entry.callerUid === null));
     assert.ok(records.every((entry) => entry.socketOwnerUid === (entry.socketRole === "coord" ? 2001 : 2002)));
     assert.equal(audit.verify().sequence, records.length);

@@ -206,7 +206,10 @@ function validateRequest(request, mb, pool) {
   if (command === "rm") valid = isExact(args, ["--", image]);
   if (command === "mkdir") valid = isExact(args, ["-m", "0700", mountpoint]);
   if (command === "rmdir") valid = isExact(args, ["--", mountpoint]);
-  if (command === "systemctl") valid = isExact(args, ["daemon-reload"]);
+  if (command === "systemctl")
+    valid =
+      isExact(args, ["daemon-reload"]) ||
+      isExact(args, ["stop", `omni-session-worker@${sessionId}.service`]);
   if (command === "remove-dropin") valid = args.length === 0;
   if (command === "install-dropin" && args.length === 5 && args.every((v) => /^[1-9][0-9]*$/.test(v))) {
     const [uid, memoryMb, pids, cpuPercent, runtimeSec] = args.map(Number);

@@ -18,12 +18,14 @@ function permitted(role, request) {
   const command = request?.command;
   if (role === "coord")
     return (
-      ["truncate", "mkfs.ext4", "mount", "chown", "mkdir", "install-dropin", "systemctl", "audit-step"].includes(command) ||
+      ["truncate", "mkfs.ext4", "mount", "chown", "mkdir", "install-dropin", "audit-step"].includes(command) ||
+      (command === "systemctl" && request?.args?.[0] === "daemon-reload") ||
       (command === "losetup" && request?.args?.[0] === "--find")
     );
   if (role === "watchdog")
     return (
       ["umount", "rm", "rmdir", "remove-dropin", "verify"].includes(command) ||
+      (command === "systemctl" && ["stop", "daemon-reload"].includes(request?.args?.[0])) ||
       (command === "losetup" && request?.args?.[0] === "-d")
     );
   return false;
