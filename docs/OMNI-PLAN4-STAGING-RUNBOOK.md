@@ -56,8 +56,19 @@ sudo install -o root -g root -m 0600 /etc/omni-plan4/launcher/permission-secret 
 sudo install -o root -g root -m 0600 /etc/omni-plan4/launcher/controls-public-key /etc/omni-plan4/executor/controls-public-key
 ```
 
-The relay must serve fresh signed snapshots on `127.0.0.1:18890`; clocks must
-be synchronized. Do not add GitHub, provider, or production credentials.
+The relay serves fresh signed snapshots at `GET http://127.0.0.1:18890/controls`,
+not `/`; clocks must be synchronized. This check should return `200` when a
+fresh snapshot is available:
+
+```sh
+curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:18890/controls
+```
+
+The relay reads the Mothership snapshot with a 2-second timeout. An edge-function
+cold start can produce `Controls read failed; snapshot withdrawn: The operation was aborted due to timeout`.
+This fails safe: the executor treats Stop as engaged until a subsequent good
+read provides valid fresh evidence. Do not add GitHub, provider, or production
+credentials.
 
 ## Install
 
@@ -120,7 +131,9 @@ Do not run this during installation:
 sudo systemctl stop omni-bounded-inspect.service
 sudo install -d -o root -g root -m 0755 /etc/systemd/system/omni-plan4-executor.service.d
 printf '[Service]\nEnvironment=OMNI_AUTONOMOUS_ENABLED=true\n' | sudo tee /etc/systemd/system/omni-plan4-executor.service.d/10-owner-enable.conf >/dev/null
-sudo chmod 0644 /etc/systemd/system/omni-plan4-executor.service.d/10-owner-enable.conf
+printf '[Service]\nEnvironment=OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-4\n' | sudo tee /etc/systemd/system/omni-plan4-executor.service.d/20-reviewed-release.conf >/dev/null
+sudo chown root:root /etc/systemd/system/omni-plan4-executor.service.d/{10-owner-enable,20-reviewed-release}.conf
+sudo chmod 0644 /etc/systemd/system/omni-plan4-executor.service.d/{10-owner-enable,20-reviewed-release}.conf
 sudo systemctl daemon-reload
 sudo systemctl start omni-plan4-executor.service
 ```
@@ -134,7 +147,9 @@ sudo systemctl daemon-reload
 ```
 
 The service units are static and are not enabled at boot by these commands.
-The owner's drop-in must be removed before re-running the installer.
+The owner-enable drop-in must be removed before re-running the installer. The
+exact managed reviewed-release drop-in may remain; installation does not create
+or change it. Other executor drop-ins are refused.
 
 ## Verify executor
 
@@ -146,7 +161,9 @@ sudo systemctl show omni-plan4-launcher.service omni-plan4-executor.service -p A
 curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 ```
 
-The health endpoint reports the reviewed release; it is **not signed** and
+The `/healthz` response identifies the running service and its compiled release
+(`omni-bounded-plan-4`); it does not prove that the reviewed-release pin is set,
+execution is enabled, or the safety checks pass. It is **not signed** and
 is not Step 10 verification. The owner can use Mothership's **Verify executor**
 control. The control-secret-authenticated self-test runs while execution is
 disabled and exercises the launcher, stub, cgroup, bubblewrap, UID/GID 65534,
@@ -164,7 +181,7 @@ sudo bash scripts/staging/install-plan4.sh rollback
 ```
 
 Rollback stops and disables plan-4, removes its firewall, managed profile and
-managed memory/owner-enable overrides, then starts and enables plan-3 inspect.
+managed memory, owner-enable, and reviewed-release overrides, then starts and enables plan-3 inspect.
 It requires signed loopback **and** public HTTPS inspections to pass; a failure
 returns nonzero. It never unmasks `omni-executor.service`. The public test uses
 the previously owner-confirmed IPv4 route; it does not verify IPv6.
@@ -185,6 +202,7 @@ Do not copy raw service logs or credentials into chat.
 | `plan-4 service is active`, `plan-4 service is enabled`, `executor is not disabled`, `unexpected unit override`, `unexpected launcher memory override`, `plan-4 execution override remains`                                                                                                | A service or override violates the disabled installation/rollback invariant. Stop and inspect the systemd configuration privately.                                      |
 | `pre-existing executor account is not associated with this install`, `unexpected executor identity`, `invalid executor identity`, `executor UID is shared`, `executor UID is already in use`, `gateway identity overlaps`, `gateway belongs to executor group`                             | Identity separation cannot be verified; do not reuse or delete an account without review.                                                                               |
 | `untrusted /opt`, `untrusted release directory`, `cannot inspect release`, `untrusted release contents`, `different release installed`, `release content mismatch`, `installed binary differs`, `egress helper differs`, `unit differs`, `untrusted state directory`                       | Installed code, ownership, permissions, or pinned content conflicts with this release. Stop; do not overwrite unknown content.                                          |
+| `cannot inspect release directories`, `release directory must be root:root mode 0755`, `executor cannot read executor-plan4.mjs`, `untrusted reviewed release override`, `could not remove reviewed release override` | Release-tree permissions or the managed reviewed-release drop-in could not be verified. Stop and inspect the named resource. |
 | `untrusted memory override directory`, `untrusted plan-4 memory override`                                                                                                                                                                                                                  | An existing launcher memory drop-in is not the installer-owned low-memory setting. Review it rather than replacing it.                                                  |
 | `AppArmor profile list unavailable`, `untrusted AppArmor directory`, `unmanaged plan-4 AppArmor profile exists`, `plan-4 AppArmor profile name already loaded`, `unreadable managed AppArmor marker`, `untrusted managed AppArmor profile`, `managed AppArmor profile has unexpected mode` | Profile ownership, filesystem trust, or loaded state cannot be established. Do not overwrite or remove another profile.                                                 |
 | `cannot install plan-4 AppArmor profile`, `cannot record plan-4 AppArmor profile`, `cannot secure plan-4 AppArmor marker`, `cannot load managed AppArmor profile`, `plan-4 AppArmor profile not loaded in expected mode`                                                                   | Profile installation or loading failed. Investigate AppArmor privately; do not disable its global restriction.                                                          |

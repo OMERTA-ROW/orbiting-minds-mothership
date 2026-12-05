@@ -1020,6 +1020,19 @@ jobs:
           node --test tests/omni-staging-admission.test.mjs tests/omni-stage-release.test.mjs
           node --test tests/omni-sandbox-mothership-gate.test.mjs tests/omni-sandbox-coordinator-gate.test.mjs
           bun run test src/test/omni-sandbox-interop.test.ts src/test/omni-sandbox-containment.test.ts src/test/omni-worker-identity.test.ts
+  plan4-installer:
+    if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Test installer with restrictive umask in disposable container
+        run: |
+          docker run --rm --env OMNI_PLAN4_INSTALL_FIXTURE=1 \
+            --volume "$GITHUB_WORKSPACE:/repo:ro" --workdir /repo \
+            ubuntu:24.04 bash tests/fixtures/omni-plan4-installer-container.sh
   workspace-plan4-userns:
     if: github.event_name != 'workflow_dispatch' || !inputs.namespace_trace
     runs-on: ubuntu-24.04

@@ -48,6 +48,7 @@ remove_plan4_egress() { echo remove-firewall; [[ "$failure" != firewall ]]; }
 remove_plan4_profile() { echo remove-profile; [[ "$failure" != profile ]]; }
 remove_low_memory_override() { echo remove-memory-override; [[ "$failure" != memory ]]; }
 remove_owner_enable_override() { echo remove-owner-enable; [[ "$failure" != enable-override ]]; }
+remove_reviewed_release_override() { echo remove-reviewed-release; [[ "$failure" != reviewed-override ]]; }
 verify_plan3_boot_dependency() { echo check-boot; [[ "$failure" != boot ]]; }
 wait_for_plan3_listener() { echo check-listener; [[ "$failure" != listener ]]; }
 verify_plan3_inspect() { echo check-signed-loopback-and-https; [[ "$failure" != health ]]; }
@@ -66,6 +67,7 @@ rollback
     "remove-profile",
     "remove-memory-override",
     "remove-owner-enable",
+    "remove-reviewed-release",
     "systemctl daemon-reload",
     "systemctl start omni-bounded-inspect.service",
     "systemctl add-wants multi-user.target omni-bounded-inspect.service",
@@ -87,6 +89,7 @@ rollback
     ["profile", "could not remove managed plan-4 AppArmor profile"],
     ["memory", "could not remove managed plan-4 memory override"],
     ["enable-override", "could not remove owner enable override"],
+    ["reviewed-override", "could not remove reviewed release override"],
     ["armed", "plan-4 execution override remains"],
     ["start omni-bounded-inspect.service", "could not start plan-3 inspect-only service"],
     ["boot", "boot dependency is missing"],

@@ -19,6 +19,7 @@ rollback() {
   remove_plan4_profile || fail "could not remove managed plan-4 AppArmor profile"
   remove_low_memory_override || fail "could not remove managed plan-4 memory override"
   remove_owner_enable_override || fail "could not remove owner enable override"
+  remove_reviewed_release_override || fail "could not remove reviewed release override"
   systemctl daemon-reload || fail "could not reload systemd"
   [[ "$(systemctl show -p Environment --value omni-plan4-executor.service)" == "OMNI_AUTONOMOUS_ENABLED=false" ]] || fail "plan-4 execution override remains"
   systemctl start omni-bounded-inspect.service || fail "could not start plan-3 inspect-only service"
@@ -59,11 +60,21 @@ verify_plan3_inspect() {
 }
 memory_override=/etc/systemd/system/omni-plan4-launcher.service.d/10-plan4-memory.conf
 owner_enable_override=/etc/systemd/system/omni-plan4-executor.service.d/10-owner-enable.conf
+reviewed_release_override=/etc/systemd/system/omni-plan4-executor.service.d/20-reviewed-release.conf
 remove_owner_enable_override() {
   [[ -e "$owner_enable_override" || -L "$owner_enable_override" ]] || return 0
   [[ -f "$owner_enable_override" && ! -L "$owner_enable_override" && "$(stat -c '%u:%a' "$owner_enable_override")" == 0:644 ]] || return 1
   cmp -s "$owner_enable_override" <(printf '[Service]\nEnvironment=OMNI_AUTONOMOUS_ENABLED=true\n') || return 1
   rm -f -- "$owner_enable_override"
+}
+valid_reviewed_release_override() {
+  [[ -f "$reviewed_release_override" && ! -L "$reviewed_release_override" && "$(stat -c '%u:%g:%a' "$reviewed_release_override")" == 0:0:644 ]] &&
+    cmp -s "$reviewed_release_override" <(printf '[Service]\nEnvironment=OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-4\n')
+}
+remove_reviewed_release_override() {
+  [[ -e "$reviewed_release_override" || -L "$reviewed_release_override" ]] || return 0
+  valid_reviewed_release_override || return 1
+  rm -f -- "$reviewed_release_override"
 }
 valid_low_memory_override() {
   [[ -f "$memory_override" && ! -L "$memory_override" && "$(stat -c '%u:%a' "$memory_override")" == 0:644 ]] &&
@@ -215,7 +226,7 @@ cd "$root"
 [[ "$(git rev-parse HEAD)" == "$sha" && -z "$(git status --porcelain --untracked-files=normal)" ]] || fail "checkout is not the clean approved revision"
 [[ "$(git rev-parse "$sha:services/omni-autonomous/executor.mjs")" == 93d63966fe5288f4a462f2a73d6d2e1492d8a575 ]] || fail "unexpected plan-3 source"
 git show "$sha:services/omni-autonomous/executor-plan4.mjs" | grep -Fxq 'export const RELEASE = "omni-bounded-plan-4";' || fail "unexpected plan-4 release"
-for command in git node cc nft systemctl systemd-run id timeout apparmor_parser; do command -v "$command" >/dev/null || fail "required tool missing"; done
+for command in git node cc nft systemctl systemd-run id timeout apparmor_parser runuser; do command -v "$command" >/dev/null || fail "required tool missing"; done
 [[ -x /usr/bin/node ]] || fail "node is required at /usr/bin/node"
 [[ -f /usr/bin/bwrap && -x /usr/bin/bwrap && ! -u /usr/bin/bwrap && ! -g /usr/bin/bwrap && "$(stat -Lc '%u' /usr/bin/bwrap)" == 0 ]] || fail "untrusted bubblewrap executable"
 bwrap_mode="$(stat -Lc '%a' /usr/bin/bwrap)"
@@ -271,6 +282,9 @@ files=(
   services/omni-sandbox/mothership-gate.mjs services/omni-sandbox/worker-authority.mjs
   services/omni-sandbox/worker-leases.mjs
 )
+install -d -o root -g root -m 0755 \
+  "$release/services" "$release/services/omni-autonomous" "$release/services/omni-sandbox" \
+  "$release/scripts" "$release/scripts/staging"
 for file in "${files[@]}"; do
   install -d -o root -g root -m 0755 "$release/${file%/*}"
   if [[ ! -e "$release/$file" ]]; then
@@ -302,6 +316,9 @@ if [[ -e "$release/bin/omni-plan4-egress" ]]; then
 else
   install -o root -g root -m 0755 "$release/scripts/staging/plan4-egress.sh" "$release/bin/omni-plan4-egress"
 fi
+unsafe="$(find "$release" -type d \( ! -user root -o ! -group root -o ! -perm 0755 \) -print -quit)" || fail "cannot inspect release directories"
+[[ -z "$unsafe" ]] || fail "release directory must be root:root mode 0755: $unsafe"
+runuser -u omni-plan4-executor -- test -r "$release/services/omni-autonomous/executor-plan4.mjs" || fail "executor cannot read executor-plan4.mjs"
 for unit in omni-plan4-launcher.service omni-plan4-executor.service omni-plan4-egress.service; do
   target="/etc/systemd/system/$unit"
   source="$release/services/omni-autonomous/$unit"
@@ -318,16 +335,23 @@ fi
 ensure_bubblewrap
 configure_launcher_memory
 systemctl daemon-reload
-for unit in omni-plan4-executor.service omni-plan4-egress.service; do
-  [[ -z "$(systemctl show -p DropInPaths --value "$unit")" ]] || fail "unexpected unit override"
-done
+executor_dropins="$(systemctl show -p DropInPaths --value omni-plan4-executor.service)"
+executor_environment=OMNI_AUTONOMOUS_ENABLED=false
+if [[ -e "$reviewed_release_override" || -L "$reviewed_release_override" ]]; then
+  valid_reviewed_release_override || fail "untrusted reviewed release override"
+  [[ "$executor_dropins" == "$reviewed_release_override" ]] || fail "unexpected unit override"
+  executor_environment+=" OMNI_AUTONOMY_REVIEWED_RELEASE=omni-bounded-plan-4"
+else
+  [[ -z "$executor_dropins" ]] || fail "unexpected unit override"
+fi
+[[ -z "$(systemctl show -p DropInPaths --value omni-plan4-egress.service)" ]] || fail "unexpected unit override"
 launcher_dropins="$(systemctl show -p DropInPaths --value omni-plan4-launcher.service)"
 if [[ "$low_memory" == true ]]; then
   [[ "$launcher_dropins" == "$memory_override" && "$(systemctl show -p MemoryMax --value omni-plan4-launcher.service)" == 268435456 ]] || fail "unexpected launcher memory override"
 else
   [[ -z "$launcher_dropins" && "$(systemctl show -p MemoryMax --value omni-plan4-launcher.service)" == 402653184 ]] || fail "unexpected launcher memory override"
 fi
-[[ "$(systemctl show -p Environment --value omni-plan4-executor.service)" == "OMNI_AUTONOMOUS_ENABLED=false" ]] || fail "executor is not disabled"
+[[ "$(systemctl show -p Environment --value omni-plan4-executor.service)" == "$executor_environment" ]] || fail "executor is not disabled"
 systemctl start omni-plan4-egress.service
 "$release/bin/omni-plan4-egress" apply
 printf 'Plan-4 installed disabled; executor and launcher were not started.\n'
