@@ -1,0 +1,15 @@
+[Unit]
+Description=OMNI disabled session watchdog %i
+
+[Service]
+Type=exec
+User=omni-session-watchdog
+ExecStart=/usr/bin/false
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+KillMode=control-group
+Restart=no

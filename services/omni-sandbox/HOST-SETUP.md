@@ -394,6 +394,13 @@ checks observe only its own mount namespace. Do not install it as a privileged
 endpoint or use it for production sessions without those controls and Linux
 verification.
 
+The session worker and watchdog unit templates deliberately run `/usr/bin/false`:
+they cannot launch sessions. `session-systemd.mjs` only renders a validated
+UID and resource-limit drop-in; it does not install it or authorize systemd
+operations. The helper has no socket listener or SO_PEERCRED authorization,
+and no sandbox-host writer to the Mothership's existing append-only audit log.
+Do not install these templates as operational services.
+
 The helper takes `{ sessionId, command, args }`, where `sessionId` is a
 lowercase UUID. For `IMAGE=/var/lib/omni-sessions/<uuid>.img`,
 `WORK=/var/lib/omni-sessions/<uuid>`, `LOOP=/dev/loopN`, and the configured
