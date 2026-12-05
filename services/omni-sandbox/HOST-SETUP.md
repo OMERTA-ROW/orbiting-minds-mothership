@@ -381,6 +381,12 @@ The experimental worker now retains its workspace and reports an error if
 worker startup or termination cannot be confirmed. This is not a verified
 wipe, and the worker-owned directory is not a quota-backed session workspace.
 
+The standalone session UID allocation primitive is not wired into the serving
+service. It verifies an Ed25519 acknowledgement against a pinned watchdog
+key, but the current watchdog cannot issue that acknowledgement, and its
+registry does not yet exclude the existing job/session lease registry. Do not
+use it to start sessions or synthesize acknowledgements to populate its pool.
+
 The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires
 a root test oracle; it does not meet the requested direct-login non-root,
 no-sudo lifecycle test requirement. Do not use it as evidence that session
