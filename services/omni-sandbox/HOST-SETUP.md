@@ -387,6 +387,32 @@ key, but the current watchdog cannot issue that acknowledgement, and its
 registry does not yet exclude the existing job/session lease registry. Do not
 use it to start sessions or synthesize acknowledgements to populate its pool.
 
+`session-helper.mjs` is an unconnected command-validation primitive, not a
+privileged service. It has no authenticated IPC, cross-process serialization,
+session-to-UID authorization, or durable audit sink configured. Its mount
+checks observe only its own mount namespace. Do not install it as a privileged
+endpoint or use it for production sessions without those controls and Linux
+verification.
+
+The helper takes `{ sessionId, command, args }`, where `sessionId` is a
+lowercase UUID. For `IMAGE=/var/lib/omni-sessions/<uuid>.img`,
+`WORK=/var/lib/omni-sessions/<uuid>`, `LOOP=/dev/loopN`, and the configured
+disk limit `MB`, its complete command/argv allowlist is:
+
+```
+truncate   ["-s", "<MB>M", "--", IMAGE]
+mkfs.ext4  ["-F", "-q", IMAGE]
+losetup    ["--find", "--show", IMAGE]  or  ["-d", LOOP]
+mount      ["-o", "nosuid,nodev", LOOP, WORK]
+umount     [WORK]
+chown      ["<uid>:<uid>", WORK]
+rm         ["--", IMAGE]
+```
+
+The helper requires a root-controlled storage tree and creates the image
+exclusively; a trusted caller must provision the mountpoint. It will not detach
+an unrelated or locally mounted loop device or remove an attached image.
+
 The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires
 a root test oracle; it does not meet the requested direct-login non-root,
 no-sudo lifecycle test requirement. Do not use it as evidence that session
