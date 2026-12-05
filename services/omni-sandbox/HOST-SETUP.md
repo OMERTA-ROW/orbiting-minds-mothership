@@ -387,19 +387,48 @@ key, but the current watchdog cannot issue that acknowledgement, and its
 registry does not yet exclude the existing job/session lease registry. Do not
 use it to start sessions or synthesize acknowledgements to populate its pool.
 
-`session-helper.mjs` is an unconnected command-validation primitive, not a
-privileged service. It has no authenticated IPC, cross-process serialization,
-session-to-UID authorization, or durable audit sink configured. Its mount
-checks observe only its own mount namespace. Do not install it as a privileged
-endpoint or use it for production sessions without those controls and Linux
-verification.
+`session-helper.mjs` and the socket handlers are not connected to a running
+privileged service. Separate systemd sockets restrict commands by socket role;
+as explicitly accepted by the owner, root can connect to either socket. Audit
+records identify the socket owner and role, not the actual caller UID. The
+handlers serialize requests within one process, but session-to-UID
+authorization and cross-process serialization are not established. Mount
+checks observe only the helper's own mount namespace. Do not install them as a
+privileged endpoint or use them for production sessions without those controls
+and Linux verification.
+The watchdog socket's `verify` operation is refused until independent wipe
+verification exists; it must not be interpreted as a successful cleanup.
 
 The session worker and watchdog unit templates deliberately run `/usr/bin/false`:
 they cannot launch sessions. `session-systemd.mjs` only renders a validated
 UID and resource-limit drop-in; it does not install it or authorize systemd
-operations. The helper has no socket listener or SO_PEERCRED authorization,
-and no sandbox-host writer to the Mothership's existing append-only audit log.
-Do not install these templates as operational services.
+operations. The helper service unit also deliberately runs `/usr/bin/false`.
+There is no sandbox-host writer to the Mothership's existing audit log. The
+workspace `/healthz` reports `"auditCheckpoint":"not connected"` until an
+independently verified checkpoint integration exists. Do not install these
+templates as operational services.
+
+The local helper audit is a serialized, fsync-backed hash chain at
+`/var/log/omni-session-helper/audit.jsonl`. It checks the chain on open and
+before appending, and retains an exclusive lock; a stale `audit.lock` requires
+operator investigation. On a disposable Linux host, root can provision an
+empty audit file owned by the helper service user (currently root) and mark it
+append-only:
+
+```sh
+install -d -o root -g root -m 0700 /var/log/omni-session-helper
+test ! -L /var/log/omni-session-helper/audit.jsonl || exit 1
+test -e /var/log/omni-session-helper/audit.jsonl || \
+  install -o root -g root -m 0600 /dev/null /var/log/omni-session-helper/audit.jsonl
+chattr +a /var/log/omni-session-helper/audit.jsonl
+lsattr /var/log/omni-session-helper/audit.jsonl
+```
+
+`chattr +a` requires a supporting filesystem and does not protect against a
+privileged actor removing the attribute. A local chain alone cannot detect
+tail removal across restart. Watchdog-signed checkpoints, their relay to
+Mothership, comparison and alerting remain unimplemented; sessions stay
+disabled until those checks exist.
 
 The helper takes `{ sessionId, command, args }`, where `sessionId` is a
 lowercase UUID. For `IMAGE=/var/lib/omni-sessions/<uuid>.img`,
