@@ -180,6 +180,9 @@ These primitives do not create or protect a workspace, run a watchdog, or
 connect to the serving service or Mothership authority. They must not be used
 to enable sessions; persistent worker storage and independently verified
 cleanup are still missing.
+The experimental session watchdog now refuses to sign a session cleanup
+acknowledgement even if its workspace path is absent, because that alone does
+not prove UID, mount, backing storage, or namespace cleanup.
 The older job coordinator refuses admission while any session lease remains
 unfinished. Its recovery first terminates outstanding legacy jobs and then
 refuses readiness until session recovery is implemented. Database triggers

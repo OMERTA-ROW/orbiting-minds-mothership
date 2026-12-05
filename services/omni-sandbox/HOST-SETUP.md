@@ -372,6 +372,11 @@ The experimental coordinator requires the existing trusted Mothership approval/r
 adapter; it is not connected to the quarantined production HTTP entrypoint. Actual serving
 runtime, permissions and transport still require independent verification before rollout.
 
+The experimental session watchdog does **not** issue session-cleanup acknowledgements:
+an absent workspace path alone cannot prove storage unmount and destruction, UID
+cleanup, and namespace termination. Session leases must remain quarantined. No
+environment switch or test result in this change enables session execution.
+
 The disposable Ubuntu 24.04 lifecycle fixture uses the Polkit JavaScript rules backend
 (the Ubuntu 22.04 package lacks it). In run 44876136879, holding UID, capabilities,
 no-new-privileges, strict system/home protection, PrivateTmp and resource bounds constant,
