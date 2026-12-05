@@ -1,5 +1,7 @@
 import { execFile as execFileCallback } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
+import { sessionWorkerDropIn } from "./session-systemd.mjs";
 
 const ROOT = "/var/lib/omni-sessions";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -12,6 +14,11 @@ const executables = Object.freeze({
   umount: "/usr/bin/umount",
   chown: "/usr/bin/chown",
   rm: "/usr/bin/rm",
+  mkdir: "/usr/bin/mkdir",
+  rmdir: "/usr/bin/rmdir",
+  systemctl: "/usr/bin/systemctl",
+  "install-dropin": null,
+  "remove-dropin": null,
 });
 
 function diskSize(value) {
@@ -29,6 +36,72 @@ function assertTrustedRoot(io) {
     if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== 0 || (info.mode & 0o022))
       throw new Error("Session storage root is not a trusted directory.");
   }
+}
+
+function assertSystemdRoot(io) {
+  for (const dir of ["/", "/etc", "/etc/systemd", "/etc/systemd/system"]) {
+    const info = io.lstatSync(dir);
+    if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== 0 || (info.mode & 0o022))
+      throw new Error("Systemd drop-in root is not trusted.");
+  }
+}
+
+function syncDirectory(io, directory) {
+  const fd = io.openSync(
+    directory,
+    io.constants.O_RDONLY | io.constants.O_DIRECTORY | io.constants.O_NOFOLLOW,
+  );
+  try {
+    io.fsyncSync(fd);
+  } finally {
+    io.closeSync(fd);
+  }
+}
+
+function installDropIn(io, operation) {
+  const directory = `/etc/systemd/system/${operation.dropIn.unit}.d`;
+  const file = `${directory}/10-session.conf`;
+  const temporary = `${directory}/.10-session-${randomUUID()}.tmp`;
+  io.mkdirSync(directory, { mode: 0o755 });
+  const fd = io.openSync(
+    temporary,
+    io.constants.O_CREAT | io.constants.O_EXCL | io.constants.O_WRONLY | io.constants.O_NOFOLLOW,
+    0o644,
+  );
+  try {
+    io.fchmodSync(fd, 0o644);
+    io.writeFileSync(fd, operation.dropIn.contents);
+    io.fsyncSync(fd);
+  } finally {
+    io.closeSync(fd);
+  }
+  io.renameSync(temporary, file);
+  syncDirectory(io, directory);
+  syncDirectory(io, "/etc/systemd/system");
+}
+
+function removeDropIn(io, sessionId) {
+  const directory = `/etc/systemd/system/omni-session-worker@${sessionId}.service.d`;
+  let info;
+  try {
+    info = io.lstatSync(directory);
+  } catch (error) {
+    if (error?.code === "ENOENT") return;
+    throw error;
+  }
+  if (!info.isDirectory() || info.isSymbolicLink() || info.uid !== 0 || (info.mode & 0o022))
+    throw new Error("Session drop-in directory is not trusted.");
+  const files = io.readdirSync(directory);
+  for (const name of files) {
+    if (name !== "10-session.conf" && !/^\.10-session-[0-9a-f-]{36}\.tmp$/.test(name))
+      throw new Error("Unexpected session drop-in file.");
+    const entry = io.lstatSync(`${directory}/${name}`);
+    if (!entry.isFile() || entry.isSymbolicLink() || entry.uid !== 0 || entry.nlink !== 1)
+      throw new Error("Session drop-in file is not trusted.");
+  }
+  for (const name of files) io.unlinkSync(`${directory}/${name}`);
+  io.rmdirSync(directory);
+  syncDirectory(io, "/etc/systemd/system");
 }
 
 function assertImage(io, image, mb) {
@@ -111,6 +184,7 @@ function validateRequest(request, mb, pool) {
   const image = `${ROOT}/${sessionId}.img`;
   const mountpoint = `${ROOT}/${sessionId}`;
   let valid = false;
+  let dropIn;
   if (command === "truncate") valid = isExact(args, ["-s", `${mb}M`, "--", image]);
   if (command === "mkfs.ext4") valid = isExact(args, ["-F", "-q", image]);
   if (command === "losetup")
@@ -130,8 +204,22 @@ function validateRequest(request, mb, pool) {
     valid = args.length === 2 && Boolean(uid) && pool.has(Number(uid[1])) && args[1] === mountpoint;
   }
   if (command === "rm") valid = isExact(args, ["--", image]);
+  if (command === "mkdir") valid = isExact(args, ["-m", "0700", mountpoint]);
+  if (command === "rmdir") valid = isExact(args, ["--", mountpoint]);
+  if (command === "systemctl") valid = isExact(args, ["daemon-reload"]);
+  if (command === "remove-dropin") valid = args.length === 0;
+  if (command === "install-dropin" && args.length === 5 && args.every((v) => /^[1-9][0-9]*$/.test(v))) {
+    const [uid, memoryMb, pids, cpuPercent, runtimeSec] = args.map(Number);
+    dropIn = sessionWorkerDropIn({
+      sessionId,
+      uid,
+      uids: [...pool],
+      limits: { memoryMb, pids, cpuPercent, runtimeSec },
+    });
+    valid = true;
+  }
   if (!valid) throw new Error("Session helper command arguments are not allowlisted.");
-  return { command, args: [...args], image, mountpoint, sessionId };
+  return { command, args: [...args], image, mountpoint, sessionId, dropIn };
 }
 
 function exec(execute, file, args) {
@@ -176,8 +264,11 @@ export function createSessionHelper({
       operation = validateRequest(request, mb, pool);
       assertTrustedRoot(io);
       const { command, args, image, mountpoint } = operation;
-      if (command !== "truncate") assertImage(io, image, mb);
-      if (["mount", "umount", "chown"].includes(command)) assertMountDirectory(io, mountpoint);
+      if (["mkfs.ext4", "losetup", "mount", "umount", "chown", "rm"].includes(command))
+        assertImage(io, image, mb);
+      if (["mount", "umount", "chown", "rmdir"].includes(command))
+        assertMountDirectory(io, mountpoint);
+      if (["install-dropin", "remove-dropin"].includes(command)) assertSystemdRoot(io);
       if (command === "truncate" || command === "mkfs.ext4" || command === "rm")
         assertNoLoopImage(io, image);
       if (command === "losetup" && args[0] === "--find") assertNoLoopImage(io, image);
@@ -193,6 +284,8 @@ export function createSessionHelper({
         if (!source) throw new Error("Session mountpoint is not mounted.");
         assertLoopImage(io, source, image);
       }
+      if (command === "rmdir" && mountSource(io, mountpoint))
+        throw new Error("Session mountpoint is still mounted.");
       if (command === "losetup" && args[0] === "-d") {
         assertLoopImage(io, args[1], image);
         const mounts = io.readFileSync("/proc/self/mountinfo", "utf8");
@@ -217,7 +310,16 @@ export function createSessionHelper({
         );
         io.closeSync(fd);
       }
-      const result = await exec(execute, executables[operation.command], operation.args);
+      let result;
+      if (operation.command === "install-dropin") {
+        installDropIn(io, operation);
+        result = { stdout: "", stderr: "" };
+      } else if (operation.command === "remove-dropin") {
+        removeDropIn(io, operation.sessionId);
+        result = { stdout: "", stderr: "" };
+      } else {
+        result = await exec(execute, executables[operation.command], operation.args);
+      }
       if (operation.command === "losetup" && operation.args[0] === "--find") {
         const device = result.stdout.trim();
         assertLoopImage(io, device, operation.image);

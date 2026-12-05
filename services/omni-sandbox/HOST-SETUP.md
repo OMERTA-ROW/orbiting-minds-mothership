@@ -387,6 +387,14 @@ key, but the current watchdog cannot issue that acknowledgement, and its
 registry does not yet exclude the existing job/session lease registry. Do not
 use it to start sessions or synthesize acknowledgements to populate its pool.
 
+`prepareSessionStorage` is an unconnected, disabled-by-default orchestration
+primitive. It reserves a previously wiped UID and requests image, mount and
+drop-in operations through the coordinator helper socket. Failures retain the
+reservation and request cleanup through an injected watchdog client. No real
+authenticated watchdog cleanup client or handler exists yet: a request is not
+proof that rollback occurred, and helper timeouts can leave operations in flight.
+Recovery must reconcile actual state before any UID can be reused.
+
 `session-helper.mjs` and the socket handlers are not connected to a running
 privileged service. Separate systemd sockets restrict commands by socket role;
 as explicitly accepted by the owner, root can connect to either socket. Audit
@@ -401,8 +409,9 @@ verification exists; it must not be interpreted as a successful cleanup.
 
 The session worker and watchdog unit templates deliberately run `/usr/bin/false`:
 they cannot launch sessions. `session-systemd.mjs` only renders a validated
-UID and resource-limit drop-in; it does not install it or authorize systemd
-operations. The helper service unit also deliberately runs `/usr/bin/false`.
+UID and resource-limit drop-in; the unconnected helper can install that generated
+drop-in and reload systemd, but does not authorize session execution. The helper
+service unit also deliberately runs `/usr/bin/false`.
 There is no sandbox-host writer to the Mothership's existing audit log. The
 workspace `/healthz` reports `"auditCheckpoint":"not connected"` until an
 independently verified checkpoint integration exists. Do not install these
@@ -443,10 +452,15 @@ mount      ["-o", "nosuid,nodev", LOOP, WORK]
 umount     [WORK]
 chown      ["<uid>:<uid>", WORK]
 rm         ["--", IMAGE]
+mkdir      ["-m", "0700", WORK]
+rmdir      ["--", WORK]
+install-dropin ["<uid>", "<memoryMb>", "<pids>", "<cpuPercent>", "<runtimeSec>"]
+remove-dropin  []
+systemctl  ["daemon-reload"]
 ```
 
 The helper requires a root-controlled storage tree and creates the image
-exclusively; a trusted caller must provision the mountpoint. It will not detach
+and mountpoint exclusively. It will not detach
 an unrelated or locally mounted loop device or remove an attached image.
 
 The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires

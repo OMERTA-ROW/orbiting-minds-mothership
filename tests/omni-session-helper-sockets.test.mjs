@@ -28,11 +28,16 @@ test("socket role gates commands and logs accepted and refused requests", async 
       request("losetup", ["--find", "--show", "image"]),
       request("mount", []),
       request("chown", []),
+      request("mkdir", []),
+      request("install-dropin", []),
+      request("systemctl", []),
     ];
     const watchdogRequests = [
       request("losetup", ["-d", "/dev/loop7"]),
       request("umount", []),
       request("rm", []),
+      request("rmdir", []),
+      request("remove-dropin", []),
     ];
     for (const item of coordinatorRequests) {
       await coord(item);
@@ -44,11 +49,11 @@ test("socket role gates commands and logs accepted and refused requests", async 
     }
     await assert.rejects(watchdog(request("verify", [])), /not available/);
     await assert.rejects(coord({ ...request("truncate", []), callerUid: 2001 }), /not permitted/);
-    assert.equal(calls.length, 8);
+    assert.equal(calls.length, 13);
     const records = fs.readFileSync(path.join(directory, "audit.jsonl"), "utf8")
       .trim().split("\n").map((line) => JSON.parse(line));
-    assert.equal(records.filter((entry) => entry.result === "received").length, 18);
-    assert.equal(records.filter((entry) => entry.result === "refused").length, 10);
+    assert.equal(records.filter((entry) => entry.result === "received").length, 28);
+    assert.equal(records.filter((entry) => entry.result === "refused").length, 15);
     assert.ok(records.every((entry) => entry.callerUid === null));
     assert.ok(records.every((entry) => entry.socketOwnerUid === (entry.socketRole === "coord" ? 2001 : 2002)));
     assert.equal(audit.verify().sequence, records.length);
@@ -56,6 +61,33 @@ test("socket role gates commands and logs accepted and refused requests", async 
     audit.close();
     fs.rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("coordinator may record only bounded audit steps with matching identity shapes", async () => {
+  const entries = [];
+  const coord = createSessionRoleHandler({
+    role: "coord",
+    socketOwnerUid: 2001,
+    audit: { append: (entry) => entries.push(entry) },
+    helperFactory: () => { throw new Error("audit-only requests must not run a command"); },
+  });
+  const watchdog = createSessionRoleHandler({
+    role: "watchdog",
+    socketOwnerUid: 2002,
+    audit: { append: (entry) => entries.push(entry) },
+    helperFactory: () => { throw new Error("audit-only requests must not run a command"); },
+  });
+  const sessionId = randomUUID();
+  const leaseId = randomUUID();
+  await coord({ sessionId, command: "audit-step", args: ["allocation_started"] });
+  await coord({ sessionId, command: "audit-step", args: ["uid_allocated", leaseId] });
+  await assert.rejects(coord({ sessionId, command: "audit-step", args: ["arbitrary", leaseId] }), /audit step/);
+  await assert.rejects(coord({ sessionId, command: "audit-step", args: ["uid_allocated", "../other"] }), /audit step/);
+  await assert.rejects(watchdog({ sessionId, command: "audit-step", args: ["allocation_started"] }), /not permitted/);
+  assert.deepEqual(
+    entries.filter((entry) => entry.result === "audit_step").map((entry) => entry.step),
+    ["allocation_started", "uid_allocated"],
+  );
 });
 
 test("socket units use separate owner-only endpoints and helper remains disabled", () => {

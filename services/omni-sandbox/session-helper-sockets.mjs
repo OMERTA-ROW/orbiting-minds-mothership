@@ -3,18 +3,27 @@ import fs from "node:fs";
 import { createSessionHelper } from "./session-helper.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-const COMMAND = /^(truncate|mkfs\.ext4|losetup|mount|umount|chown|rm|verify)$/;
+const COMMAND = /^(truncate|mkfs\.ext4|losetup|mount|umount|chown|rm|mkdir|rmdir|systemctl|install-dropin|remove-dropin|audit-step|verify)$/;
+const ALLOCATION_STEPS = new Set(["allocation_started", "allocation_failed"]);
+const LEASE_STEPS = new Set([
+  "uid_allocated",
+  "rollback_requested",
+  "rollback_delegated",
+  "rollback_failed",
+  "provision_complete",
+  "provision_failed",
+]);
 
 function permitted(role, request) {
   const command = request?.command;
   if (role === "coord")
     return (
-      ["truncate", "mkfs.ext4", "mount", "chown"].includes(command) ||
+      ["truncate", "mkfs.ext4", "mount", "chown", "mkdir", "install-dropin", "systemctl", "audit-step"].includes(command) ||
       (command === "losetup" && request?.args?.[0] === "--find")
     );
   if (role === "watchdog")
     return (
-      ["umount", "rm", "verify"].includes(command) ||
+      ["umount", "rm", "rmdir", "remove-dropin", "verify"].includes(command) ||
       (command === "losetup" && request?.args?.[0] === "-d")
     );
   return false;
@@ -64,6 +73,23 @@ export function createSessionRoleHandler({ role, socketOwnerUid, audit, helperFa
     if (request.command === "verify") {
       write("refused", { reason: "independent wipe verification unavailable" });
       throw new Error("Independent wipe verification is not available.");
+    }
+    if (request.command === "audit-step") {
+      const args = request.args;
+      if (
+        !metadata.sessionId ||
+        !Array.isArray(args) ||
+        !(
+          (args.length === 1 && ALLOCATION_STEPS.has(args[0])) ||
+          (args.length === 2 && LEASE_STEPS.has(args[0]) && typeof args[1] === "string" && UUID.test(args[1]))
+        )
+      ) {
+        write("refused", { reason: "invalid coordinator audit step" });
+        throw new Error("Invalid coordinator audit step.");
+      }
+      write("audit_step", { step: args[0], ...(args.length === 2 ? { leaseId: args[1] } : {}) });
+      write("completed");
+      return { stdout: "", stderr: "" };
     }
     try {
       const helper = helperFactory({

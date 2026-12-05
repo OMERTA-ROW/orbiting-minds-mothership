@@ -1,4 +1,6 @@
 import { createHash, createPublicKey, randomUUID, verify } from "node:crypto";
+import { sessionWorkerDropIn } from "./session-systemd.mjs";
+import { workerRequest } from "./worker-socket.mjs";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const HASH = /^[0-9a-f]{64}$/;
@@ -138,6 +140,7 @@ export function createSessionUidPool(
     database.exec("ROLLBACK");
     throw error;
   }
+
   const transaction = (callback) => {
     database.exec("BEGIN IMMEDIATE");
     try {
@@ -201,4 +204,133 @@ export function createSessionUidPool(
       });
     },
   };
+}
+
+async function coordinatorHelperRequest(request) {
+  const response = await workerRequest("/run/omni-session-helper/coord.sock", request, 35000);
+  if (!response || response.ok !== true || !response.result)
+    throw new Error("Session helper refused or failed the requested operation.");
+  return response.result;
+}
+
+/**
+ * Experimental orchestration only. The serving service does not call this;
+ * watchdog cleanup must be supplied by a trusted, authenticated watchdog client.
+ * A cleanup response is not a verified wipe and never releases the UID.
+ */
+export async function prepareSessionStorage({
+  sessionId,
+  uidPool,
+  uids,
+  limits,
+  requestWatchdogCleanup,
+  env = process.env,
+  requestHelper = coordinatorHelperRequest,
+}) {
+  if (env.OMNI_SESSIONS_ENABLED !== "true")
+    throw new Error("Session storage preparation is disabled.");
+  if (
+    typeof sessionId !== "string" ||
+    !UUID.test(sessionId) ||
+    !uidPool ||
+    typeof uidPool.claim !== "function" ||
+    typeof requestWatchdogCleanup !== "function" ||
+    typeof requestHelper !== "function" ||
+    !Array.isArray(uids) ||
+    !uids.length
+  )
+    throw new Error("Invalid session storage preparation configuration.");
+  sessionWorkerDropIn({ sessionId, uid: uids[0], uids, limits });
+  const diskMb = env.OMNI_SESSION_DISK_MB ?? "4096";
+  if (
+    typeof diskMb !== "string" ||
+    !/^[1-9][0-9]*$/.test(diskMb) ||
+    !Number.isSafeInteger(Number(diskMb)) ||
+    Number(diskMb) > 1048576
+  )
+    throw new Error("Invalid session disk limit.");
+  const image = `/var/lib/omni-sessions/${sessionId}.img`;
+  const mountpoint = `/var/lib/omni-sessions/${sessionId}`;
+  const command = (name, args) => requestHelper({ sessionId, command: name, args });
+  const event = (name, leaseId) => command("audit-step", leaseId ? [name, leaseId] : [name]);
+  await event("allocation_started");
+  let lease;
+  try {
+    lease = uidPool.claim(sessionId);
+  } catch (error) {
+    try {
+      await event("allocation_failed");
+    } catch (auditError) {
+      throw new AggregateError([error, auditError], "Session allocation and audit failed.");
+    }
+    throw error;
+  }
+  const progress = { attempted: [], loopDevice: null };
+  let validLease = false;
+  try {
+    if (
+      !lease ||
+      lease.sessionId !== sessionId ||
+      typeof lease.leaseId !== "string" ||
+      !UUID.test(lease.leaseId) ||
+      !uids.includes(lease.uid)
+    )
+      throw new Error("Allocated session UID does not match the requested session.");
+    validLease = true;
+    sessionWorkerDropIn({ sessionId, uid: lease.uid, uids, limits });
+    await event("uid_allocated", lease.leaseId);
+    const step = async (name, args) => {
+      progress.attempted.push(name);
+      return command(name, args);
+    };
+    await step("mkdir", ["-m", "0700", mountpoint]);
+    await step("truncate", ["-s", `${diskMb}M`, "--", image]);
+    await step("mkfs.ext4", ["-F", "-q", image]);
+    const attached = await step("losetup", ["--find", "--show", image]);
+    const device = typeof attached?.stdout === "string" ? attached.stdout.trim() : "";
+    if (!/^\/dev\/loop(0|[1-9][0-9]{0,6})$/.test(device))
+      throw new Error("Session helper did not return a valid loop device.");
+    progress.loopDevice = device;
+    await step("mount", ["-o", "nosuid,nodev", device, mountpoint]);
+    await step("chown", [`${lease.uid}:${lease.uid}`, mountpoint]);
+    await step("install-dropin", [
+      String(lease.uid),
+      String(limits.memoryMb),
+      String(limits.pids),
+      String(limits.cpuPercent),
+      String(limits.runtimeSec),
+    ]);
+    await step("systemctl", ["daemon-reload"]);
+    await event("provision_complete", lease.leaseId);
+    return { ...lease, image, mountpoint, loopDevice: device };
+  } catch (error) {
+    const failures = [error];
+    if (lease && typeof lease.leaseId === "string" && UUID.test(lease.leaseId)) {
+      for (const name of validLease ? ["provision_failed", "rollback_requested"] : ["provision_failed"]) {
+        try {
+          await event(name, lease.leaseId);
+        } catch (auditError) {
+          failures.push(auditError);
+        }
+      }
+    }
+    let delegated = false;
+    try {
+      if (!validLease)
+        throw new Error("Invalid lease identity prevents a watchdog cleanup request.");
+      await requestWatchdogCleanup({ lease, progress });
+      delegated = true;
+      await event("rollback_delegated", lease.leaseId);
+    } catch (cleanupError) {
+      failures.push(cleanupError);
+      if (validLease && !delegated) {
+        try {
+          await event("rollback_failed", lease.leaseId);
+        } catch (auditError) {
+          failures.push(auditError);
+        }
+      }
+    }
+    throw new AggregateError(failures, "Session preparation failed; its UID remains reserved.");
+  }
 }
