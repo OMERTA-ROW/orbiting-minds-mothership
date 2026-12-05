@@ -9,6 +9,7 @@ import { evolutionAccessQuery } from "@/lib/evolution-query";
 import { RioLogo } from "./RioLogo";
 import { RioParrotOrb } from "./RioParrotOrb";
 import { rioAccessState } from "./rio-access";
+import { RioGithubCard } from "./RioGithubCard";
 
 /** Owner-only information and navigation. Conversations belong to the separate OMNI interface. */
 export function RioHome() {
@@ -86,6 +87,7 @@ export function RioHome() {
             connection or grant permission to execute work.
           </p>
         </section>
+        <RioGithubCard />
         <nav className="flex flex-wrap gap-3" aria-label="Rio resources">
           <Button asChild variant="outline">
             <Link to="/repos">
