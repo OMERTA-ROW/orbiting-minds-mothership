@@ -1230,11 +1230,16 @@ export function createSandbox(c, opts = {}) {
 
   const server = http.createServer((req, res) => {
     if (recoveryState !== "ready") {
-      res.writeHead(503, { "content-type": "application/json" }).end('{"ok":false}');
+      const body = req.method === "GET" && req.url === "/healthz"
+        ? '{"ok":false,"auditCheckpoint":"not connected"}'
+        : '{"ok":false}';
+      res.writeHead(503, { "content-type": "application/json" }).end(body);
       return;
     }
     if (req.method === "GET" && req.url === "/healthz") {
-      res.writeHead(200, { "content-type": "application/json" }).end('{"ok":true}');
+      res
+        .writeHead(200, { "content-type": "application/json" })
+        .end('{"ok":true,"auditCheckpoint":"not connected"}');
       return;
     }
     if (req.method !== "POST" || req.url !== PATH) {

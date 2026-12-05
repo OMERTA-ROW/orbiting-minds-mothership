@@ -1,0 +1,24 @@
+[Unit]
+Description=OMNI disabled session worker %i
+BindsTo=omni-session-watchdog@%i.service
+After=omni-session-watchdog@%i.service
+
+[Service]
+Type=exec
+# The coordinator must supply a validated per-session User/Group and limits drop-in.
+User=omni-session-unconfigured
+ExecStart=/usr/bin/false
+MemoryMax=2048M
+MemorySwapMax=0
+TasksMax=128
+CPUQuota=100%
+RuntimeMaxSec=3600
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/omni-sessions/%i
+KillMode=control-group
+Restart=no

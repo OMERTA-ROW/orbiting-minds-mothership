@@ -1,0 +1,11 @@
+[Unit]
+Description=OMNI disabled session helper watchdog socket
+
+[Socket]
+ListenStream=/run/omni-session-helper/watchdog.sock
+SocketUser=omni-session-watchdog
+SocketGroup=omni-session-watchdog
+SocketMode=0600
+DirectoryMode=0755
+FileDescriptorName=watchdog
+Service=omni-session-helper.service

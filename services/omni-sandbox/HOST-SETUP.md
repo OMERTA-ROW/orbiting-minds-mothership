@@ -372,6 +372,106 @@ The experimental coordinator requires the existing trusted Mothership approval/r
 adapter; it is not connected to the quarantined production HTTP entrypoint. Actual serving
 runtime, permissions and transport still require independent verification before rollout.
 
+The experimental session watchdog does **not** issue session-cleanup acknowledgements:
+an absent workspace path alone cannot prove storage unmount and destruction, UID
+cleanup, and namespace termination. Session leases must remain quarantined. No
+environment switch or test result in this change enables session execution.
+
+The experimental worker now retains its workspace and reports an error if
+worker startup or termination cannot be confirmed. This is not a verified
+wipe, and the worker-owned directory is not a quota-backed session workspace.
+
+The standalone session UID allocation primitive is not wired into the serving
+service. It verifies an Ed25519 acknowledgement against a pinned watchdog
+key, but the current watchdog cannot issue that acknowledgement, and its
+registry does not yet exclude the existing job/session lease registry. Do not
+use it to start sessions or synthesize acknowledgements to populate its pool.
+
+`prepareSessionStorage` is an unconnected, disabled-by-default orchestration
+primitive. It reserves a previously wiped UID and requests image, mount and
+drop-in operations through the coordinator helper socket. Failures retain the
+reservation and request cleanup through an injected watchdog client. No real
+authenticated watchdog cleanup client or handler exists yet: a request is not
+proof that rollback occurred, and helper timeouts can leave operations in flight.
+Recovery must reconcile actual state before any UID can be reused.
+
+`session-helper.mjs` and the socket handlers are not connected to a running
+privileged service. Separate systemd sockets restrict commands by socket role;
+as explicitly accepted by the owner, root can connect to either socket. Audit
+records identify the socket owner and role, not the actual caller UID. The
+handlers serialize requests within one process, but session-to-UID
+authorization and cross-process serialization are not established. Mount
+checks observe only the helper's own mount namespace. Do not install them as a
+privileged endpoint or use them for production sessions without those controls
+and Linux verification.
+The watchdog socket's `verify` operation is refused until independent wipe
+verification exists; it must not be interpreted as a successful cleanup.
+
+The session worker and watchdog unit templates deliberately run `/usr/bin/false`:
+they cannot launch sessions. `session-systemd.mjs` only renders a validated
+UID and resource-limit drop-in; the unconnected helper can install that generated
+drop-in and reload systemd, but does not authorize session execution. The helper
+service unit also deliberately runs `/usr/bin/false`.
+There is no sandbox-host writer to the Mothership's existing audit log. The
+workspace `/healthz` reports `"auditCheckpoint":"not connected"` until an
+independently verified checkpoint integration exists. Do not install these
+templates as operational services.
+
+The local helper audit is a serialized, fsync-backed hash chain at
+`/var/log/omni-session-helper/audit.jsonl`. It checks the chain on open and
+before appending, and retains an exclusive lock; a stale `audit.lock` requires
+operator investigation. On a disposable Linux host, root can provision an
+empty audit file owned by the helper service user (currently root) and mark it
+append-only:
+
+```sh
+install -d -o root -g root -m 0700 /var/log/omni-session-helper
+test ! -L /var/log/omni-session-helper/audit.jsonl || exit 1
+test -e /var/log/omni-session-helper/audit.jsonl || \
+  install -o root -g root -m 0600 /dev/null /var/log/omni-session-helper/audit.jsonl
+chattr +a /var/log/omni-session-helper/audit.jsonl
+lsattr /var/log/omni-session-helper/audit.jsonl
+```
+
+`chattr +a` requires a supporting filesystem and does not protect against a
+privileged actor removing the attribute. A local chain alone cannot detect
+tail removal across restart. Watchdog-signed checkpoints, their relay to
+Mothership, comparison and alerting remain unimplemented; sessions stay
+disabled until those checks exist.
+
+The helper takes `{ sessionId, command, args }`, where `sessionId` is a
+lowercase UUID. For `IMAGE=/var/lib/omni-sessions/<uuid>.img`,
+`WORK=/var/lib/omni-sessions/<uuid>`, `LOOP=/dev/loopN`, and the configured
+disk limit `MB`, its complete command/argv allowlist is:
+
+```
+truncate   ["-s", "<MB>M", "--", IMAGE]
+mkfs.ext4  ["-F", "-q", IMAGE]
+losetup    ["--find", "--show", IMAGE]  or  ["-d", LOOP]
+mount      ["-o", "nosuid,nodev", LOOP, WORK]
+umount     [WORK]
+chown      ["<uid>:<uid>", WORK]
+rm         ["--", IMAGE]
+mkdir      ["-m", "0700", WORK]
+rmdir      ["--", WORK]
+install-dropin ["<uid>", "<memoryMb>", "<pids>", "<cpuPercent>", "<runtimeSec>"]
+remove-dropin  []
+systemctl  ["daemon-reload"] or ["stop", "omni-session-worker@<uuid>.service"]
+```
+
+The helper requires a root-controlled storage tree and creates the image
+and mountpoint exclusively. It will not detach
+an unrelated or locally mounted loop device or remove an attached image.
+Only the watchdog socket may request the exact per-session worker stop; either
+socket may request daemon-reload. A successful stop alone does not establish
+an empty cgroup or verified cleanup.
+
+The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires
+a root test oracle; it does not meet the requested direct-login non-root,
+no-sudo lifecycle test requirement. Do not use it as evidence that session
+execution is ready. A replacement non-root fixture and its provisioning
+instructions are still needed.
+
 The disposable Ubuntu 24.04 lifecycle fixture uses the Polkit JavaScript rules backend
 (the Ubuntu 22.04 package lacks it). In run 44876136879, holding UID, capabilities,
 no-new-privileges, strict system/home protection, PrivateTmp and resource bounds constant,

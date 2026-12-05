@@ -1,0 +1,11 @@
+[Unit]
+Description=OMNI disabled session helper coordinator socket
+
+[Socket]
+ListenStream=/run/omni-session-helper/coord.sock
+SocketUser=omni-session-coord
+SocketGroup=omni-session-coord
+SocketMode=0600
+DirectoryMode=0755
+FileDescriptorName=coord
+Service=omni-session-helper.service

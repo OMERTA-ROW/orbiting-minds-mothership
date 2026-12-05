@@ -146,7 +146,7 @@ test("leased session end wipes its workspace", async () => {
   }
 });
 
-test("watchdog reports cleanup only after independently confirming the workspace is absent", async () => {
+test("an absent workspace alone is insufficient to acknowledge session cleanup", async () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-watchdog-"));
   const workspacePath = path.join(root, "removed-workspace");
   const binding = {
@@ -173,17 +173,38 @@ test("watchdog reports cleanup only after independently confirming the workspace
     },
   );
   try {
-    const acknowledgement = await handleWatch(envelope(record));
-    assert.deepEqual(acknowledgement.record, {
-      ...binding,
-      contract: "omni.workspace-session/v1",
-      kind: "session_cleanup",
-      outcome: "terminated_and_wiped",
-    });
-    assert.equal(acknowledgement.signature, signWorkerRecord(secret, acknowledgement.record));
+    await assert.rejects(handleWatch(envelope(record)), /cannot be acknowledged/);
     assert.equal(verifyWorkspaceRemoved(workspacePath), true);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("unverified watchdog cleanup leaves the worker lease quarantined and unavailable", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-cleanup-"));
+  const db = new DatabaseSync(path.join(dir, "leases.sqlite"));
+  const sessions = createSessionLeases(db, ["one"]);
+  const lease = sessions.claim(identity());
+  sessions.quarantine(lease.leaseId);
+  const binding = {
+    leaseId: lease.leaseId,
+    workerId: lease.workerId,
+    ownerId: lease.ownerId,
+    projectId: lease.projectId,
+    sessionId: lease.sessionId,
+  };
+  const watch = sessionRecord(binding, { kind: "watch", recover: true, expiresAt: Date.now() + 1000 });
+  const handler = createLeasedWatchHandler(
+    { secret, workerId: "one", workspacePath: path.join(dir, "absent") },
+    async () => ({ record: { outcome: "terminated_and_wiped" } }),
+  );
+  try {
+    await assert.rejects(handler(envelope(watch)), /cannot be acknowledged/);
+    assert.equal(sessions.read(lease.leaseId).state, "quarantined");
+    assert.throws(() => sessions.claim(identity()), /pool exhausted/i);
+  } finally {
+    db.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 
@@ -285,6 +306,75 @@ test("lost session reservation wipes its workspace and refuses later commands", 
     await assert.rejects(session.run({ command: "second" }), /reservation/);
   } finally {
     await session.end();
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("session cleanup preserves the workspace when worker termination is unconfirmed", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-workspace-"));
+  const reservation = new AbortController();
+  let workspacePath;
+  let finish;
+  let started;
+  const ready = new Promise((resolve) => {
+    started = resolve;
+  });
+  const session = createLeasedSessionWorkspace({
+    parent: root,
+    reservationSignal: reservation.signal,
+    runCommand: async ({ work }) => {
+      workspacePath = work;
+      started();
+      return {
+        completed: new Promise((resolve) => {
+          finish = resolve;
+        }),
+        stop: async () => {
+          throw new Error("cgroup stop failed");
+        },
+      };
+    },
+  });
+  try {
+    const running = session.run({ command: "first" });
+    const rejected = assert.rejects(running, /cgroup stop failed/);
+    await ready;
+    await new Promise((resolve) => setImmediate(resolve));
+    reservation.abort();
+    await assert.rejects(session.end(), /cgroup stop failed/);
+    assert.equal(fs.existsSync(workspacePath), true);
+    finish({ code: 0 });
+    await rejected;
+    assert.equal(fs.existsSync(workspacePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("session cleanup preserves the workspace when an interrupted worker startup fails", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-workspace-"));
+  const reservation = new AbortController();
+  let workspacePath;
+  let failStart;
+  const session = createLeasedSessionWorkspace({
+    parent: root,
+    reservationSignal: reservation.signal,
+    runCommand: ({ work }) => {
+      workspacePath = work;
+      return new Promise((_, reject) => {
+        failStart = reject;
+      });
+    },
+  });
+  try {
+    const running = session.run({ command: "first" });
+    const rejected = assert.rejects(running, /worker startup failed/);
+    reservation.abort();
+    failStart(new Error("worker startup failed"));
+    await assert.rejects(session.end(), /worker startup failed/);
+    await rejected;
+    assert.equal(fs.existsSync(workspacePath), true);
+  } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
 });
@@ -539,21 +629,16 @@ test("watchdog routes job and session records by authenticated contract", async 
     );
     await assert.rejects(handler({ ...request(binding), signature: "0".repeat(64) }), /signature/);
     const recovery = handler(request(binding, { recover: true }));
+    const refused = Promise.all([
+      assert.rejects(session, /cannot be acknowledged/),
+      assert.rejects(recovery, /cannot be acknowledged/),
+    ]);
     fs.unlinkSync(authorityFile);
-    const cleanup = await session;
-    assert.deepEqual(await recovery, cleanup);
+    await refused;
     assert.equal(calls.length, 2);
     assert.equal(calls[1].recover, true);
     assert.deepEqual(calls[1].binding, lease);
-    assert.deepEqual(cleanup.record, {
-      ...binding,
-      contract: "omni.workspace-session/v1",
-      kind: "session_cleanup",
-      outcome: "terminated_and_wiped",
-    });
-    assert.equal(cleanup.signature, signWorkerRecord(secret, cleanup.record));
-    const directRecovery = await handler(request(binding, { recover: true }));
-    assert.deepEqual(directRecovery, cleanup);
+    await assert.rejects(handler(request(binding, { recover: true })), /cannot be acknowledged/);
     assert.equal(calls.length, 3);
     await assert.rejects(handler(request({ ...job, contract: "unknown" })), /not supported/);
   } finally {

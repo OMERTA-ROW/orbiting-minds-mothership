@@ -41,16 +41,7 @@ function watchEnvelope(binding, recover) {
   return { record, signature: signWorkerRecord(secret, record) };
 }
 
-function expectedCleanup(binding) {
-  return {
-    ...binding,
-    contract: "omni.workspace-session/v1",
-    kind: "session_cleanup",
-    outcome: "terminated_and_wiped",
-  };
-}
-
-test("leased watchdog acknowledges authenticated session cleanup after workspace removal", async () => {
+test("leased watchdog refuses an acknowledgement without independently verified cleanup", async () => {
   const binding = sessionBinding();
   const files = temporaryFiles();
   let received;
@@ -63,9 +54,7 @@ test("leased watchdog acknowledges authenticated session cleanup after workspace
   );
 
   try {
-    const cleanup = await handleWatch(watchEnvelope(binding, true));
-    assert.deepEqual(cleanup.record, expectedCleanup(binding));
-    assert.equal(cleanup.signature, signWorkerRecord(secret, cleanup.record));
+    await assert.rejects(handleWatch(watchEnvelope(binding, true)), /cannot be acknowledged/);
     assert.deepEqual(received.binding, binding);
     assert.equal(received.recover, true);
   } finally {
@@ -73,7 +62,7 @@ test("leased watchdog acknowledges authenticated session cleanup after workspace
   }
 });
 
-test("leased watchdog treats invalid session authority as lapsed and returns cleanup acknowledgement", async () => {
+test("leased watchdog treats invalid session authority as lapsed and refuses unverified cleanup", async () => {
   const binding = sessionBinding();
   const files = temporaryFiles(JSON.stringify({ record: binding, signature: "0".repeat(64) }));
   let received;
@@ -91,8 +80,7 @@ test("leased watchdog treats invalid session authority as lapsed and returns cle
   );
 
   try {
-    const cleanup = await handleWatch(watchEnvelope(binding, false));
-    assert.deepEqual(cleanup.record, expectedCleanup(binding));
+    await assert.rejects(handleWatch(watchEnvelope(binding, false)), /cannot be acknowledged/);
     assert.equal(received.recover, true);
   } finally {
     files.close();
@@ -130,8 +118,7 @@ test("leased watchdog cleans a session whose authority is not renewed before exp
   );
 
   try {
-    const cleanup = await handleWatch(watchEnvelope(binding, false));
-    assert.deepEqual(cleanup.record, expectedCleanup(binding));
+    await assert.rejects(handleWatch(watchEnvelope(binding, false)), /cannot be acknowledged/);
     assert.equal(received.recover, true);
   } finally {
     files.close();

@@ -1,0 +1,14 @@
+[Unit]
+Description=OMNI disabled session helper
+Requires=omni-session-helper-coord.socket omni-session-helper-watchdog.socket
+After=omni-session-helper-coord.socket omni-session-helper-watchdog.socket
+
+[Service]
+Type=exec
+User=root
+ExecStart=/usr/bin/false
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+KillMode=control-group
+Restart=no

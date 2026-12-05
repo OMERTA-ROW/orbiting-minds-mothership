@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { renewableSessionAuthority } from "./worker-authority.mjs";
-import { signWorkerRecord, verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
+import { verifySessionRecord, verifyWorkerRecord } from "./worker-leases.mjs";
 import { workerSocketServer } from "./worker-socket.mjs";
 import { watchSystemdWorker } from "./systemd-worker.mjs";
 
@@ -82,12 +82,9 @@ export function createLeasedWatchHandler(
     const cleanupSession = async () => {
       await watchWorker({ ...config, binding: bindingIdentity, recover: true });
       verifyWorkspaceRemoved(config.workspacePath);
-      const cleanup = {
-        ...sessionBinding,
-        kind: "session_cleanup",
-        outcome: "terminated_and_wiped",
-      };
-      return { record: cleanup, signature: signWorkerRecord(config.secret, cleanup) };
+      throw new Error(
+        "Session cleanup cannot be acknowledged: independent storage, UID and namespace verification is unavailable.",
+      );
     };
     let watch;
     if (sessionBinding && record.recover) {
