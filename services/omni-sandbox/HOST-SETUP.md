@@ -377,6 +377,16 @@ an absent workspace path alone cannot prove storage unmount and destruction, UID
 cleanup, and namespace termination. Session leases must remain quarantined. No
 environment switch or test result in this change enables session execution.
 
+The experimental worker now retains its workspace and reports an error if
+worker startup or termination cannot be confirmed. This is not a verified
+wipe, and the worker-owned directory is not a quota-backed session workspace.
+
+The existing `tests/omni-workspace-lifecycle-linux.test.mjs` fixture requires
+a root test oracle; it does not meet the requested direct-login non-root,
+no-sudo lifecycle test requirement. Do not use it as evidence that session
+execution is ready. A replacement non-root fixture and its provisioning
+instructions are still needed.
+
 The disposable Ubuntu 24.04 lifecycle fixture uses the Polkit JavaScript rules backend
 (the Ubuntu 22.04 package lacks it). In run 44876136879, holding UID, capabilities,
 no-new-privileges, strict system/home protection, PrivateTmp and resource bounds constant,

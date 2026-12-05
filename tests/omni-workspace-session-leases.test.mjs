@@ -310,6 +310,75 @@ test("lost session reservation wipes its workspace and refuses later commands", 
   }
 });
 
+test("session cleanup preserves the workspace when worker termination is unconfirmed", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-workspace-"));
+  const reservation = new AbortController();
+  let workspacePath;
+  let finish;
+  let started;
+  const ready = new Promise((resolve) => {
+    started = resolve;
+  });
+  const session = createLeasedSessionWorkspace({
+    parent: root,
+    reservationSignal: reservation.signal,
+    runCommand: async ({ work }) => {
+      workspacePath = work;
+      started();
+      return {
+        completed: new Promise((resolve) => {
+          finish = resolve;
+        }),
+        stop: async () => {
+          throw new Error("cgroup stop failed");
+        },
+      };
+    },
+  });
+  try {
+    const running = session.run({ command: "first" });
+    const rejected = assert.rejects(running, /cgroup stop failed/);
+    await ready;
+    await new Promise((resolve) => setImmediate(resolve));
+    reservation.abort();
+    await assert.rejects(session.end(), /cgroup stop failed/);
+    assert.equal(fs.existsSync(workspacePath), true);
+    finish({ code: 0 });
+    await rejected;
+    assert.equal(fs.existsSync(workspacePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("session cleanup preserves the workspace when an interrupted worker startup fails", async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "omni-session-workspace-"));
+  const reservation = new AbortController();
+  let workspacePath;
+  let failStart;
+  const session = createLeasedSessionWorkspace({
+    parent: root,
+    reservationSignal: reservation.signal,
+    runCommand: ({ work }) => {
+      workspacePath = work;
+      return new Promise((_, reject) => {
+        failStart = reject;
+      });
+    },
+  });
+  try {
+    const running = session.run({ command: "first" });
+    const rejected = assert.rejects(running, /worker startup failed/);
+    reservation.abort();
+    failStart(new Error("worker startup failed"));
+    await assert.rejects(session.end(), /worker startup failed/);
+    await rejected;
+    assert.equal(fs.existsSync(workspacePath), true);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("session ownership persists across restart and excludes job leases", () => {
   const f = fixture();
   try {

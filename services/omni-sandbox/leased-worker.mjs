@@ -29,18 +29,14 @@ export function createLeasedSessionWorkspace({
   let running = false;
   const wipe = () => fs.rmSync(session, { recursive: true, force: true });
   const stopAndWipe = async (job) => {
-    try {
-      await job.stop?.();
-    } catch {}
-    try {
-      await job.completed;
-    } catch {}
+    await job.stop();
+    await job.completed;
     wipe();
   };
   const reservationLost = () => {
     ended = true;
     if (activeJob) cleanup = stopAndWipe(activeJob);
-    else if (pendingStart) cleanup = pendingStart.then(stopAndWipe, wipe);
+    else if (pendingStart) cleanup = pendingStart.then(stopAndWipe);
     else {
       try {
         wipe();
@@ -49,7 +45,9 @@ export function createLeasedSessionWorkspace({
         cleanup = Promise.reject(error);
       }
     }
-    void cleanup.catch(() => {});
+    void cleanup.catch(() => {
+      console.error("Session cleanup failed; termination and workspace removal are unconfirmed.");
+    });
   };
   reservationSignal.addEventListener("abort", reservationLost, { once: true });
 
@@ -85,7 +83,7 @@ export function createLeasedSessionWorkspace({
       cleanup ??= activeJob
         ? stopAndWipe(activeJob)
         : pendingStart
-          ? pendingStart.then(stopAndWipe, wipe)
+          ? pendingStart.then(stopAndWipe)
           : Promise.resolve().then(wipe);
       await cleanup;
     },
